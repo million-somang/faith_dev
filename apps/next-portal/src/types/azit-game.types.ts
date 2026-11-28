@@ -26,7 +26,10 @@ export type AzitMaterialId =
     | 'mat-goblin-spice'
     | 'mat-forest-honey'
     | 'mat-wyvern-jerky'
-    | 'mat-dragon-powder';
+    | 'mat-dragon-powder'
+    | 'mat-merc-core'
+    | 'mat-tactical-crest'
+    | 'mat-vera-essence';
 
 export type AzitRecipeId =
     | 'dish-carrot-soup'
@@ -88,16 +91,72 @@ export type AzitTowerThemeId =
 
 export type AzitTowerFloorType = 'normal' | 'mini_boss' | 'major_boss';
 
+export type AzitMercCombatRole = 'tank' | 'dealer' | 'ranger' | 'mage' | 'healer';
+
+export type AzitMercRoleLabel = '탱커' | '딜러' | '원거리' | '마법' | '힐러';
+
+/** @deprecated Legacy aliases retained strictly until M3 updates AzitBattlefieldCanvas fallback stats */
+export type AzitLegacyMercCombatRole = 'berserker' | 'allrounder';
+
+/** @deprecated Legacy Korean labels retained strictly for pre-M3 UI/service compatibility */
+export type AzitLegacyMercRoleLabel = '레인저' | '올라운더';
+
 export type AzitCombatRole =
-    | 'tank'
-    | 'ranger'
-    | 'mage'
-    | 'healer'
-    | 'berserker'
-    | 'allrounder'
+    | AzitMercCombatRole
+    | AzitLegacyMercCombatRole
     | 'enemy-melee'
     | 'enemy-ranged'
     | 'enemy-boss';
+
+export interface AzitMercAttributes {
+    str: number;
+    agi: number;
+    int: number;
+    wis: number;
+}
+
+export type AzitPassiveTrigger = 'always' | 'below_hp_pct' | 'on_attack' | 'on_skill' | 'party_aura';
+
+export interface AzitPassiveSkillSpec {
+    id: string;
+    name: string;
+    emoji: string;
+    trigger: AzitPassiveTrigger;
+    thresholdPct?: number;
+    baseValuePct: number;
+    perLevelPct: number;
+    secondaryBasePct?: number;
+    secondaryPerLevelPct?: number;
+    description: string;
+    effectSummary: string;
+}
+
+export interface AzitMercUpgradeMaterialReq {
+    materialId: AzitMaterialId;
+    name: string;
+    emoji: string;
+    qty: number;
+}
+
+export interface AzitMercUpgradeCost {
+    materials: AzitMercUpgradeMaterialReq[];
+}
+
+export interface AzitMercStatDelta {
+    hp: number;
+    atk: number;
+    def: number;
+    moveSpeed: number;
+    critPct: number;
+    power: number;
+    attributes: AzitMercAttributes;
+}
+
+export interface AzitMercSkillUpgradeCosts {
+    main: AzitMercUpgradeCost | null;
+    sub: AzitMercUpgradeCost | null;
+    passive: AzitMercUpgradeCost | null;
+}
 
 export type AzitCombatStatusKind =
     | 'shield'
@@ -151,7 +210,7 @@ export interface AzitCombatSkillSpec {
 }
 
 export interface AzitMercBaseCombatStats {
-    combatRole: 'tank' | 'ranger' | 'mage' | 'healer' | 'berserker' | 'allrounder';
+    combatRole: AzitMercCombatRole | AzitLegacyMercCombatRole;
     hp: number;
     atk: number;
     def: number;
@@ -165,8 +224,9 @@ export interface AzitMonsterDef {
     monsterId: string;
     name: string;
     emoji: string;
-    role: '탱커' | '레인저' | '딜러' | '힐러' | '보스';
+    role: '탱커' | '딜러' | '원거리' | '마법' | '힐러' | '보스';
     combatRole: AzitCombatRole;
+    level?: number;
     maxHp: number;
     atk: number;
     def: number;
@@ -254,6 +314,7 @@ export interface AzitTowerFloorSummary {
     isBoss: boolean;
     name: string;
     recommendedPower: number;
+    monsterLevel?: number;
     bossEmoji: string;
     bossName: string;
     firstClearPoints: number;
@@ -320,6 +381,8 @@ export interface AzitMaterialCatalogItem {
     materialId: AzitMaterialId;
     name: string;
     emoji: string;
+    category?: 'cook' | 'upgrade';
+    shopPrice?: number | null;
     description: string;
 }
 
@@ -374,7 +437,7 @@ export interface AzitChefCatalogItem {
 export interface AzitMercenaryCatalogItem {
     mercCode: AzitMercCode;
     name: string;
-    role: '탱커' | '레인저' | '딜러' | '힐러' | '올라운더';
+    role: AzitMercRoleLabel | AzitLegacyMercRoleLabel;
     emoji: string;
     hireCost: number;
     requiredAzitLevel: number;
@@ -383,10 +446,21 @@ export interface AzitMercenaryCatalogItem {
     bossRewardBonusPct: number;
     maxLevel: number;
     description: string;
-    combatRole?: 'tank' | 'ranger' | 'mage' | 'healer' | 'berserker' | 'allrounder';
+    combatRole?: AzitMercCombatRole | AzitLegacyMercCombatRole;
     baseStats?: AzitMercBaseCombatStats;
+    baseAttributes?: AzitMercAttributes;
+    attributesPerLevel?: AzitMercAttributes;
+    attributesPerUpgrade?: AzitMercAttributes;
     mainSkill?: AzitCombatSkillSpec;
     subSkill?: AzitCombatSkillSpec;
+    passiveSkill?: AzitPassiveSkillSpec;
+}
+
+export interface AzitZoneUpgradeMaterialDropDef {
+    materialId: AzitMaterialId;
+    chancePct: number;
+    minQty: number;
+    maxQty: number;
 }
 
 export interface AzitExpeditionZoneItem {
@@ -412,6 +486,7 @@ export interface AzitExpeditionZoneItem {
     lossMercXp?: number;
     monsters?: AzitMonsterDef[];
     itemDrops?: AzitZoneItemDropDef[];
+    upgradeMaterialDrops?: AzitZoneUpgradeMaterialDropDef[];
     cropDropPool?: AzitCropId[];
     bonusMaterialId?: AzitMaterialId;
     bonusMaterialMinQty?: number;
@@ -526,8 +601,8 @@ export interface AzitMercenaryRecord {
     power: number;
     status: 'idle' | 'expedition' | 'dead';
     upgradeCost: number | null;
-    role?: '탱커' | '레인저' | '딜러' | '힐러' | '올라운더';
-    combatRole?: 'tank' | 'ranger' | 'mage' | 'healer' | 'berserker' | 'allrounder';
+    role?: AzitMercRoleLabel | AzitLegacyMercRoleLabel;
+    combatRole?: AzitMercCombatRole | AzitLegacyMercCombatRole;
     hp?: number;
     maxHp?: number;
     atk?: number;
@@ -538,6 +613,35 @@ export interface AzitMercenaryRecord {
     deathZoneId?: AzitZoneId | null;
     mainSkill?: AzitMercSkillSnapshot;
     subSkill?: AzitMercSkillSnapshot;
+    passiveSkillLevel?: number;
+    passiveSkill?: AzitMercSkillSnapshot & {
+        trigger?: AzitPassiveTrigger;
+        thresholdPct?: number;
+        effectSummary?: string;
+    };
+    upgradeLevel?: number;
+    maxUpgradeLevel?: number;
+    attributes?: AzitMercAttributes;
+    bodyUpgradeCost?: AzitMercUpgradeCost | null;
+    nextBodyStatDelta?: AzitMercStatDelta | null;
+    skillUpgradeCosts?: AzitMercSkillUpgradeCosts;
+    computedStats?: {
+        hp: number;
+        atk: number;
+        def: number;
+        moveSpeed: number;
+        attackIntervalMs: number;
+        range: number;
+        critPct: number;
+        critDamagePct: number;
+        hitPct: number;
+        evasionPct: number;
+        cooldownHastePct: number;
+        statusResistPct: number;
+        mainSkillPowerPct?: number;
+        subSkillPowerPct?: number;
+        passiveSkillPowerPct?: number;
+    };
 }
 
 export interface AzitMercenaryGroupRecord {
@@ -575,10 +679,19 @@ export interface AzitCombatUnitTemplate {
     range: number;
     critPct?: number;
     isBoss?: boolean;
+    attributes?: AzitMercAttributes;
+    upgradeLevel?: number;
+    hitPct?: number;
+    evasionPct?: number;
+    cooldownHastePct?: number;
+    statusResistPct?: number;
+    critDamagePct?: number;
     mainSkill: AzitCombatSkillSpec;
     subSkill: AzitCombatSkillSpec;
     mainSkillLevel: number;
     subSkillLevel: number;
+    passiveSkill?: AzitPassiveSkillSpec;
+    passiveSkillLevel?: number;
 }
 
 export interface AzitCombatSimulationInput {
@@ -609,6 +722,9 @@ export interface AzitCombatFrameUnit {
     code: string;
     name: string;
     emoji: string;
+    combatRole: AzitCombatRole;
+    level: number;
+    isBoss: boolean;
     x: number;
     y: number;
     hp: number;
@@ -872,7 +988,7 @@ export interface UseAzitGameController {
     saveGroup?: (payload: { id?: number; name: string; slotIndex?: number; mercCodes: AzitMercCode[] }) => Promise<boolean>;
     deleteGroup?: (groupId: number) => Promise<boolean>;
     reviveMercenary?: (mercCode: AzitMercCode, itemId: AzitItemId) => Promise<boolean>;
-    upgradeMercSkill?: (mercCode: AzitMercCode, skillSlot: 'main' | 'sub') => Promise<boolean>;
+    upgradeMercSkill?: (mercCode: AzitMercCode, skillSlot: 'main' | 'sub' | 'passive') => Promise<boolean>;
     buyShopItem?: (itemId: AzitItemId, qty?: number) => Promise<boolean>;
     craftItem?: (recipeId: string, qty?: number) => Promise<boolean>;
     battleTowerFloor?: (payload: {
@@ -884,6 +1000,7 @@ export interface UseAzitGameController {
 }
 
 export const MERC_GOLD_UPGRADE_ENABLED = false;
+export const MAX_MERC_UPGRADE_LEVEL = 10;
 export const MAX_SKILL_LEVEL = 10;
 export const MAX_TOWER_FLOOR = 200;
 export const ARENA_WIDTH = 800;

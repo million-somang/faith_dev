@@ -1,7 +1,7 @@
 import type { Context } from 'hono';
 import type { SessionUser } from '../middleware/auth.js';
 import { DEFAULT_FERTILIZER_ID, MAX_GARDEN_PLOTS, MAX_TOWER_FLOOR } from '../services/azit-game.catalog.js';
-import { AzitGameError, AzitGameService } from '../services/azit-game.service.js';
+import { assertNoGoldUpgradeParams, AzitGameError, AzitGameService } from '../services/azit-game.service.js';
 
 function parseIntegerField(raw: unknown): number {
     if (typeof raw === 'number') return raw;
@@ -553,13 +553,24 @@ export class AzitGameController {
             if (!userId) {
                 return c.json({ success: false, error: { code: 401, message: '로그인이 필요합니다.' } }, 401);
             }
-            throw new AzitGameError(
-                '용병은 전투 경험치로만 레벨업할 수 있습니다.',
-                403,
-                'GOLD_UPGRADE_DISABLED'
-            );
+            const body = await readJsonBody<{
+                mercCode?: unknown;
+                mode?: unknown;
+                useGold?: unknown;
+                payGold?: unknown;
+                gold?: unknown;
+                points?: unknown;
+                pointsCost?: unknown;
+            }>(c, { allowEmpty: true });
+            assertNoGoldUpgradeParams(body);
+            const mercCode = typeof body.mercCode === 'string' ? body.mercCode.trim() : '';
+            if (!mercCode) {
+                return c.json({ success: false, error: { code: 400, message: '강화할 용병 코드를 지정해 주세요.' } }, 400);
+            }
+            const result = await AzitGameService.upgradeMercenary(userId, mercCode, body);
+            return c.json({ success: true, data: result });
         } catch (err) {
-            return handleControllerError(c, err, '용병 훈련에 실패했습니다.');
+            return handleControllerError(c, err, '용병 강화에 실패했습니다.');
         }
     }
 
@@ -604,6 +615,9 @@ export class AzitGameController {
                     return c.json({ success: false, error: { code: 400, message: '올바른 용병 코드 목록이 필요합니다.' } }, 400);
                 }
                 mercCodes.push(item.trim());
+            }
+            if (new Set(mercCodes).size !== mercCodes.length) {
+                throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
             }
             const result = await AzitGameService.saveGroup(userId, { id, name, slotIndex, mercCodes });
             return c.json({ success: true, data: result });
@@ -705,6 +719,9 @@ export class AzitGameController {
                     }
                     partyMercCodes.push(item.trim());
                 }
+                if (new Set(partyMercCodes).size !== partyMercCodes.length) {
+                    throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
+                }
             }
 
             let elixirItemId: string | undefined;
@@ -739,6 +756,131 @@ export class AzitGameController {
             return c.json({ success: true, data: result });
         } catch (err) {
             return handleControllerError(c, err, '원정 출정에 실패했습니다.');
+        }
+    }
+
+    static async simulateExpedition(c: Context) {
+        try {
+            const userId = getAuthUserId(c);
+            if (!userId) {
+                return c.json({ success: false, error: { code: 401, message: '로그인이 필요합니다.' } }, 401);
+            }
+            const body = await readJsonBody<{
+                zoneId?: unknown;
+                groupId?: unknown;
+                partyMercCodes?: unknown;
+                dishRecipeId?: unknown;
+                dishQuality?: unknown;
+                useSpecialDish?: unknown;
+                elixirItemId?: unknown;
+                includeReplay?: unknown;
+            }>(c);
+            const zoneId = typeof body.zoneId === 'string' ? body.zoneId.trim() : '';
+            const dishRecipeId = typeof body.dishRecipeId === 'string' ? body.dishRecipeId.trim() : undefined;
+
+            let groupId: number | undefined;
+            if (body.groupId !== undefined && body.groupId !== null) {
+                const parsedGroupId = parseIntegerField(body.groupId);
+                if (!Number.isInteger(parsedGroupId) || parsedGroupId <= 0) {
+                    return c.json({ success: false, error: { code: 400, message: '올바른 용병 그룹 ID가 아닙니다.' } }, 400);
+                }
+                groupId = parsedGroupId;
+            }
+
+            if (body.useSpecialDish !== undefined && typeof body.useSpecialDish !== 'boolean') {
+                return c.json(
+                    { success: false, error: { code: 400, message: 'useSpecialDish는 boolean이어야 합니다.' } },
+                    400
+                );
+            }
+
+            let dishQuality: 'normal' | 'special' = body.useSpecialDish ? 'special' : 'normal';
+            if (body.dishQuality !== undefined) {
+                if (body.dishQuality !== 'normal' && body.dishQuality !== 'special') {
+                    return c.json(
+                        {
+                            success: false,
+                            error: { code: 400, message: '올바른 도시락 등급(normal 또는 special)이 아닙니다.' },
+                        },
+                        400
+                    );
+                }
+                if (
+                    (body.dishQuality === 'normal' && body.useSpecialDish === true) ||
+                    (body.dishQuality === 'special' && body.useSpecialDish === false)
+                ) {
+                    return c.json(
+                        {
+                            success: false,
+                            code: 'INVALID_BODY',
+                            error: {
+                                code: 'INVALID_BODY',
+                                message: 'dishQuality와 useSpecialDish 값이 서로 모순됩니다.',
+                            },
+                        },
+                        400
+                    );
+                }
+                dishQuality = body.dishQuality;
+            }
+
+            let partyMercCodes: string[] = [];
+            if (body.partyMercCodes !== undefined && body.partyMercCodes !== null) {
+                if (!Array.isArray(body.partyMercCodes)) {
+                    return c.json({ success: false, error: { code: 400, message: 'partyMercCodes는 배열이어야 합니다.' } }, 400);
+                }
+                for (const item of body.partyMercCodes) {
+                    if (typeof item !== 'string' || item.trim().length === 0) {
+                        return c.json({ success: false, error: { code: 400, message: '올바른 출전 용병 코드가 필요합니다.' } }, 400);
+                    }
+                    partyMercCodes.push(item.trim());
+                }
+                if (new Set(partyMercCodes).size !== partyMercCodes.length) {
+                    throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
+                }
+            }
+
+            let elixirItemId: string | undefined;
+            if (body.elixirItemId !== undefined && body.elixirItemId !== null) {
+                if (typeof body.elixirItemId !== 'string') {
+                    return c.json({ success: false, error: { code: 400, message: '올바른 비약 아이템 ID가 아닙니다.' } }, 400);
+                }
+                const trimmedElixir = body.elixirItemId.trim();
+                if (trimmedElixir.length > 0) {
+                    elixirItemId = trimmedElixir;
+                }
+            }
+
+            if (body.includeReplay !== undefined && typeof body.includeReplay !== 'boolean') {
+                return c.json(
+                    { success: false, error: { code: 400, message: 'includeReplay는 boolean이어야 합니다.' } },
+                    400
+                );
+            }
+
+            if (!zoneId || (groupId === undefined && partyMercCodes.length === 0)) {
+                return c.json(
+                    {
+                        success: false,
+                        error: { code: 400, message: '원정 지역과 출전 용병(또는 그룹)을 선택해 주세요.' },
+                    },
+                    400
+                );
+            }
+
+            const result = await AzitGameService.simulateExpedition({
+                userId,
+                zoneId,
+                groupId,
+                partyMercCodes,
+                dishRecipeId,
+                dishQuality,
+                elixirItemId,
+                includeReplay: body.includeReplay === true,
+            });
+            return c.json({ success: true, data: result });
+        } catch (err) {
+            return handleControllerError(c, err, '원정 시뮬레이션에 실패했습니다.');
         }
     }
 
@@ -804,16 +946,26 @@ export class AzitGameController {
             if (!userId) {
                 return c.json({ success: false, error: { code: 401, message: '로그인이 필요합니다.' } }, 401);
             }
-            const body = await readJsonBody<{ mercCode?: unknown; skillSlot?: unknown }>(c);
+            const body = await readJsonBody<{
+                mercCode?: unknown;
+                skillSlot?: unknown;
+                mode?: unknown;
+                useGold?: unknown;
+                payGold?: unknown;
+                gold?: unknown;
+                points?: unknown;
+                pointsCost?: unknown;
+            }>(c, { allowEmpty: true });
+            assertNoGoldUpgradeParams(body);
             const mercCode = typeof body.mercCode === 'string' ? body.mercCode.trim() : '';
             const skillSlot = body.skillSlot;
-            if (!mercCode || (skillSlot !== 'main' && skillSlot !== 'sub')) {
+            if (!mercCode || (skillSlot !== 'main' && skillSlot !== 'sub' && skillSlot !== 'passive')) {
                 return c.json(
-                    { success: false, error: { code: 400, message: '용병 코드와 스킬 슬롯(main 또는 sub)을 확인해 주세요.' } },
+                    { success: false, error: { code: 400, message: '용병 코드와 스킬 슬롯(main, sub, passive)을 확인해 주세요.' } },
                     400
                 );
             }
-            const result = await AzitGameService.upgradeMercSkill(userId, mercCode, skillSlot);
+            const result = await AzitGameService.upgradeMercSkill(userId, mercCode, skillSlot, body);
             return c.json({ success: true, data: result });
         } catch (err) {
             return handleControllerError(c, err, '용병 스킬 강화에 실패했습니다.');
@@ -934,6 +1086,9 @@ export class AzitGameController {
                         return c.json({ success: false, error: { code: 400, message: '올바른 출전 용병 코드가 필요합니다.' } }, 400);
                     }
                     partyMercCodes.push(item.trim());
+                }
+                if (new Set(partyMercCodes).size !== partyMercCodes.length) {
+                    throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
                 }
             }
 

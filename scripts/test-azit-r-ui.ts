@@ -591,11 +591,56 @@ function findDeterministicCasualtySeed(mercCode: 'merc-kael'): number {
 interface StateJsonEnvelope {
     success?: boolean;
     data?: {
-        mercenaries?: Array<{ mercCode: string; status: string }>;
+        veraPoints?: number;
+        materials?: Record<string, number>;
+        mercenaries?: Array<{
+            mercCode: string;
+            status: string;
+            upgradeLevel?: number;
+            passiveSkillLevel?: number;
+            mainSkill?: { level: number };
+            subSkill?: { level: number };
+        }>;
         items?: Array<{ itemId: string; qty: number }>;
         tower?: { highestClearedFloor: number };
         groups?: Array<{ id: number; name: string }>;
     };
+}
+
+async function assertCanvasEnemyDiversity(
+    page: Page,
+    selector: string,
+    label: string,
+    minUniqueColors = 12
+): Promise<void> {
+    await page.waitForSelector(selector, { timeout: 10_000 });
+    await sleepMs(350);
+    const stats = await page.evaluate((sel: string) => {
+        const el = document.querySelector(sel);
+        if (!(el instanceof HTMLCanvasElement)) return null;
+        const ctx = el.getContext('2d');
+        if (!ctx || el.width <= 0 || el.height <= 0) return null;
+        const x0 = Math.floor(el.width * 0.45);
+        const y0 = Math.floor(el.height * 0.25);
+        const w = Math.max(1, el.width - x0);
+        const h = Math.max(1, Math.floor(el.height * 0.65));
+        const img = ctx.getImageData(x0, y0, w, h).data;
+        const unique = new Set<number>();
+        for (let i = 0; i < img.length; i += 16) {
+            const a = img[i + 3];
+            if (a < 20) continue;
+            const qr = img[i] >> 4;
+            const qg = img[i + 1] >> 4;
+            const qb = img[i + 2] >> 4;
+            unique.add((qr << 8) | (qg << 4) | qb);
+        }
+        return { uniqueColors: unique.size, width: el.width, height: el.height };
+    }, selector);
+    assert.ok(stats !== null, `[${label}] Canvas ${selector} 2D context unavailable`);
+    assert.ok(
+        stats.uniqueColors >= minUniqueColors,
+        `[${label}] Expected >= ${minUniqueColors} quantized colors in enemy canvas region, got ${stats.uniqueColors}`
+    );
 }
 
 async function main(): Promise<void> {
@@ -824,15 +869,15 @@ async function main(): Promise<void> {
 
                 await waitForText(page, '💀1', 10_000);
                 // Open Merc Guild modal -> verify R3 no gold upgrade, dead status, group create, shop/craft & revival
-                const openedMerc = await clickButtonByText(page, '용병');
-                assert.ok(openedMerc, 'Expected Merc modal button');
+                await page.waitForSelector('[data-testid="azit-merc-open-btn"]', { timeout: 10_000 });
+                await page.click('[data-testid="azit-merc-open-btn"]');
                 await waitForText(page, '전투 경험치 (전투로만 레벨업)', 10_000);
                 const modalText = await page.evaluate(() => document.body.innerText);
                 assert.ok(!modalText.includes('훈련 강화'), 'Gold level-up "훈련 강화" MUST be absent (R3)');
                 assert.ok(modalText.includes('골드 부활 불가'), 'Dead merc gold revival prohibition notice missing');
 
                 // Create group in UI
-                await clickButtonByText(page, '용병 그룹 편성');
+                await page.click('[data-testid="azit-merc-tab-groups"]');
                 await page.waitForSelector('input[placeholder*="슬라임"]', { timeout: 5000 });
                 await page.type('input[placeholder*="슬라임"]', '1군 정예');
                 await clickButtonByText(page, '레오');
@@ -840,7 +885,7 @@ async function main(): Promise<void> {
                 await waitForText(page, '1군 정예', 8000);
 
                 // Buy revival item in Shop & craft revival herb in Craft UI
-                await clickButtonByText(page, '상점 · 연금 제작');
+                await page.click('[data-testid="azit-merc-tab-shop"]');
                 await waitForText(page, '생명의 약초', 8000);
                 await waitForText(page, '제작하기', 8000);
                 const bought = await clickButtonByText(page, '1개 구매');
@@ -851,7 +896,7 @@ async function main(): Promise<void> {
                 await sleepMs(400);
 
                 // Revive dead merc via item in Roster tab
-                await clickButtonByText(page, '용병 · 스킬 · 부활');
+                await page.click('[data-testid="azit-merc-tab-roster"]');
                 await waitForText(page, '생명의 약초로 부활', 8000);
                 const revived = await clickButtonByText(page, '생명의 약초로 부활');
                 assert.ok(revived, 'Expected item revival button');
@@ -1084,6 +1129,268 @@ async function main(): Promise<void> {
             }
         );
         step('UI-5: Expedition modal last-merc deselection keeps party empty & dispatch disabled (no auto-refill)');
+
+        // =====================================================================
+        // UI-6: R1-R4 Detail Modal, Material-Only UI, 5 Roles, Monster Levels, M4 Portraits & Canvas
+        // =====================================================================
+        const user6 = await seedAndInitUser(apiBaseUrl, dbPath, {
+            label: 'ui6-r1-r4',
+            points: 25_000,
+            azitXp: 15_000,
+            azitLevel: 7,
+        });
+        for (const mercCode of [
+            'merc-leo',
+            'merc-rina',
+            'merc-kael',
+            'merc-serena',
+            'merc-garr',
+            'merc-aria',
+        ]) {
+            const hireRes = await jsonPost(apiBaseUrl, '/api/azit-game/mercenaries/hire', user6.sessionId, {
+                mercCode,
+            });
+            assert.equal(hireRes.status, 200, `Hire ${mercCode} failed in UI-6: ${hireRes.rawText}`);
+        }
+        withDb(dbPath, (db) => {
+            db.prepare(
+                `INSERT INTO azit_dish_inventory (user_id, recipe_id, qty, special_qty)
+                 VALUES (?, 'dish-carrot-soup', 5, 0)
+                 ON CONFLICT(user_id, recipe_id) DO UPDATE SET qty = 5`
+            ).run(user6.userId);
+        });
+        const exp6Res = await jsonPost(apiBaseUrl, '/api/azit-game/expeditions/start', user6.sessionId, {
+            zoneId: 'zone-slime',
+            partyMercCodes: ['merc-leo', 'merc-rina'],
+            dishRecipeId: 'dish-carrot-soup',
+        });
+        assert.equal(exp6Res.status, 200, `UI-6 expedition start failed: ${exp6Res.rawText}`);
+
+        await openAuthedPage(
+            browser,
+            baseUrl,
+            user6.sessionId,
+            { width: 1280, height: 800 },
+            '/mypage?section=dashboard&zone=camp',
+            async (page) => {
+                await page.waitForSelector('[data-testid="azit-merc-open-btn"]', { timeout: 20_000 });
+                await page.waitForSelector('[data-testid="azit-battlefield-canvas"]', { timeout: 15_000 });
+                await assertCanvasAnimating(page, '[data-testid="azit-battlefield-canvas"]', 450);
+                await assertCanvasEnemyDiversity(page, '[data-testid="azit-battlefield-canvas"]', 'UI-6 battlefield');
+
+                // Header material pills
+                const headerText = await page.evaluate(() => document.body.innerText);
+                assert.ok(
+                    headerText.includes('💠') && headerText.includes('🎖️') && headerText.includes('🔮'),
+                    'Expected dedicated upgrade material pills in header HUD'
+                );
+
+                // Open Merc Guild -> check 5 roles & zero legacy labels
+                await page.click('[data-testid="azit-merc-open-btn"]');
+                await page.waitForSelector('[data-testid="azit-merc-detail-btn-merc-leo"]', { timeout: 10_000 });
+                const guildText = await page.evaluate(() => document.body.innerText);
+                for (const roleLabel of ['탱커', '딜러', '원거리', '마법', '힐러']) {
+                    assert.ok(guildText.includes(roleLabel), `Expected 5-role label "${roleLabel}" in Merc Guild`);
+                }
+                assert.ok(
+                    !guildText.includes('레인저') && !guildText.includes('올라운더'),
+                    'Legacy role labels (레인저/올라운더) MUST NOT appear in Merc Guild UI'
+                );
+
+                // Check Shop/Craft excludes legacy skill stone/tome
+                await page.click('[data-testid="azit-merc-tab-shop"]');
+                await waitForText(page, '생명의 약초', 8000);
+                const shopText = await page.evaluate(() => document.body.innerText);
+                assert.ok(
+                    !shopText.includes('전술 연마석') && !shopText.includes('비전 스킬 교본'),
+                    'Legacy skill-stone / skill-tome MUST be excluded from Shop & Craft UI'
+                );
+
+                // Open AzitMercDetailModal on desktop
+                await page.click('[data-testid="azit-merc-tab-roster"]');
+                await page.waitForSelector('[data-testid="azit-merc-detail-btn-merc-leo"]', { timeout: 8000 });
+                await page.click('[data-testid="azit-merc-detail-btn-merc-leo"]');
+                await page.waitForSelector('[data-testid="azit-merc-detail-modal"]', { timeout: 8000 });
+                const detailText = await page.evaluate(
+                    () => (document.querySelector('[data-testid="azit-merc-detail-modal"]') as HTMLElement | null)?.innerText ?? ''
+                );
+                for (const required of [
+                    '힘 (STR)',
+                    '민첩 (AGI)',
+                    '지능 (INT)',
+                    '판단력 (WIS)',
+                    '[메인]',
+                    '[서브]',
+                    '[패시브]',
+                    '전장의 투혼석',
+                    '고대 전술 문장',
+                    '베라의 정화 정수',
+                    '골드 강화 불가',
+                ]) {
+                    assert.ok(detailText.includes(required), `Detail modal missing "${required}"`);
+                }
+                assert.ok(
+                    !detailText.includes('훈련 강화') && !detailText.includes('골드로 강화'),
+                    'Detail modal MUST NOT contain gold upgrade actions'
+                );
+                await assertNoHorizontalOverflow(page, 'UI-6 desktop detail modal');
+            }
+        );
+
+        // Mobile 375x812 check for Detail Modal, Expedition Dispatch (portraits + monster Lv + sim win rate) & Tower Lobby/Battle
+        await openAuthedPage(
+            browser,
+            baseUrl,
+            user6.sessionId,
+            { width: 375, height: 812 },
+            '/mypage?section=dashboard&zone=camp',
+            async (page) => {
+                await page.waitForSelector('[data-testid="azit-merc-open-btn"]', { timeout: 20_000 });
+                await page.click('[data-testid="azit-merc-open-btn"]');
+                await page.waitForSelector('[data-testid="azit-merc-detail-btn-merc-serena"]', { timeout: 10_000 });
+                await page.click('[data-testid="azit-merc-detail-btn-merc-serena"]');
+                await page.waitForSelector('[data-testid="azit-merc-detail-modal"]', { timeout: 8000 });
+                await assertNoHorizontalOverflow(page, 'UI-6 mobile 375x812 detail modal');
+
+                // Close detail modal + guild modal
+                await page.click('[data-testid="azit-merc-detail-modal"] button[aria-label="상세정보 닫기"]');
+                await page.waitForFunction(() => !document.querySelector('[data-testid="azit-merc-detail-modal"]'), { timeout: 5000 });
+                await clickButtonByText(page, '×');
+                await sleepMs(150);
+
+                // Open Expedition Dispatch modal -> verify monster Lv, portrait data URL & overflow=0
+                const openedExp = await clickButtonByText(page, '몬스터 원정 출정');
+                assert.ok(openedExp, 'Expected expedition modal open button in UI-6 mobile');
+                await waitForText(page, '슬라임 습지대', 10_000);
+                const expCheck = await page.evaluate(() => {
+                    const imgs = Array.from(document.querySelectorAll('img')).filter((img) =>
+                        img.src.startsWith('data:image/png;base64,')
+                    );
+                    const loaded = imgs.some((img) => img.complete && img.naturalWidth > 0);
+                    const text = document.body?.innerText ?? '';
+                    return {
+                        portraitCount: imgs.length,
+                        loaded,
+                        hasLv: text.includes('Lv.'),
+                        hasWinRate: text.includes('예상 승률'),
+                        hasRoleSynergy: text.includes('탱커') && text.includes('힐러'),
+                    };
+                });
+                assert.ok(expCheck.portraitCount >= 1 && expCheck.loaded, 'Expected loaded M4 monster portraits in Expedition Dispatch');
+                assert.ok(expCheck.hasLv && expCheck.hasWinRate && expCheck.hasRoleSynergy, 'Expected monster Lv, win rate & role synergy in Expedition Dispatch');
+                await assertNoHorizontalOverflow(page, 'UI-6 mobile 375x812 expedition modal');
+                await clickButtonByText(page, '×');
+                await sleepMs(150);
+
+                // Open Tower Lobby -> verify monster Lv, portrait data URL, synergy strip, upgrade materials & fullscreen Canvas
+                await page.click('[data-testid="azit-tower-open-btn"]');
+                await page.waitForSelector('[data-testid="azit-tower-lobby"]', { timeout: 10_000 });
+                await page.waitForSelector('[data-testid="tower-floor-monster-level"]', { timeout: 5000 });
+                await page.waitForSelector('[data-testid="tower-role-synergy"]', { timeout: 5000 });
+                const towerLobbyCheck = await page.evaluate(() => {
+                    const lobby = document.querySelector('[data-testid="azit-tower-lobby"]');
+                    const imgs = lobby
+                        ? Array.from(lobby.querySelectorAll('img')).filter((img) =>
+                              img.src.startsWith('data:image/png;base64,')
+                          )
+                        : [];
+                    const lvText = document.querySelector('[data-testid="tower-floor-monster-level"]')?.textContent ?? '';
+                    const text = lobby?.textContent ?? '';
+                    return {
+                        portraitCount: imgs.length,
+                        portraitLoaded: imgs.some((i) => i.complete && i.naturalWidth > 0),
+                        lvText,
+                        hasMat: text.includes('전장의 투혼석'),
+                    };
+                });
+                assert.ok(towerLobbyCheck.portraitCount >= 1 && towerLobbyCheck.portraitLoaded, 'Expected loaded M4 monster portrait in Tower Lobby');
+                assert.ok(towerLobbyCheck.lvText.includes('Lv.'), `Expected monster Lv. in Tower Lobby, got ${towerLobbyCheck.lvText}`);
+                assert.ok(towerLobbyCheck.hasMat, 'Expected dedicated upgrade material reward in Tower Lobby');
+                await assertNoHorizontalOverflow(page, 'UI-6 mobile 375x812 tower lobby');
+
+                // Launch 1F battle -> verify multi-layered enemy canvas & HUD Lv/roles
+                await page.click('[data-testid="azit-tower-start-battle"]');
+                await page.waitForSelector('[data-tower-fullscreen="true"]', { timeout: 10_000 });
+                await assertCanvasEnemyDiversity(page, '[data-testid="azit-tower-canvas"]', 'UI-6 tower battle');
+                const fsText = await page.evaluate(
+                    () => document.querySelector('[data-testid="azit-tower-fullscreen"]')?.textContent ?? ''
+                );
+                assert.ok(fsText.includes('적 Lv.'), 'Expected enemy Lv. in Tower Fullscreen HUD');
+                await assertNoHorizontalOverflow(page, 'UI-6 mobile 375x812 tower fullscreen');
+            }
+        );
+        step('UI-6: R1-R4 Detail Modal, 5-Role UI, Monster Lv & M4 Portrait/Canvas Graphics verified (1280x800 & 375x812)');
+
+        // =====================================================================
+        // UI-7: Live Material-Only Body & Skill Upgrades (Gated on M2 Backend Readiness)
+        // =====================================================================
+        const preCheckState = await jsonGet(apiBaseUrl, '/api/azit-game/state', user6.sessionId);
+        const preEnv = preCheckState.json as StateJsonEnvelope;
+        const serenaPre = preEnv.data?.mercenaries?.find((m) => m.mercCode === 'merc-serena');
+
+        const goldUpgradeAttempt = await jsonPost(apiBaseUrl, '/api/azit-game/mercenaries/upgrade', user6.sessionId, {
+            mercCode: 'merc-serena',
+            useGold: true,
+        });
+        assert.equal(goldUpgradeAttempt.status, 403, `Expected 403 blocking gold upgrade, got ${goldUpgradeAttempt.status}`);
+
+        if (serenaPre?.upgradeLevel === undefined) {
+            console.log(
+                '⏭️ [SKIP UI-7] Pre-M2 backend detected (upgradeLevel undefined on GET /api/azit-game/state); skipping live DB material-upgrade mutation round-trip.'
+            );
+            step('UI-7: Gold upgrade blocked (403); live material upgrade gated cleanly on M2 backend');
+        } else {
+            withDb(dbPath, (db) => {
+                for (const [matId, qty] of [
+                    ['mat-merc-core', 20],
+                    ['mat-tactical-crest', 20],
+                    ['mat-vera-essence', 10],
+                ] as const) {
+                    db.prepare(
+                        `INSERT INTO azit_material_inventory (user_id, material_id, qty)
+                         VALUES (?, ?, ?)
+                         ON CONFLICT(user_id, material_id) DO UPDATE SET qty = excluded.qty`
+                    ).run(user6.userId, matId, qty);
+                }
+            });
+            const pointsBefore = preEnv.data?.veraPoints ?? 0;
+
+            await openAuthedPage(
+                browser,
+                baseUrl,
+                user6.sessionId,
+                { width: 1280, height: 800 },
+                '/mypage?section=dashboard&zone=camp',
+                async (page) => {
+                    await page.waitForSelector('[data-testid="azit-merc-open-btn"]', { timeout: 20_000 });
+                    await page.click('[data-testid="azit-merc-open-btn"]');
+                    await page.waitForSelector('[data-testid="azit-merc-detail-btn-merc-serena"]', { timeout: 10_000 });
+                    await page.click('[data-testid="azit-merc-detail-btn-merc-serena"]');
+                    await page.waitForSelector('[data-testid="azit-merc-body-upgrade-btn"]', { timeout: 8000 });
+
+                    await page.click('[data-testid="azit-merc-body-upgrade-btn"]');
+                    await waitForText(page, '+1 / +10', 8000);
+                    await page.click('[data-testid="azit-merc-skill-upgrade-main"]');
+                    await sleepMs(300);
+                    await page.click('[data-testid="azit-merc-skill-upgrade-sub"]');
+                    await sleepMs(300);
+                    await page.click('[data-testid="azit-merc-skill-upgrade-passive"]');
+                    await sleepMs(400);
+                }
+            );
+
+            const postCheckState = await jsonGet(apiBaseUrl, '/api/azit-game/state', user6.sessionId);
+            const postEnv = postCheckState.json as StateJsonEnvelope;
+            const serenaPost = postEnv.data?.mercenaries?.find((m) => m.mercCode === 'merc-serena');
+            assert.equal(serenaPost?.upgradeLevel, 1, 'Expected upgradeLevel=1 after body material upgrade');
+            assert.equal(serenaPost?.mainSkill?.level, 2, 'Expected mainSkill.level=2 after skill material upgrade');
+            assert.equal(serenaPost?.subSkill?.level, 2, 'Expected subSkill.level=2 after skill material upgrade');
+            assert.equal(serenaPost?.passiveSkillLevel, 2, 'Expected passiveSkillLevel=2 after passive material upgrade');
+            assert.equal(postEnv.data?.veraPoints, pointsBefore, 'Material upgrades MUST NOT consume veraPoints');
+            assert.ok((postEnv.data?.materials?.['mat-merc-core'] ?? 20) < 20, 'Expected mat-merc-core deduction');
+            assert.ok((postEnv.data?.materials?.['mat-tactical-crest'] ?? 20) < 20, 'Expected mat-tactical-crest deduction');
+            step('UI-7: Live material-only body + main/sub/passive skill upgrades & zero gold consumption verified');
+        }
 
         console.log(`\n🎉 ALL ${passed} FULL-STACK AZIT UI VERIFICATION SUITES PASSED!`);
     } finally {

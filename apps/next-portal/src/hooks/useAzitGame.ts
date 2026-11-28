@@ -19,7 +19,7 @@ import type {
     AzitZoneId,
     UseAzitGameController,
 } from '@/types/azit-game.types';
-import { MAX_TOWER_FLOOR, MERC_GOLD_UPGRADE_ENABLED } from '@/types/azit-game.types';
+import { MAX_TOWER_FLOOR } from '@/types/azit-game.types';
 
 interface AzitApiPayload {
     message?: string;
@@ -308,12 +308,11 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
         [runAction]
     );
 
-    const upgradeMercenary = useCallback(async (_mercCode: AzitMercCode): Promise<boolean> => {
-        if (!MERC_GOLD_UPGRADE_ENABLED) {
-            onToastRef.current?.('⚠️ 용병은 전투 경험치로만 레벨업할 수 있습니다.');
-        }
-        return false;
-    }, []);
+    const upgradeMercenary = useCallback(
+        (mercCode: AzitMercCode) =>
+            runAction('/api/azit-game/mercenaries/upgrade', { mercCode, mode: 'material' }),
+        [runAction]
+    );
 
     const startExpedition = useCallback(
         (
@@ -364,7 +363,7 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
     );
 
     const upgradeMercSkill = useCallback(
-        (mercCode: AzitMercCode, skillSlot: 'main' | 'sub') =>
+        (mercCode: AzitMercCode, skillSlot: 'main' | 'sub' | 'passive') =>
             runAction('/api/azit-game/mercenaries/skills/upgrade', { mercCode, skillSlot }),
         [runAction]
     );

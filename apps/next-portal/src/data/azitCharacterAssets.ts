@@ -4,6 +4,7 @@ import type {
     AzitFarmerGrade,
     AzitFarmerRole,
     AzitItemId,
+    AzitMaterialId,
     AzitMercCode,
     AzitTowerThemeId,
     AzitZoneThemeId,
@@ -288,10 +289,118 @@ export function getFarmerRoleBadge(role: AzitFarmerRole): AzitFarmerRoleBadgeMet
     return AZIT_FARMER_ROLE_BADGES[role];
 }
 
+export type AzitFiveCombatRole = 'tank' | 'dealer' | 'ranger' | 'mage' | 'healer';
+
+export interface AzitMercRoleBadgeMeta {
+    role: AzitFiveCombatRole;
+    label: '탱커' | '딜러' | '원거리' | '마법' | '힐러';
+    emoji: string;
+    accentHex: string;
+    bgClass: string;
+    textClass: string;
+    borderClass: string;
+    canvasBg: string;
+    canvasText: string;
+}
+
+export const AZIT_MERC_ROLE_BADGES: Record<AzitFiveCombatRole, AzitMercRoleBadgeMeta> = {
+    tank: {
+        role: 'tank',
+        label: '탱커',
+        emoji: '🛡️',
+        accentHex: '#3b82f6',
+        bgClass: 'bg-blue-100',
+        textClass: 'text-blue-700',
+        borderClass: 'border-blue-300',
+        canvasBg: 'rgba(37, 99, 235, 0.92)',
+        canvasText: '#eff6ff',
+    },
+    dealer: {
+        role: 'dealer',
+        label: '딜러',
+        emoji: '⚔️',
+        accentHex: '#dc2626',
+        bgClass: 'bg-rose-100',
+        textClass: 'text-rose-700',
+        borderClass: 'border-rose-300',
+        canvasBg: 'rgba(220, 38, 38, 0.92)',
+        canvasText: '#fff1f2',
+    },
+    ranger: {
+        role: 'ranger',
+        label: '원거리',
+        emoji: '🏹',
+        accentHex: '#16a34a',
+        bgClass: 'bg-emerald-100',
+        textClass: 'text-emerald-700',
+        borderClass: 'border-emerald-300',
+        canvasBg: 'rgba(22, 163, 74, 0.92)',
+        canvasText: '#ecfdf5',
+    },
+    mage: {
+        role: 'mage',
+        label: '마법',
+        emoji: '🔮',
+        accentHex: '#f97316',
+        bgClass: 'bg-orange-100',
+        textClass: 'text-orange-700',
+        borderClass: 'border-orange-300',
+        canvasBg: 'rgba(234, 88, 12, 0.92)',
+        canvasText: '#fff7ed',
+    },
+    healer: {
+        role: 'healer',
+        label: '힐러',
+        emoji: '✨',
+        accentHex: '#ca8a04',
+        bgClass: 'bg-amber-100',
+        textClass: 'text-amber-700',
+        borderClass: 'border-amber-300',
+        canvasBg: 'rgba(202, 138, 4, 0.92)',
+        canvasText: '#fefce8',
+    },
+};
+
+export function getMercRoleBadge(roleOrMercCode?: string | null): AzitMercRoleBadgeMeta {
+    const normalized = (roleOrMercCode ?? '').trim().toLowerCase();
+    switch (normalized) {
+        case 'tank':
+        case '탱커':
+        case 'merc-leo':
+            return AZIT_MERC_ROLE_BADGES.tank;
+        case 'ranger':
+        case '원거리':
+        case '레인저':
+        case 'merc-rina':
+        case 'enemy-ranged':
+            return AZIT_MERC_ROLE_BADGES.ranger;
+        case 'mage':
+        case '마법':
+        case 'merc-kael':
+            return AZIT_MERC_ROLE_BADGES.mage;
+        case 'healer':
+        case '힐러':
+        case 'merc-serena':
+            return AZIT_MERC_ROLE_BADGES.healer;
+        case 'dealer':
+        case '딜러':
+        case 'berserker':
+        case 'allrounder':
+        case '올라운더':
+        case 'merc-garr':
+        case 'merc-aria':
+        case 'enemy-melee':
+        case 'enemy-boss':
+        default:
+            return AZIT_MERC_ROLE_BADGES.dealer;
+    }
+}
+
 export type AzitWeaponVisualKind = 'shield_sword' | 'bow' | 'staff' | 'scepter' | 'twin_axe' | 'valkyrie_blade';
 
 export interface AzitMercCombatVisualMeta {
     mercCode: AzitMercCode;
+    combatRole?: AzitFiveCombatRole;
     weaponType: AzitWeaponVisualKind;
     roleColor: string;
     projectileColor: string;
@@ -312,6 +421,46 @@ export type AzitMonsterShape =
     | 'mage'
     | 'dragon';
 
+export type AzitMonsterTier = 'normal' | 'elite' | 'boss' | 'abyss_boss';
+
+export type AzitMonsterWeaponKind =
+    | 'none'
+    | 'club'
+    | 'bow'
+    | 'twin_axe'
+    | 'rusty_blade'
+    | 'greatsword_shield'
+    | 'fire_staff'
+    | 'nature_branch'
+    | 'rune_fist'
+    | 'abyss_orb';
+
+export interface AzitMonsterPalette {
+    primary: string;
+    secondary: string;
+    highlight: string;
+    shadow: string;
+    accent: string;
+    glow: string;
+    armor: string;
+    weapon: string;
+    aura: string;
+    eyeColor: string;
+}
+
+export interface AzitMonsterFeatureFlags {
+    tier: AzitMonsterTier;
+    weaponKind: AzitMonsterWeaponKind;
+    hasWings: boolean;
+    hasHorns: boolean;
+    hasArmor: boolean;
+    hasCrown: boolean;
+    hasRunes: boolean;
+    hasTail: boolean;
+    isFloating: boolean;
+    visualHeightPx: number;
+}
+
 export interface AzitMonsterVisualMeta {
     monsterCode: string;
     name: string;
@@ -323,6 +472,8 @@ export interface AzitMonsterVisualMeta {
     auraColor: string;
     scale: number;
     isBoss: boolean;
+    palette: AzitMonsterPalette;
+    features: AzitMonsterFeatureFlags;
 }
 
 export type AzitParticleKind = 'pollen' | 'sparks' | 'leaves' | 'dust' | 'embers' | 'void';
@@ -365,6 +516,7 @@ export interface AzitItemVisualMeta {
 export const AZIT_MERC_COMBAT_VISUALS: Record<AzitMercCode, AzitMercCombatVisualMeta> = {
     'merc-leo': {
         mercCode: 'merc-leo',
+        combatRole: 'tank',
         weaponType: 'shield_sword',
         roleColor: '#3b82f6',
         projectileColor: '#93c5fd',
@@ -374,6 +526,7 @@ export const AZIT_MERC_COMBAT_VISUALS: Record<AzitMercCode, AzitMercCombatVisual
     },
     'merc-rina': {
         mercCode: 'merc-rina',
+        combatRole: 'ranger',
         weaponType: 'bow',
         roleColor: '#22c55e',
         projectileColor: '#4ade80',
@@ -383,6 +536,7 @@ export const AZIT_MERC_COMBAT_VISUALS: Record<AzitMercCode, AzitMercCombatVisual
     },
     'merc-kael': {
         mercCode: 'merc-kael',
+        combatRole: 'mage',
         weaponType: 'staff',
         roleColor: '#f97316',
         projectileColor: '#fb923c',
@@ -392,6 +546,7 @@ export const AZIT_MERC_COMBAT_VISUALS: Record<AzitMercCode, AzitMercCombatVisual
     },
     'merc-serena': {
         mercCode: 'merc-serena',
+        combatRole: 'healer',
         weaponType: 'scepter',
         roleColor: '#eab308',
         projectileColor: '#fde047',
@@ -401,6 +556,7 @@ export const AZIT_MERC_COMBAT_VISUALS: Record<AzitMercCode, AzitMercCombatVisual
     },
     'merc-garr': {
         mercCode: 'merc-garr',
+        combatRole: 'dealer',
         weaponType: 'twin_axe',
         roleColor: '#dc2626',
         projectileColor: '#f87171',
@@ -410,6 +566,7 @@ export const AZIT_MERC_COMBAT_VISUALS: Record<AzitMercCode, AzitMercCombatVisual
     },
     'merc-aria': {
         mercCode: 'merc-aria',
+        combatRole: 'dealer',
         weaponType: 'valkyrie_blade',
         roleColor: '#6366f1',
         projectileColor: '#a5b4fc',
@@ -431,6 +588,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#86efac',
         scale: 0.9,
         isBoss: false,
+        palette: {
+            primary: '#4ade80',
+            secondary: '#16a34a',
+            highlight: '#bbf7d0',
+            shadow: '#14532d',
+            accent: '#86efac',
+            glow: '#4ade80',
+            armor: '#22c55e',
+            weapon: '#86efac',
+            aura: '#86efac',
+            eyeColor: '#0f172a',
+        },
+        features: {
+            tier: 'normal',
+            weaponKind: 'none',
+            hasWings: false,
+            hasHorns: false,
+            hasArmor: false,
+            hasCrown: false,
+            hasRunes: false,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 48,
+        },
     },
     'mon-king-slime': {
         monsterCode: 'mon-king-slime',
@@ -443,6 +624,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#facc15',
         scale: 1.25,
         isBoss: true,
+        palette: {
+            primary: '#22c55e',
+            secondary: '#15803d',
+            highlight: '#dcfce7',
+            shadow: '#052e16',
+            accent: '#facc15',
+            glow: '#fde047',
+            armor: '#eab308',
+            weapon: '#ef4444',
+            aura: '#facc15',
+            eyeColor: '#fef08a',
+        },
+        features: {
+            tier: 'boss',
+            weaponKind: 'none',
+            hasWings: false,
+            hasHorns: false,
+            hasArmor: false,
+            hasCrown: true,
+            hasRunes: true,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 76,
+        },
     },
     'mon-goblin': {
         monsterCode: 'mon-goblin',
@@ -455,6 +660,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#bef264',
         scale: 0.95,
         isBoss: false,
+        palette: {
+            primary: '#84cc16',
+            secondary: '#4d7c0f',
+            highlight: '#d9f99d',
+            shadow: '#365314',
+            accent: '#b45309',
+            glow: '#f97316',
+            armor: '#78350f',
+            weapon: '#cbd5e1',
+            aura: '#bef264',
+            eyeColor: '#ef4444',
+        },
+        features: {
+            tier: 'normal',
+            weaponKind: 'bow',
+            hasWings: false,
+            hasHorns: false,
+            hasArmor: true,
+            hasCrown: false,
+            hasRunes: false,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 62,
+        },
     },
     'mon-goblin-chief': {
         monsterCode: 'mon-goblin-chief',
@@ -467,6 +696,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#fca5a5',
         scale: 1.2,
         isBoss: true,
+        palette: {
+            primary: '#65a30d',
+            secondary: '#3f6212',
+            highlight: '#bef264',
+            shadow: '#1a2e05',
+            accent: '#dc2626',
+            glow: '#fb923c',
+            armor: '#475569',
+            weapon: '#e2e8f0',
+            aura: '#fca5a5',
+            eyeColor: '#f97316',
+        },
+        features: {
+            tier: 'boss',
+            weaponKind: 'twin_axe',
+            hasWings: false,
+            hasHorns: true,
+            hasArmor: true,
+            hasCrown: true,
+            hasRunes: false,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 86,
+        },
     },
     'mon-skeleton': {
         monsterCode: 'mon-skeleton',
@@ -479,6 +732,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#cbd5e1',
         scale: 1.0,
         isBoss: false,
+        palette: {
+            primary: '#e2e8f0',
+            secondary: '#94a3b8',
+            highlight: '#f8fafc',
+            shadow: '#334155',
+            accent: '#b91c1c',
+            glow: '#38bdf8',
+            armor: '#475569',
+            weapon: '#cbd5e1',
+            aura: '#cbd5e1',
+            eyeColor: '#38bdf8',
+        },
+        features: {
+            tier: 'elite',
+            weaponKind: 'rusty_blade',
+            hasWings: false,
+            hasHorns: false,
+            hasArmor: true,
+            hasCrown: false,
+            hasRunes: false,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 68,
+        },
     },
     'mon-spirit': {
         monsterCode: 'mon-spirit',
@@ -491,6 +768,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#5eead4',
         scale: 1.0,
         isBoss: false,
+        palette: {
+            primary: '#2dd4bf',
+            secondary: '#0f766e',
+            highlight: '#ccfbf1',
+            shadow: '#134e4a',
+            accent: '#99f6e4',
+            glow: '#5eead4',
+            armor: '#14b8a6',
+            weapon: '#a7f3d0',
+            aura: '#5eead4',
+            eyeColor: '#f0fdfa',
+        },
+        features: {
+            tier: 'normal',
+            weaponKind: 'none',
+            hasWings: false,
+            hasHorns: false,
+            hasArmor: false,
+            hasCrown: false,
+            hasRunes: false,
+            hasTail: true,
+            isFloating: true,
+            visualHeightPx: 68,
+        },
     },
     'mon-forest-queen': {
         monsterCode: 'mon-forest-queen',
@@ -503,6 +804,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#a7f3d0',
         scale: 1.25,
         isBoss: true,
+        palette: {
+            primary: '#10b981',
+            secondary: '#047857',
+            highlight: '#d1fae5',
+            shadow: '#064e3b',
+            accent: '#f472b6',
+            glow: '#fde047',
+            armor: '#34d399',
+            weapon: '#facc15',
+            aura: '#a7f3d0',
+            eyeColor: '#fde047',
+        },
+        features: {
+            tier: 'boss',
+            weaponKind: 'nature_branch',
+            hasWings: true,
+            hasHorns: true,
+            hasArmor: false,
+            hasCrown: true,
+            hasRunes: true,
+            hasTail: true,
+            isFloating: true,
+            visualHeightPx: 88,
+        },
     },
     'mon-treant': {
         monsterCode: 'mon-treant',
@@ -515,6 +840,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#4ade80',
         scale: 1.15,
         isBoss: false,
+        palette: {
+            primary: '#78350f',
+            secondary: '#166534',
+            highlight: '#b45309',
+            shadow: '#451a03',
+            accent: '#4ade80',
+            glow: '#facc15',
+            armor: '#92400e',
+            weapon: '#57534e',
+            aura: '#4ade80',
+            eyeColor: '#facc15',
+        },
+        features: {
+            tier: 'elite',
+            weaponKind: 'nature_branch',
+            hasWings: false,
+            hasHorns: true,
+            hasArmor: true,
+            hasCrown: false,
+            hasRunes: true,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 84,
+        },
     },
     'mon-golem': {
         monsterCode: 'mon-golem',
@@ -527,6 +876,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#818cf8',
         scale: 1.25,
         isBoss: true,
+        palette: {
+            primary: '#64748b',
+            secondary: '#334155',
+            highlight: '#cbd5e1',
+            shadow: '#0f172a',
+            accent: '#38bdf8',
+            glow: '#60a5fa',
+            armor: '#475569',
+            weapon: '#38bdf8',
+            aura: '#818cf8',
+            eyeColor: '#38bdf8',
+        },
+        features: {
+            tier: 'boss',
+            weaponKind: 'rune_fist',
+            hasWings: false,
+            hasHorns: false,
+            hasArmor: true,
+            hasCrown: false,
+            hasRunes: true,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 92,
+        },
     },
     'mon-dark-knight': {
         monsterCode: 'mon-dark-knight',
@@ -539,6 +912,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#818cf8',
         scale: 1.15,
         isBoss: false,
+        palette: {
+            primary: '#4338ca',
+            secondary: '#1e1b4b',
+            highlight: '#818cf8',
+            shadow: '#090d16',
+            accent: '#f43f5e',
+            glow: '#fb7185',
+            armor: '#312e81',
+            weapon: '#e2e8f0',
+            aura: '#818cf8',
+            eyeColor: '#f43f5e',
+        },
+        features: {
+            tier: 'elite',
+            weaponKind: 'greatsword_shield',
+            hasWings: false,
+            hasHorns: true,
+            hasArmor: true,
+            hasCrown: false,
+            hasRunes: true,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 80,
+        },
     },
     'mon-wyvern': {
         monsterCode: 'mon-wyvern',
@@ -551,6 +948,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#fb923c',
         scale: 1.3,
         isBoss: true,
+        palette: {
+            primary: '#ea580c',
+            secondary: '#9a3412',
+            highlight: '#fdba74',
+            shadow: '#431407',
+            accent: '#facc15',
+            glow: '#fb923c',
+            armor: '#7c2d12',
+            weapon: '#fef08a',
+            aura: '#fb923c',
+            eyeColor: '#fef08a',
+        },
+        features: {
+            tier: 'boss',
+            weaponKind: 'none',
+            hasWings: true,
+            hasHorns: true,
+            hasArmor: false,
+            hasCrown: false,
+            hasRunes: false,
+            hasTail: true,
+            isFloating: true,
+            visualHeightPx: 86,
+        },
     },
     'mon-flame-mage': {
         monsterCode: 'mon-flame-mage',
@@ -563,6 +984,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#f97316',
         scale: 1.05,
         isBoss: false,
+        palette: {
+            primary: '#dc2626',
+            secondary: '#7f1d1d',
+            highlight: '#fca5a5',
+            shadow: '#450a0a',
+            accent: '#f59e0b',
+            glow: '#fde047',
+            armor: '#991b1b',
+            weapon: '#fbbf24',
+            aura: '#f97316',
+            eyeColor: '#fde047',
+        },
+        features: {
+            tier: 'elite',
+            weaponKind: 'fire_staff',
+            hasWings: false,
+            hasHorns: true,
+            hasArmor: false,
+            hasCrown: false,
+            hasRunes: true,
+            hasTail: false,
+            isFloating: true,
+            visualHeightPx: 72,
+        },
     },
     'mon-dragon': {
         monsterCode: 'mon-dragon',
@@ -575,6 +1020,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#ef4444',
         scale: 1.45,
         isBoss: true,
+        palette: {
+            primary: '#991b1b',
+            secondary: '#1f2937',
+            highlight: '#ef4444',
+            shadow: '#090d16',
+            accent: '#f97316',
+            glow: '#facc15',
+            armor: '#374151',
+            weapon: '#fb923c',
+            aura: '#ef4444',
+            eyeColor: '#facc15',
+        },
+        features: {
+            tier: 'boss',
+            weaponKind: 'none',
+            hasWings: true,
+            hasHorns: true,
+            hasArmor: true,
+            hasCrown: true,
+            hasRunes: true,
+            hasTail: true,
+            isFloating: false,
+            visualHeightPx: 96,
+        },
     },
     'mon-abyss-vera': {
         monsterCode: 'mon-abyss-vera',
@@ -587,6 +1056,30 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
         auraColor: '#c084fc',
         scale: 1.5,
         isBoss: true,
+        palette: {
+            primary: '#7c3aed',
+            secondary: '#1e1b4b',
+            highlight: '#c084fc',
+            shadow: '#090d16',
+            accent: '#facc15',
+            glow: '#f43f5e',
+            armor: '#312e81',
+            weapon: '#e879f9',
+            aura: '#c084fc',
+            eyeColor: '#f43f5e',
+        },
+        features: {
+            tier: 'abyss_boss',
+            weaponKind: 'abyss_orb',
+            hasWings: true,
+            hasHorns: true,
+            hasArmor: true,
+            hasCrown: true,
+            hasRunes: true,
+            hasTail: false,
+            isFloating: true,
+            visualHeightPx: 96,
+        },
     },
 };
 
@@ -782,6 +1275,30 @@ const DEFAULT_MONSTER_VISUAL: AzitMonsterVisualMeta = {
     auraColor: '#94a3b8',
     scale: 1.0,
     isBoss: false,
+    palette: {
+        primary: '#64748b',
+        secondary: '#334155',
+        highlight: '#cbd5e1',
+        shadow: '#0f172a',
+        accent: '#94a3b8',
+        glow: '#facc15',
+        armor: '#475569',
+        weapon: '#94a3b8',
+        aura: '#94a3b8',
+        eyeColor: '#facc15',
+    },
+    features: {
+        tier: 'normal',
+        weaponKind: 'none',
+        hasWings: false,
+        hasHorns: false,
+        hasArmor: false,
+        hasCrown: false,
+        hasRunes: false,
+        hasTail: false,
+        isFloating: false,
+        visualHeightPx: 56,
+    },
 };
 
 export function getMercCombatVisual(mercCode: AzitMercCode): AzitMercCombatVisualMeta {
@@ -792,7 +1309,12 @@ export function getMonsterVisual(monsterCode: string): AzitMonsterVisualMeta {
     if (AZIT_MONSTER_VISUALS[monsterCode]) {
         return AZIT_MONSTER_VISUALS[monsterCode];
     }
-    const baseKey = Object.keys(AZIT_MONSTER_VISUALS).find((k) => monsterCode.startsWith(k));
+    if (monsterCode === 'mon-forest' || monsterCode.startsWith('mon-forest-')) {
+        return AZIT_MONSTER_VISUALS['mon-forest-queen'];
+    }
+    const baseKey = Object.keys(AZIT_MONSTER_VISUALS)
+        .sort((a, b) => b.length - a.length)
+        .find((k) => monsterCode.startsWith(k));
     if (baseKey) {
         return AZIT_MONSTER_VISUALS[baseKey];
     }
@@ -818,4 +1340,124 @@ export function getTowerThemeMeta(themeId: AzitTowerThemeId | undefined): AzitTo
 
 export function getItemVisualMeta(itemId: AzitItemId): AzitItemVisualMeta {
     return AZIT_ITEM_VISUALS[itemId];
+}
+
+export interface AzitMaterialVisualMeta {
+    materialId: AzitMaterialId;
+    name: string;
+    shortName: string;
+    emoji: string;
+    category: 'cook' | 'upgrade';
+    bgClass: string;
+    textClass: string;
+    borderClass: string;
+    accentHex: string;
+}
+
+export const AZIT_MATERIAL_VISUALS: Record<AzitMaterialId, AzitMaterialVisualMeta> = {
+    'mat-slime-jelly': {
+        materialId: 'mat-slime-jelly',
+        name: '슬라임 젤리',
+        shortName: '젤리',
+        emoji: '🫧',
+        category: 'cook',
+        bgClass: 'bg-emerald-50',
+        textClass: 'text-emerald-700',
+        borderClass: 'border-emerald-200',
+        accentHex: '#10b981',
+    },
+    'mat-goblin-spice': {
+        materialId: 'mat-goblin-spice',
+        name: '고블린 향신료',
+        shortName: '향신료',
+        emoji: '🌶️',
+        category: 'cook',
+        bgClass: 'bg-orange-50',
+        textClass: 'text-orange-700',
+        borderClass: 'border-orange-200',
+        accentHex: '#f97316',
+    },
+    'mat-forest-honey': {
+        materialId: 'mat-forest-honey',
+        name: '정령의 꿀',
+        shortName: '정령꿀',
+        emoji: '🍯',
+        category: 'cook',
+        bgClass: 'bg-amber-50',
+        textClass: 'text-amber-700',
+        borderClass: 'border-amber-200',
+        accentHex: '#f59e0b',
+    },
+    'mat-wyvern-jerky': {
+        materialId: 'mat-wyvern-jerky',
+        name: '와이번 육포',
+        shortName: '육포',
+        emoji: '🍖',
+        category: 'cook',
+        bgClass: 'bg-rose-50',
+        textClass: 'text-rose-700',
+        borderClass: 'border-rose-200',
+        accentHex: '#e11d48',
+    },
+    'mat-dragon-powder': {
+        materialId: 'mat-dragon-powder',
+        name: '드래곤 비늘 가루',
+        shortName: '비늘가루',
+        emoji: '✨',
+        category: 'cook',
+        bgClass: 'bg-violet-50',
+        textClass: 'text-violet-700',
+        borderClass: 'border-violet-200',
+        accentHex: '#8b5cf6',
+    },
+    'mat-merc-core': {
+        materialId: 'mat-merc-core',
+        name: '전장의 투혼석',
+        shortName: '투혼석',
+        emoji: '💠',
+        category: 'upgrade',
+        bgClass: 'bg-cyan-50',
+        textClass: 'text-cyan-800',
+        borderClass: 'border-cyan-200',
+        accentHex: '#06b6d4',
+    },
+    'mat-tactical-crest': {
+        materialId: 'mat-tactical-crest',
+        name: '고대 전술 문장',
+        shortName: '전술문장',
+        emoji: '🎖️',
+        category: 'upgrade',
+        bgClass: 'bg-indigo-50',
+        textClass: 'text-indigo-800',
+        borderClass: 'border-indigo-200',
+        accentHex: '#6366f1',
+    },
+    'mat-vera-essence': {
+        materialId: 'mat-vera-essence',
+        name: '베라의 정화 정수',
+        shortName: '정화정수',
+        emoji: '🔮',
+        category: 'upgrade',
+        bgClass: 'bg-purple-50',
+        textClass: 'text-purple-800',
+        borderClass: 'border-purple-200',
+        accentHex: '#a855f7',
+    },
+};
+
+export function getMaterialVisualMeta(materialId: AzitMaterialId | string): AzitMaterialVisualMeta {
+    if (materialId in AZIT_MATERIAL_VISUALS) {
+        return AZIT_MATERIAL_VISUALS[materialId as AzitMaterialId];
+    }
+    return {
+        materialId: materialId as AzitMaterialId,
+        name: materialId,
+        shortName: materialId,
+        emoji: '🧪',
+        category: 'upgrade',
+        bgClass: 'bg-slate-50',
+        textClass: 'text-slate-700',
+        borderClass: 'border-slate-200',
+        accentHex: '#64748b',
+    };
 }

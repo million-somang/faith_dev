@@ -7,6 +7,7 @@ import type {
     AzitCombatSimulationResult,
     AzitCombatSkillEffectKind,
     AzitCombatSkillSpec,
+    AzitCombatSkillStatusSpec,
     AzitCombatStatusKind,
     AzitCombatTargetScope,
     AzitCombatUnitAction,
@@ -14,13 +15,24 @@ import type {
     AzitCombatUnitTemplate,
     AzitCombatVfxEvent,
     AzitDishEffectiveBuffs,
+    AzitLegacyMercCombatRole,
+    AzitMercAttributes,
+    AzitMercCombatRole,
     AzitMonsterDef,
+    AzitPassiveSkillSpec,
+    AzitPassiveTrigger,
 } from '@/types/azit-game.types';
 
+export type CombatMercRole = AzitMercCombatRole;
+export type CombatLegacyMercRole = AzitLegacyMercCombatRole;
 export type CombatRole = AzitCombatRole;
+export type CombatMercAttributes = AzitMercAttributes;
+export type CombatPassiveTrigger = AzitPassiveTrigger;
+export type CombatPassiveSkillSpec = AzitPassiveSkillSpec;
 export type CombatStatusKind = AzitCombatStatusKind;
 export type CombatSkillEffectKind = AzitCombatSkillEffectKind;
 export type CombatTargetScope = AzitCombatTargetScope;
+export type CombatSkillStatusSpec = AzitCombatSkillStatusSpec;
 export type CombatSkillSpec = AzitCombatSkillSpec;
 export type CombatUnitInput = AzitCombatUnitTemplate;
 export type CombatUnitAction = AzitCombatUnitAction;
@@ -28,6 +40,7 @@ export type CombatFrameUnit = AzitCombatFrameUnit;
 export type CombatVfxEvent = AzitCombatVfxEvent;
 export type CombatFrame = AzitCombatFrame;
 export type CombatEvent = AzitCombatEvent;
+export type CombatDishBuffsInput = Partial<AzitDishEffectiveBuffs>;
 export type CombatSimulationInput = AzitCombatSimulationInput;
 export type CombatUnitOutcome = AzitCombatUnitOutcome;
 
@@ -48,6 +61,12 @@ export interface CombatUnitState extends CombatUnitInput {
     mainSkillCooldownMs: number;
     subSkillCooldownMs: number;
     periodicTimerMs: number;
+    auraTimerMs: number;
+    passiveCooldownMs: number;
+    tauntRemainingMs: number;
+    tauntedByUnitId: string | null;
+    basicAttackCounter: number;
+    resolvedAttributes: CombatMercAttributes;
     statuses: CombatStatusInstance[];
     damageDealt: number;
     healingDone: number;
@@ -87,6 +106,28 @@ export interface CombatTickResult {
     timeMs: number;
 }
 
+export interface EstimateExpeditionWinRateParams {
+    allies: CombatUnitInput[];
+    enemies: CombatUnitInput[];
+    dishBuffs?: CombatDishBuffsInput;
+    elixirBoostPct?: number;
+    partyWinBonusPct?: number;
+    deathRiskPct?: number;
+    maxWinRateCap?: number;
+    seeds?: number[];
+}
+
+export interface EstimateExpeditionWinRateResult {
+    winRatePct: number;
+    simulatedWinRatePct: number;
+    wins: number;
+    runs: number;
+    avgDurationMs: number;
+    avgSurvivingAllies: number;
+    avgAllyHpRatio: number;
+}
+
+// === SHARED DETERMINISTIC COMBAT KERNEL START ===
 export const ARENA_WIDTH = 800;
 export const ARENA_HEIGHT = 360;
 export const ARENA_BOUNDS = {
@@ -112,10 +153,130 @@ function clamp(val: number, min: number, max: number): number {
     return Math.max(min, Math.min(max, val));
 }
 
+function clampFinite(val: number | undefined, fallback: number, min: number, max: number): number {
+    if (typeof val !== 'number' || !Number.isFinite(val)) return fallback;
+    return clamp(val, min, max);
+}
+
 function distance(ax: number, ay: number, bx: number, by: number): number {
     const dx = ax - bx;
     const dy = ay - by;
     return Math.sqrt(dx * dx + dy * dy);
+}
+
+export function normalizeCombatRole(role: CombatRole): CombatRole {
+    if (role === 'berserker' || role === 'allrounder') return 'dealer';
+    return role;
+}
+
+export function resolveUnitAttributes(u: CombatUnitInput): CombatMercAttributes {
+    if (
+        u.attributes &&
+        Number.isFinite(u.attributes.str) &&
+        Number.isFinite(u.attributes.agi) &&
+        Number.isFinite(u.attributes.int) &&
+        Number.isFinite(u.attributes.wis)
+    ) {
+        return {
+            str: Math.max(1, Math.round(u.attributes.str)),
+            agi: Math.max(1, Math.round(u.attributes.agi)),
+            int: Math.max(1, Math.round(u.attributes.int)),
+            wis: Math.max(1, Math.round(u.attributes.wis)),
+        };
+    }
+
+    const lv = clampFinite(u.level, 1, 1, 200);
+    const role = normalizeCombatRole(u.combatRole);
+    const enemyLv = Math.min(40, lv);
+    switch (role) {
+        case 'tank':
+            return {
+                str: Math.round(12 + lv * 2.4),
+                agi: Math.round(8 + lv * 0.9),
+                int: Math.round(6 + lv * 0.6),
+                wis: Math.round(10 + lv * 1.6),
+            };
+        case 'enemy-melee':
+            return {
+                str: Math.round(10 + enemyLv * 1.1),
+                agi: Math.round(8 + enemyLv * 0.6),
+                int: Math.round(6 + enemyLv * 0.4),
+                wis: Math.round(10 + enemyLv * 0.8),
+            };
+        case 'dealer':
+            return {
+                str: Math.round(14 + lv * 2.6),
+                agi: Math.round(12 + lv * 2.0),
+                int: Math.round(8 + lv * 0.9),
+                wis: Math.round(10 + lv * 1.4),
+            };
+        case 'ranger':
+            return {
+                str: Math.round(10 + lv * 1.1),
+                agi: Math.round(15 + lv * 2.8),
+                int: Math.round(8 + lv * 0.9),
+                wis: Math.round(11 + lv * 1.5),
+            };
+        case 'enemy-ranged':
+            return {
+                str: Math.round(8 + enemyLv * 0.7),
+                agi: Math.round(12 + enemyLv * 1.1),
+                int: Math.round(10 + enemyLv * 1.0),
+                wis: Math.round(10 + enemyLv * 0.8),
+            };
+        case 'mage':
+            return {
+                str: Math.round(7 + lv * 0.6),
+                agi: Math.round(9 + lv * 1.1),
+                int: Math.round(16 + lv * 2.9),
+                wis: Math.round(12 + lv * 1.7),
+            };
+        case 'healer':
+            return {
+                str: Math.round(8 + lv * 0.7),
+                agi: Math.round(9 + lv * 1.1),
+                int: Math.round(14 + lv * 2.2),
+                wis: Math.round(16 + lv * 2.6),
+            };
+        case 'enemy-boss':
+        default:
+            return {
+                str: Math.round(12 + enemyLv * 1.2),
+                agi: Math.round(10 + enemyLv * 0.9),
+                int: Math.round(12 + enemyLv * 1.1),
+                wis: Math.round(11 + enemyLv * 0.9),
+            };
+    }
+}
+
+function getPassiveScaledValue(passive: CombatPassiveSkillSpec, level: number): { primary: number; secondary: number } {
+    const lvOffset = Math.max(0, clampFinite(level, 1, 1, 10) - 1);
+    return {
+        primary: passive.baseValuePct + lvOffset * passive.perLevelPct,
+        secondary: (passive.secondaryBasePct ?? 0) + lvOffset * (passive.secondaryPerLevelPct ?? 0),
+    };
+}
+
+function getPartyAuraBonuses(allies: CombatUnitState[]): {
+    healPct: number;
+    resistPct: number;
+    dmgReductionPct: number;
+} {
+    let healPct = 0;
+    let resistPct = 0;
+    let dmgReductionPct = 0;
+    for (const a of allies) {
+        if (!a.alive || !a.passiveSkill || a.passiveSkill.trigger !== 'party_aura') continue;
+        const { primary, secondary } = getPassiveScaledValue(a.passiveSkill, a.passiveSkillLevel ?? 1);
+        healPct += primary;
+        resistPct += secondary;
+        dmgReductionPct += Math.min(18, Math.round(primary * 0.65));
+    }
+    return {
+        healPct: clamp(healPct, 0, 60),
+        resistPct: clamp(resistPct, 0, 35),
+        dmgReductionPct: clamp(dmgReductionPct, 0, 22),
+    };
 }
 
 function getShieldAmount(unit: CombatUnitState): number {
@@ -154,6 +315,70 @@ function addOrRefreshStatus(
     }
 }
 
+function getCooldownScale(wis: number): number {
+    const haste = clamp(Math.max(0, wis - 10) * 0.007, 0, 0.35);
+    return 1 - haste;
+}
+
+function getEffectiveSkillCooldownMs(unit: CombatUnitState, baseCooldownMs: number): number {
+    return Math.max(1500, Math.round(baseCooldownMs * getCooldownScale(unit.resolvedAttributes.wis)));
+}
+
+function getEffectiveAttackIntervalMs(unit: CombatUnitState): number {
+    const agi = unit.resolvedAttributes.agi;
+    const speedFactor = 1 + Math.max(0, agi - 10) * 0.0045;
+    return Math.max(450, Math.round(unit.attackIntervalMs / speedFactor));
+}
+
+function getStatusResistPct(state: CombatState, target: CombatUnitState): number {
+    const allies = state.units.filter((u) => u.alive && u.side === target.side);
+    const aura = getPartyAuraBonuses(allies);
+    const wisResist = Math.max(0, target.resolvedAttributes.wis - 10) * 0.65;
+    return clamp(wisResist + aura.resistPct, 0, 50);
+}
+
+function applyHarmfulStatusWithResist(
+    state: CombatState,
+    target: CombatUnitState,
+    kind: CombatStatusKind,
+    durationMs: number,
+    value: number,
+    baseChancePct = 100
+): boolean {
+    if (!target.alive) return false;
+    const resist = getStatusResistPct(state, target);
+    const effectiveChance = clamp(baseChancePct * (1 - resist / 160), 25, 100);
+    if (effectiveChance < 100 && state.rng() * 100 >= effectiveChance) {
+        return false;
+    }
+    const effectiveDuration = Math.max(450, Math.round(durationMs * (1 - resist / 180)));
+    addOrRefreshStatus(target, kind, effectiveDuration, value);
+    return true;
+}
+
+function applyTauntToTarget(
+    state: CombatState,
+    caster: CombatUnitState,
+    target: CombatUnitState,
+    durationMs: number,
+    effects: CombatVfxEvent[]
+): void {
+    if (!target.alive) return;
+    const resist = getStatusResistPct(state, target);
+    const effectiveDuration = Math.max(1200, Math.round(durationMs * (1 - resist / 240)));
+    target.tauntRemainingMs = Math.max(target.tauntRemainingMs, effectiveDuration);
+    target.tauntedByUnitId = caster.unitId;
+    effects.push({
+        kind: 'status',
+        fromX: caster.x,
+        fromY: caster.y,
+        toX: target.x,
+        toY: target.y,
+        color: '#fbbf24',
+        label: '도발!',
+    });
+}
+
 function getAtkMultiplier(unit: CombatUnitState): number {
     let bonusPct = 0;
     for (const s of unit.statuses) {
@@ -161,10 +386,48 @@ function getAtkMultiplier(unit: CombatUnitState): number {
             bonusPct += s.value;
         }
     }
-    if (unit.combatRole === 'berserker' && unit.hp < unit.maxHp * 0.55) {
+    const role = normalizeCombatRole(unit.combatRole);
+    const attr = unit.resolvedAttributes;
+    const isMagicCaster = role === 'mage' || role === 'healer';
+
+    if (unit.passiveSkill && unit.passiveSkill.trigger === 'below_hp_pct') {
+        const threshold = (unit.passiveSkill.thresholdPct ?? 60) / 100;
+        if (unit.passiveSkill.id !== 'passive-leo-guardian' && unit.hp <= unit.maxHp * threshold) {
+            const { primary } = getPassiveScaledValue(unit.passiveSkill, unit.passiveSkillLevel ?? 1);
+            bonusPct += primary;
+        }
+    } else if (!unit.passiveSkill && unit.combatRole === 'berserker' && unit.hp < unit.maxHp * 0.55) {
         bonusPct += 15;
     }
-    return Math.max(0.5, 1 + bonusPct / 100);
+
+    const attrMult = isMagicCaster
+        ? 1 + Math.max(0, attr.int - 10) * 0.0045
+        : 1 + Math.max(0, attr.str - 10) * 0.0042 + Math.max(0, attr.agi - 10) * 0.0012;
+
+    return Math.max(0.5, (1 + bonusPct / 100) * attrMult);
+}
+
+function getSkillPotencyMultiplier(caster: CombatUnitState): number {
+    const role = normalizeCombatRole(caster.combatRole);
+    const attr = caster.resolvedAttributes;
+    const isMagicCaster = role === 'mage' || role === 'healer';
+    let mult = isMagicCaster
+        ? 1 + Math.max(0, attr.int - 10) * 0.0055
+        : 1 + Math.max(0, attr.int - 10) * 0.003 + Math.max(0, attr.str - 10) * 0.0025;
+    if (caster.passiveSkill?.id === 'passive-kael-resonance') {
+        const { secondary } = getPassiveScaledValue(caster.passiveSkill, caster.passiveSkillLevel ?? 1);
+        mult *= 1 + secondary / 100;
+    }
+    return mult;
+}
+
+function getHealMultiplier(state: CombatState, caster: CombatUnitState, target: CombatUnitState): number {
+    const attr = caster.resolvedAttributes;
+    const allies = state.units.filter((u) => u.alive && u.side === target.side);
+    const aura = getPartyAuraBonuses(allies);
+    const casterScale = 1 + Math.max(0, attr.int - 10) * 0.0055 + Math.max(0, attr.wis - 10) * 0.0045;
+    const targetAuraScale = 1 + aura.healPct / 100;
+    return casterScale * targetAuraScale;
 }
 
 function getDefMultiplier(unit: CombatUnitState): number {
@@ -174,6 +437,99 @@ function getDefMultiplier(unit: CombatUnitState): number {
         if (s.kind === 'defDown') deltaPct -= s.value;
     }
     return Math.max(0.3, 1 + deltaPct / 100);
+}
+
+function getIncomingDamageMultiplier(
+    state: CombatState,
+    attacker: CombatUnitState | null,
+    target: CombatUnitState,
+    isCrit: boolean
+): number {
+    let mult = 1;
+    const targetRole = normalizeCombatRole(target.combatRole);
+    if (targetRole === 'tank') {
+        mult *= 0.86;
+    }
+    if (target.passiveSkill?.id === 'passive-leo-guardian') {
+        const lvOffset = Math.max(0, (target.passiveSkillLevel ?? 1) - 1);
+        const reduction = clamp(8 + lvOffset * 1.5, 8, 25);
+        mult *= 1 - reduction / 100;
+    }
+    const targetAllies = state.units.filter((u) => u.alive && u.side === target.side);
+    const aura = getPartyAuraBonuses(targetAllies);
+    if (aura.dmgReductionPct > 0) {
+        mult *= 1 - aura.dmgReductionPct / 100;
+    }
+    if (isCrit) {
+        const critMitigation = clamp(Math.max(0, target.resolvedAttributes.wis - 10) * 0.004, 0, 0.25);
+        mult *= 1 - critMitigation;
+    }
+    if (attacker && attacker.passiveSkill?.id === 'passive-aria-valkyrie' && target.isBoss) {
+        const { secondary } = getPassiveScaledValue(attacker.passiveSkill, attacker.passiveSkillLevel ?? 1);
+        mult *= 1 + secondary / 100;
+    }
+    return Math.max(0.35, mult);
+}
+
+function computeHitAndCrit(
+    state: CombatState,
+    attacker: CombatUnitState,
+    target: CombatUnitState,
+    isSkill: boolean,
+    skillCritBonus = 0
+): { hit: boolean; isCrit: boolean; critMult: number } {
+    const aAttr = attacker.resolvedAttributes;
+    const tAttr = target.resolvedAttributes;
+    const targetRole = normalizeCombatRole(target.combatRole);
+
+    let passiveAccBonus = 0;
+    let passiveCritBonus = 0;
+    if (attacker.passiveSkill?.id === 'passive-rina-hawkeye') {
+        const { primary, secondary } = getPassiveScaledValue(
+            attacker.passiveSkill,
+            attacker.passiveSkillLevel ?? 1
+        );
+        passiveAccBonus += primary;
+        passiveCritBonus += secondary;
+    }
+
+    const accuracy = 90 + Math.max(0, aAttr.agi - 10) * 0.4 + Math.max(0, aAttr.wis - 10) * 0.15 + passiveAccBonus;
+    const evasion = clamp(
+        3 + Math.max(0, tAttr.agi - 10) * 0.44 + (targetRole === 'ranger' ? 4 : 0),
+        2,
+        38
+    );
+    const hitChancePct = clamp(accuracy - evasion + (isSkill ? 6 : 0), 55, 98);
+    const hit = state.rng() * 100 < hitChancePct;
+    if (!hit) {
+        return { hit: false, isCrit: false, critMult: 1 };
+    }
+
+    const critChancePct = clamp(
+        (attacker.critPct ?? 8) + Math.max(0, aAttr.agi - 10) * 0.35 + passiveCritBonus + skillCritBonus,
+        4,
+        68
+    );
+    const isCrit = state.rng() * 100 < critChancePct;
+    const critMult = isCrit
+        ? 1.45 + clamp(Math.max(0, aAttr.agi - 10) * 0.006 + Math.max(0, aAttr.wis - 10) * 0.003, 0, 0.55)
+        : 1;
+    return { hit: true, isCrit, critMult };
+}
+
+function getEffectiveDefense(attacker: CombatUnitState | null, target: CombatUnitState, isCrit: boolean): number {
+    let baseDef = Math.max(0, target.def * getDefMultiplier(target));
+    if (attacker) {
+        const role = normalizeCombatRole(attacker.combatRole);
+        const isMagic = role === 'mage' || role === 'healer';
+        let pen = isMagic ? 0.12 : clamp(Math.max(0, attacker.resolvedAttributes.str - 10) * 0.004, 0, 0.45);
+        if (isCrit && attacker.passiveSkill?.id === 'passive-rina-hawkeye') {
+            const lvOffset = Math.max(0, (attacker.passiveSkillLevel ?? 1) - 1);
+            pen = Math.min(0.7, pen + 0.15 + lvOffset * 0.015);
+        }
+        baseDef *= 1 - pen;
+    }
+    return Math.max(0, baseDef);
 }
 
 function snapshotFrame(state: CombatState, effects: CombatVfxEvent[]): CombatFrame {
@@ -190,6 +546,9 @@ function snapshotFrame(state: CombatState, effects: CombatVfxEvent[]): CombatFra
             code: u.code,
             name: u.name,
             emoji: u.emoji,
+            combatRole: normalizeCombatRole(u.combatRole),
+            level: Math.max(1, Math.round(u.level || 1)),
+            isBoss: Boolean(u.isBoss),
             x: Math.round(u.x * 10) / 10,
             y: Math.round(u.y * 10) / 10,
             hp: u.hp,
@@ -220,7 +579,11 @@ function applyDamageToUnit(
     label?: string
 ): number {
     if (!target.alive) return 0;
-    let remaining = Math.max(1, Math.round(rawAmount));
+    const mitigatedAmount = Math.max(
+        1,
+        Math.round(rawAmount * getIncomingDamageMultiplier(state, attacker, target, isCrit))
+    );
+    let remaining = mitigatedAmount;
 
     for (let i = target.statuses.length - 1; i >= 0 && remaining > 0; i -= 1) {
         const st = target.statuses[i];
@@ -238,7 +601,24 @@ function applyDamageToUnit(
     target.hp = Math.max(0, target.hp - remaining);
 
     if (attacker) {
-        attacker.damageDealt += Math.max(1, Math.round(rawAmount));
+        attacker.damageDealt += mitigatedAmount;
+        if (
+            attacker.alive &&
+            attacker.passiveSkill?.trigger === 'below_hp_pct' &&
+            attacker.passiveSkill.id !== 'passive-leo-guardian'
+        ) {
+            const threshold = (attacker.passiveSkill.thresholdPct ?? 60) / 100;
+            if (attacker.hp <= attacker.maxHp * threshold && (attacker.passiveSkill.secondaryBasePct ?? 0) > 0) {
+                const { secondary } = getPassiveScaledValue(
+                    attacker.passiveSkill,
+                    attacker.passiveSkillLevel ?? 1
+                );
+                const steal = Math.max(1, Math.round((mitigatedAmount * secondary) / 100));
+                const prev = attacker.hp;
+                attacker.hp = Math.min(attacker.maxHp, attacker.hp + steal);
+                attacker.healingDone += attacker.hp - prev;
+            }
+        }
     }
 
     effects.push({
@@ -248,7 +628,7 @@ function applyDamageToUnit(
         toX: target.x,
         toY: target.y,
         color: isCrit ? '#facc15' : '#ef4444',
-        value: Math.max(1, Math.round(rawAmount)),
+        value: mitigatedAmount,
         isCrit,
         label,
     });
@@ -257,6 +637,8 @@ function applyDamageToUnit(
         target.alive = false;
         target.action = 'dead';
         target.statuses = [];
+        target.tauntRemainingMs = 0;
+        target.tauntedByUnitId = null;
         if (attacker) {
             attacker.kills += 1;
         }
@@ -302,57 +684,124 @@ function applyHealToUnit(
 
 function selectPrimaryEnemy(
     unit: CombatUnitState,
-    enemies: CombatUnitState[]
+    enemies: CombatUnitState[],
+    allies: CombatUnitState[]
 ): CombatUnitState | null {
     if (enemies.length === 0) return null;
 
-    if (unit.combatRole === 'ranger') {
+    if (unit.tauntRemainingMs > 0 && unit.tauntedByUnitId) {
+        const taunter = enemies.find((e) => e.unitId === unit.tauntedByUnitId);
+        if (taunter) return taunter;
+    }
+
+    const role = normalizeCombatRole(unit.combatRole);
+
+    if (role === 'tank') {
+        const nonTankAllies = allies.filter((a) => normalizeCombatRole(a.combatRole) !== 'tank');
         let best = enemies[0];
-        let bestDist = distance(unit.x, unit.y, best.x, best.y);
-        for (let i = 1; i < enemies.length; i += 1) {
-            const e = enemies[i];
-            const d = distance(unit.x, unit.y, e.x, e.y);
-            if (e.hp < best.hp || (e.hp === best.hp && d < bestDist)) {
+        let bestScore = Number.NEGATIVE_INFINITY;
+        for (const e of enemies) {
+            const distToTank = distance(unit.x, unit.y, e.x, e.y);
+            let minNonTankDist = Number.POSITIVE_INFINITY;
+            for (const na of nonTankAllies) {
+                const d = distance(e.x, e.y, na.x, na.y);
+                if (d < minNonTankDist) minNonTankDist = d;
+            }
+            const threatBonus = minNonTankDist < distToTank ? 360 : 0;
+            const score = e.atk * 1.4 + (e.isBoss ? 350 : 0) + threatBonus - distToTank * 0.55;
+            if (score > bestScore) {
                 best = e;
-                bestDist = d;
+                bestScore = score;
             }
         }
         return best;
     }
 
-    if (unit.combatRole === 'mage') {
+    if (role === 'ranger') {
         let best = enemies[0];
-        let bestNeighbors = -1;
-        let bestDist = Number.POSITIVE_INFINITY;
+        let bestScore = Number.NEGATIVE_INFINITY;
+        for (const e of enemies) {
+            const d = distance(unit.x, unit.y, e.x, e.y);
+            const missingRatio = 1 - e.hp / Math.max(1, e.maxHp);
+            const rangedBonus = normalizeCombatRole(e.combatRole) === 'enemy-ranged' || normalizeCombatRole(e.combatRole) === 'ranger' || normalizeCombatRole(e.combatRole) === 'mage' ? 350 : 0;
+            const score = missingRatio * 1400 + rangedBonus - e.def * 4 - d * 0.25;
+            if (score > bestScore) {
+                best = e;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    if (role === 'mage') {
+        const clusterRadius = Math.max(95, unit.mainSkill.aoeRadius || 135);
+        let best = enemies[0];
+        let bestScore = Number.NEGATIVE_INFINITY;
         for (const e of enemies) {
             let neighbors = 0;
             for (const other of enemies) {
-                if (distance(e.x, e.y, other.x, other.y) <= 135) {
+                if (distance(e.x, e.y, other.x, other.y) <= clusterRadius) {
                     neighbors += 1;
                 }
             }
             const d = distance(unit.x, unit.y, e.x, e.y);
-            if (neighbors > bestNeighbors || (neighbors === bestNeighbors && d < bestDist)) {
+            const missingRatio = 1 - e.hp / Math.max(1, e.maxHp);
+            const score = neighbors * 1000 + missingRatio * 200 - d * 0.35;
+            if (score > bestScore) {
                 best = e;
-                bestNeighbors = neighbors;
-                bestDist = d;
+                bestScore = score;
             }
         }
         return best;
     }
 
-    if (unit.combatRole === 'allrounder' || unit.combatRole === 'enemy-boss') {
+    if (role === 'dealer') {
         let best = enemies[0];
-        let bestScore = (best.isBoss ? 10000 : 0) + best.atk;
-        let bestDist = distance(unit.x, unit.y, best.x, best.y);
-        for (let i = 1; i < enemies.length; i += 1) {
-            const e = enemies[i];
-            const score = (e.isBoss ? 10000 : 0) + e.atk;
+        let bestScore = Number.NEGATIVE_INFINITY;
+        for (const e of enemies) {
             const d = distance(unit.x, unit.y, e.x, e.y);
-            if (score > bestScore || (score === bestScore && d < bestDist)) {
+            const missingRatio = 1 - e.hp / Math.max(1, e.maxHp);
+            const backlineBonus = normalizeCombatRole(e.combatRole) === 'enemy-ranged' || normalizeCombatRole(e.combatRole) === 'mage' || normalizeCombatRole(e.combatRole) === 'healer' ? 240 : 0;
+            const score = e.atk * 2.0 + missingRatio * 520 + backlineBonus + (e.isBoss ? 180 : 0) - d * 0.45;
+            if (score > bestScore) {
                 best = e;
                 bestScore = score;
-                bestDist = d;
+            }
+        }
+        return best;
+    }
+
+    if (role === 'enemy-boss') {
+        let best = enemies[0];
+        let bestScore = Number.NEGATIVE_INFINITY;
+        for (const e of enemies) {
+            const d = distance(unit.x, unit.y, e.x, e.y);
+            const tankPriority = normalizeCombatRole(e.combatRole) === 'tank' ? 420 : 0;
+            const score = tankPriority + e.atk * 1.5 - d * 0.4;
+            if (score > bestScore) {
+                best = e;
+                bestScore = score;
+            }
+        }
+        return best;
+    }
+
+    if (role === 'enemy-melee' || role === 'enemy-ranged') {
+        let nearestDist = Number.POSITIVE_INFINITY;
+        for (const e of enemies) {
+            const d = distance(unit.x, unit.y, e.x, e.y);
+            if (d < nearestDist) nearestDist = d;
+        }
+        const tankBonusMargin = role === 'enemy-ranged' ? 140 : 95;
+        let best = enemies[0];
+        let bestScore = Number.NEGATIVE_INFINITY;
+        for (const e of enemies) {
+            const d = distance(unit.x, unit.y, e.x, e.y);
+            const isFrontTank = normalizeCombatRole(e.combatRole) === 'tank' && d <= nearestDist + tankBonusMargin;
+            const score = (isFrontTank ? 850 : 0) - d;
+            if (score > bestScore) {
+                best = e;
+                bestScore = score;
             }
         }
         return best;
@@ -371,29 +820,324 @@ function selectPrimaryEnemy(
     return nearest;
 }
 
+function hasHarmfulDebuff(unit: CombatUnitState): boolean {
+    return unit.statuses.some(
+        (s) => s.remainingMs > 0 && (s.kind === 'burn' || s.kind === 'defDown' || s.kind === 'stun')
+    );
+}
+
 function selectLowestHpAlly(allies: CombatUnitState[]): CombatUnitState | null {
     if (allies.length === 0) return null;
     let lowest = allies[0];
-    let lowestRatio = lowest.hp / Math.max(1, lowest.maxHp);
+    let lowestScore = lowest.hp / Math.max(1, lowest.maxHp);
+    if (normalizeCombatRole(lowest.combatRole) === 'tank' && lowestScore < 0.5) {
+        lowestScore -= 0.08;
+    }
+    if (hasHarmfulDebuff(lowest)) {
+        lowestScore -= 0.04;
+    }
     for (let i = 1; i < allies.length; i += 1) {
         const a = allies[i];
-        const ratio = a.hp / Math.max(1, a.maxHp);
-        if (ratio < lowestRatio) {
+        let ratio = a.hp / Math.max(1, a.maxHp);
+        if (normalizeCombatRole(a.combatRole) === 'tank' && ratio < 0.5) {
+            ratio -= 0.08;
+        }
+        if (hasHarmfulDebuff(a)) {
+            ratio -= 0.04;
+        }
+        if (ratio < lowestScore) {
             lowest = a;
-            lowestRatio = ratio;
+            lowestScore = ratio;
         }
     }
     return lowest;
 }
 
+function getPriorityHealScore(unit: CombatUnitState): number {
+    const ratio = unit.hp / Math.max(1, unit.maxHp);
+    const isTank = normalizeCombatRole(unit.combatRole) === 'tank';
+    const hasDebuff = hasHarmfulDebuff(unit);
+    return ratio - (isTank && ratio < 0.5 ? 0.12 : 0) - (hasDebuff ? 0.28 : 0);
+}
+
+function selectPriorityHealTarget(
+    allies: CombatUnitState[],
+    threshold: number
+): CombatUnitState | null {
+    const qualifying = allies.filter(
+        (a) => a.alive && (a.hp / Math.max(1, a.maxHp) < threshold || hasHarmfulDebuff(a))
+    );
+    if (qualifying.length === 0) return null;
+
+    let best = qualifying[0];
+    let bestScore = getPriorityHealScore(best);
+    for (let i = 1; i < qualifying.length; i += 1) {
+        const candidate = qualifying[i];
+        const score = getPriorityHealScore(candidate);
+        if (score < bestScore) {
+            best = candidate;
+            bestScore = score;
+        }
+    }
+    return best;
+}
+
 function getBasicAttackVfxKind(unit: CombatUnitState): { kind: CombatVfxKind; color: string } {
-    if (unit.combatRole === 'ranger' || unit.combatRole === 'enemy-ranged') {
+    const role = normalizeCombatRole(unit.combatRole);
+    if (role === 'ranger' || role === 'enemy-ranged') {
         return { kind: 'arrow', color: unit.side === 'ally' ? '#22c55e' : '#f59e0b' };
     }
-    if (unit.combatRole === 'mage' || unit.combatRole === 'healer') {
-        return { kind: 'fireball', color: unit.combatRole === 'healer' ? '#fde047' : '#f97316' };
+    if (role === 'mage' || role === 'healer') {
+        return { kind: 'fireball', color: role === 'healer' ? '#fde047' : '#f97316' };
     }
     return { kind: 'slash', color: unit.side === 'ally' ? '#38bdf8' : '#ef4444' };
+}
+
+function checkBelowHpPassiveTrigger(
+    state: CombatState,
+    u: CombatUnitState,
+    effects: CombatVfxEvent[]
+): void {
+    if (!u.alive || !u.passiveSkill || u.passiveSkill.trigger !== 'below_hp_pct') return;
+    if (u.passiveCooldownMs > 0) return;
+    const threshold = clampFinite(u.passiveSkill.thresholdPct, 60, 5, 95) / 100;
+    if (u.hp > u.maxHp * threshold) return;
+
+    u.passiveCooldownMs = 10_000;
+    const { primary, secondary } = getPassiveScaledValue(u.passiveSkill, u.passiveSkillLevel ?? 1);
+    if (u.passiveSkill.id === 'passive-leo-guardian') {
+        const shieldAmt = Math.round(u.maxHp * (primary / 100));
+        addOrRefreshStatus(u, 'shield', 4000, shieldAmt);
+        addOrRefreshStatus(u, 'defUp', 4000, Math.round(secondary));
+        effects.push({
+            kind: 'shield',
+            fromX: u.x,
+            fromY: u.y,
+            toX: u.x,
+            toY: u.y,
+            color: '#60a5fa',
+            radius: 34,
+            label: u.passiveSkill.name,
+        });
+    } else {
+        addOrRefreshStatus(u, 'atkUp', 4000, Math.round(primary));
+        effects.push({
+            kind: 'status',
+            fromX: u.x,
+            fromY: u.y,
+            toX: u.x,
+            toY: u.y,
+            color: '#f97316',
+            label: u.passiveSkill.name,
+        });
+    }
+
+    state.events.push({
+        tick: state.tick,
+        elapsedMs: state.timeMs,
+        type: 'status',
+        sourceId: u.unitId,
+        targetIds: [u.unitId],
+        skillName: u.passiveSkill.name,
+        x: u.x,
+        y: u.y,
+        message: `${u.passiveSkill.emoji} ${u.name}의 패시브 [${u.passiveSkill.name}] 발동!`,
+    });
+}
+
+function executeOnAttackPassive(
+    state: CombatState,
+    attacker: CombatUnitState,
+    target: CombatUnitState,
+    wasCrit: boolean,
+    effects: CombatVfxEvent[]
+): void {
+    if (!attacker.alive || !attacker.passiveSkill || attacker.passiveSkill.trigger !== 'on_attack') return;
+    attacker.basicAttackCounter += 1;
+    const p = attacker.passiveSkill;
+    const { primary, secondary } = getPassiveScaledValue(p, attacker.passiveSkillLevel ?? 1);
+
+    if (p.id === 'passive-aria-valkyrie') {
+        if (attacker.basicAttackCounter % 3 === 0) {
+            if (target.alive) {
+                const bonusDmg = Math.max(2, Math.round(attacker.atk * getAtkMultiplier(attacker) * (primary / 100)));
+                applyDamageToUnit(state, attacker, target, bonusDmg, effects, false, p.name);
+            }
+            addOrRefreshStatus(attacker, 'atkUp', 3000, Math.round(secondary));
+            state.events.push({
+                tick: state.tick,
+                elapsedMs: state.timeMs,
+                type: 'status',
+                sourceId: attacker.unitId,
+                targetIds: [target.unitId],
+                skillName: p.name,
+                x: attacker.x,
+                y: attacker.y,
+                message: `${p.emoji} ${attacker.name}의 [${p.name}] 추격 발동!`,
+            });
+        }
+        return;
+    }
+
+    if (p.id === 'passive-rina-hawkeye') {
+        if (wasCrit) {
+            attacker.subSkillCooldownMs = Math.max(0, attacker.subSkillCooldownMs - 500);
+        }
+        if (target.alive && (wasCrit || attacker.basicAttackCounter % 2 === 0)) {
+            const defDownVal = Math.round(10 + Math.max(0, (attacker.passiveSkillLevel ?? 1) - 1) * 1.5);
+            const applied = applyHarmfulStatusWithResist(state, target, 'defDown', 3000, defDownVal, 100);
+            if (applied) {
+                effects.push({
+                    kind: 'status',
+                    fromX: attacker.x,
+                    fromY: attacker.y,
+                    toX: target.x,
+                    toY: target.y,
+                    color: '#22c55e',
+                    label: p.name,
+                });
+                state.events.push({
+                    tick: state.tick,
+                    elapsedMs: state.timeMs,
+                    type: 'status',
+                    sourceId: attacker.unitId,
+                    targetIds: [target.unitId],
+                    skillName: p.name,
+                    statusKind: 'defDown',
+                    x: target.x,
+                    y: target.y,
+                    message: `${p.emoji} ${attacker.name}의 [${p.name}] 약점 노출!`,
+                });
+            }
+        }
+        return;
+    }
+
+    if (attacker.basicAttackCounter % 3 === 0 && target.alive) {
+        const bonusDmg = Math.max(2, Math.round(attacker.atk * getAtkMultiplier(attacker) * (primary / 100)));
+        applyDamageToUnit(state, attacker, target, bonusDmg, effects, false, p.name);
+        state.events.push({
+            tick: state.tick,
+            elapsedMs: state.timeMs,
+            type: 'status',
+            sourceId: attacker.unitId,
+            targetIds: [target.unitId],
+            skillName: p.name,
+            x: target.x,
+            y: target.y,
+            message: `${p.emoji} ${attacker.name}의 패시브 [${p.name}] 발동!`,
+        });
+    }
+}
+
+function executeOnSkillPassive(
+    state: CombatState,
+    caster: CombatUnitState,
+    skill: CombatSkillSpec,
+    impactedTargets: CombatUnitState[],
+    effects: CombatVfxEvent[]
+): void {
+    if (!caster.alive || !caster.passiveSkill) return;
+    const p = caster.passiveSkill;
+    const isSerenaHealCleanse =
+        p.id === 'passive-serena-aura' &&
+        (skill.effectKind === 'heal' || skill.effectKind === 'heal_all');
+    if (p.trigger !== 'on_skill' && !isSerenaHealCleanse) return;
+    const { primary } = getPassiveScaledValue(p, caster.passiveSkillLevel ?? 1);
+    const lvOffset = Math.max(0, (caster.passiveSkillLevel ?? 1) - 1);
+
+    if (p.id === 'passive-kael-resonance') {
+        const refundMs = 400 + lvOffset * 40;
+        if (skill.slot === 'main') {
+            caster.subSkillCooldownMs = Math.max(0, caster.subSkillCooldownMs - refundMs);
+        } else {
+            caster.mainSkillCooldownMs = Math.max(0, caster.mainSkillCooldownMs - refundMs);
+        }
+        const burnVal = Math.max(4, Math.round(caster.atk * (primary / 100)));
+        const hitIds: string[] = [];
+        for (const enemy of impactedTargets.slice(0, 2)) {
+            if (!enemy.alive || enemy.side === caster.side) continue;
+            if (applyHarmfulStatusWithResist(state, enemy, 'burn', 3000, burnVal, 100)) {
+                hitIds.push(enemy.unitId);
+            }
+        }
+        if (hitIds.length > 0) {
+            effects.push({
+                kind: 'fireball',
+                fromX: caster.x,
+                fromY: caster.y,
+                toX: impactedTargets[0].x,
+                toY: impactedTargets[0].y,
+                color: '#fb923c',
+                radius: 42,
+                label: p.name,
+            });
+            state.events.push({
+                tick: state.tick,
+                elapsedMs: state.timeMs,
+                type: 'status',
+                sourceId: caster.unitId,
+                targetIds: hitIds,
+                skillName: p.name,
+                statusKind: 'burn',
+                x: caster.x,
+                y: caster.y,
+                message: `${p.emoji} ${caster.name}의 [${p.name}] 비전 화상 공명!`,
+            });
+        }
+        return;
+    }
+
+    if (skill.effectKind === 'heal' || skill.effectKind === 'heal_all') {
+        const cleansedIds: string[] = [];
+        for (const ally of impactedTargets) {
+            if (!ally.alive || ally.side !== caster.side) continue;
+            const idx = ally.statuses.findIndex(
+                (s) => s.kind === 'burn' || s.kind === 'defDown' || s.kind === 'stun'
+            );
+            if (idx >= 0) {
+                ally.statuses.splice(idx, 1);
+                cleansedIds.push(ally.unitId);
+                effects.push({
+                    kind: 'status',
+                    fromX: caster.x,
+                    fromY: caster.y,
+                    toX: ally.x,
+                    toY: ally.y,
+                    color: '#34d399',
+                    isHeal: true,
+                    label: '정화!',
+                });
+            }
+        }
+        if (cleansedIds.length > 0) {
+            state.events.push({
+                tick: state.tick,
+                elapsedMs: state.timeMs,
+                type: 'status',
+                sourceId: caster.unitId,
+                targetIds: cleansedIds,
+                skillName: p.name,
+                x: caster.x,
+                y: caster.y,
+                message: `${p.emoji} ${caster.name}의 [${p.name}] 상태이상 정화!`,
+            });
+        }
+        return;
+    }
+
+    addOrRefreshStatus(caster, 'atkUp', 2500, Math.round(primary));
+    state.events.push({
+        tick: state.tick,
+        elapsedMs: state.timeMs,
+        type: 'status',
+        sourceId: caster.unitId,
+        targetIds: [caster.unitId],
+        skillName: p.name,
+        x: caster.x,
+        y: caster.y,
+        message: `${p.emoji} ${caster.name}의 [${p.name}] 발동!`,
+    });
 }
 
 function executeSkill(
@@ -407,24 +1151,29 @@ function executeSkill(
     effects: CombatVfxEvent[]
 ): boolean {
     const atkMult = getAtkMultiplier(caster);
-    const lvOffset = Math.max(0, skillLevel - 1);
+    const lvOffset = Math.max(0, clampFinite(skillLevel, 1, 1, 10) - 1);
     const effectivePowerPct = skill.powerPct + lvOffset * skill.perLevelPct;
+    const wisHealThreshold = clamp(
+        0.72 + Math.max(0, caster.resolvedAttributes.wis - 10) * 0.0035,
+        0.72,
+        0.95
+    );
 
     let effectiveScope = skill.targetScope;
     let effectiveEffect = skill.effectKind;
     let targetForCast: CombatUnitState = primaryEnemy;
 
     if (skill.id === 'skill-serena-mend' && effectiveScope === 'ally_lowest') {
-        const lowest = selectLowestHpAlly(allies);
-        if (lowest && lowest.hp / Math.max(1, lowest.maxHp) < 0.96) {
-            targetForCast = lowest;
+        const healTarget = selectPriorityHealTarget(allies, Math.max(0.88, wisHealThreshold));
+        if (healTarget) {
+            targetForCast = healTarget;
         } else {
             effectiveScope = 'enemy_single';
             effectiveEffect = 'damage';
             targetForCast = primaryEnemy;
         }
     } else if (effectiveScope === 'ally_lowest') {
-        targetForCast = selectLowestHpAlly(allies) ?? caster;
+        targetForCast = selectPriorityHealTarget(allies, 1.01) ?? selectLowestHpAlly(allies) ?? caster;
     } else if (effectiveScope === 'ally_all' || effectiveScope === 'self') {
         targetForCast = caster;
     }
@@ -441,10 +1190,11 @@ function executeSkill(
     caster.action = skill.slot === 'main' ? 'skill_main' : 'skill_sub';
     caster.activeSkillName = skill.name;
 
+    const effectiveCd = getEffectiveSkillCooldownMs(caster, skill.cooldownMs);
     if (skill.slot === 'main') {
-        caster.mainSkillCooldownMs = skill.cooldownMs;
+        caster.mainSkillCooldownMs = effectiveCd;
     } else {
-        caster.subSkillCooldownMs = skill.cooldownMs;
+        caster.subSkillCooldownMs = effectiveCd;
     }
 
     const impactedIds: string[] = [];
@@ -452,16 +1202,17 @@ function executeSkill(
 
     if (effectiveEffect === 'heal' || effectiveEffect === 'heal_all') {
         const targets = effectiveScope === 'ally_all' ? allies : [targetForCast];
-        const healPower =
+        const baseHeal =
             caster.atk * atkMult * (effectivePowerPct / 100) * (0.95 + state.rng() * 0.1);
         for (const t of targets) {
-            const healed = applyHealToUnit(caster, t, healPower, effects);
-            totalAmount += Math.max(healed, Math.round(healPower));
+            const scaledHeal = baseHeal * getHealMultiplier(state, caster, t);
+            const healed = applyHealToUnit(caster, t, scaledHeal, effects);
+            totalAmount += Math.max(healed, Math.round(scaledHeal));
             impactedIds.push(t.unitId);
             if (skill.statusEffect) {
                 const scaledVal =
                     skill.statusEffect.kind === 'regen'
-                        ? Math.round(caster.atk * ((28 + lvOffset * 4) / 100))
+                        ? Math.round(caster.atk * ((28 + lvOffset * 4) / 100) * getHealMultiplier(state, caster, t))
                         : skill.statusEffect.value + lvOffset * 2;
                 addOrRefreshStatus(t, skill.statusEffect.kind, skill.statusEffect.durationMs, scaledVal);
             }
@@ -487,18 +1238,20 @@ function executeSkill(
             y: caster.y,
             message: `${skill.emoji} ${caster.name}의 [${skill.name}] 발동! (회복 ${totalAmount})`,
         });
+        executeOnSkillPassive(state, caster, skill, targets, effects);
         return true;
     }
 
     if (effectiveEffect === 'buff' || effectiveEffect === 'shield') {
         const targets = effectiveScope === 'ally_all' ? allies : [caster];
+        const intScale = 1 + Math.max(0, caster.resolvedAttributes.int - 10) * 0.006;
         for (const t of targets) {
             impactedIds.push(t.unitId);
             if (skill.statusEffect) {
                 const val =
                     skill.statusEffect.kind === 'shield'
-                        ? Math.round(caster.maxHp * ((skill.statusEffect.value + lvOffset * 2) / 100))
-                        : skill.statusEffect.value + lvOffset * 2;
+                        ? Math.round(caster.maxHp * ((skill.statusEffect.value + lvOffset * 2) / 100) * intScale)
+                        : Math.round((skill.statusEffect.value + lvOffset * 2) * intScale);
                 addOrRefreshStatus(t, skill.statusEffect.kind, skill.statusEffect.durationMs, val);
             }
             effects.push({
@@ -524,16 +1277,15 @@ function executeSkill(
             y: caster.y,
             message: `${skill.emoji} ${caster.name}의 [${skill.name}] 발동!`,
         });
+        executeOnSkillPassive(state, caster, skill, targets, effects);
         return true;
     }
 
     let hitTargets: CombatUnitState[];
     if (effectiveScope === 'enemy_aoe') {
-        const origin = skill.range <= 120 ? caster : targetForCast;
+        const origin = skill.range <= 145 ? caster : targetForCast;
         const radius = Math.max(50, skill.aoeRadius);
-        const inRadius = enemies.filter(
-            (e) => distance(origin.x, origin.y, e.x, e.y) <= radius
-        );
+        const inRadius = enemies.filter((e) => distance(origin.x, origin.y, e.x, e.y) <= radius);
         hitTargets = inRadius.length > 0 ? inRadius : [targetForCast];
         if (skill.id === 'skill-rina-volley' && hitTargets.length > 3) {
             hitTargets = hitTargets.slice(0, 3);
@@ -555,7 +1307,7 @@ function executeSkill(
                     ? 'fireball'
                     : 'slash';
 
-    const vfxOrigin = skill.range <= 120 && effectiveScope === 'enemy_aoe' ? caster : targetForCast;
+    const vfxOrigin = skill.range <= 145 && effectiveScope === 'enemy_aoe' ? caster : targetForCast;
     effects.push({
         kind: vfxKind,
         fromX: caster.x,
@@ -573,42 +1325,89 @@ function executeSkill(
     });
 
     const critBonus = skill.critMult ?? 1;
+    const skillPotency = getSkillPotencyMultiplier(caster);
     let totalDamage = 0;
 
     for (const enemyTarget of hitTargets) {
-        const mitigation = 100 / (100 + Math.max(0, enemyTarget.def * getDefMultiplier(enemyTarget)));
+        const roll = computeHitAndCrit(
+            state,
+            caster,
+            enemyTarget,
+            true,
+            skill.slot === 'main' ? 6 : 3
+        );
+        if (!roll.hit && critBonus <= 1) {
+            effects.push({
+                kind: 'status',
+                fromX: caster.x,
+                fromY: caster.y,
+                toX: enemyTarget.x,
+                toY: enemyTarget.y,
+                color: '#94a3b8',
+                label: '회피!',
+            });
+            state.events.push({
+                tick: state.tick,
+                elapsedMs: state.timeMs,
+                type: 'attack',
+                sourceId: caster.unitId,
+                targetIds: [enemyTarget.unitId],
+                skillSlot: skill.slot,
+                skillName: skill.name,
+                amount: 0,
+                x: enemyTarget.x,
+                y: enemyTarget.y,
+                message: `💨 ${enemyTarget.name}이(가) [${skill.name}]을(를) 회피했습니다!`,
+            });
+            continue;
+        }
+
+        const effectiveIsCrit = critBonus > 1 || roll.isCrit;
+        const effectiveDef = getEffectiveDefense(caster, enemyTarget, effectiveIsCrit);
+        const mitigation = 100 / (100 + effectiveDef);
         const variance = 0.94 + state.rng() * 0.12;
-        const isCrit =
-            critBonus > 1 || state.rng() * 100 < (caster.critPct ?? 8) + (skill.slot === 'main' ? 8 : 4);
-        const critFactor = critBonus > 1 ? critBonus : isCrit ? 1.45 : 1;
+        const critFactor = critBonus > 1 ? Math.max(critBonus, roll.critMult) : roll.critMult;
         const dmg = Math.max(
             2,
-            Math.round(caster.atk * atkMult * (effectivePowerPct / 100) * mitigation * variance * critFactor)
+            Math.round(
+                caster.atk *
+                    atkMult *
+                    skillPotency *
+                    (effectivePowerPct / 100) *
+                    mitigation *
+                    variance *
+                    critFactor
+            )
         );
-        applyDamageToUnit(state, caster, enemyTarget, dmg, effects, isCrit, skill.name);
+        applyDamageToUnit(state, caster, enemyTarget, dmg, effects, effectiveIsCrit, skill.name);
         totalDamage += dmg;
         impactedIds.push(enemyTarget.unitId);
 
         if (enemyTarget.alive && skill.statusEffect) {
             const chance = skill.statusEffect.chancePct ?? 100;
-            if (chance >= 100 || state.rng() * 100 < chance) {
-                const isHarmful =
-                    skill.statusEffect.kind === 'burn' ||
-                    skill.statusEffect.kind === 'defDown' ||
-                    skill.statusEffect.kind === 'stun';
-                if (isHarmful) {
-                    const statusVal =
-                        skill.statusEffect.kind === 'burn'
-                            ? Math.round(caster.atk * ((30 + lvOffset * 4) / 100))
-                            : skill.statusEffect.value + Math.round(lvOffset * 1.5);
-                    addOrRefreshStatus(
-                        enemyTarget,
-                        skill.statusEffect.kind,
-                        skill.statusEffect.durationMs,
-                        statusVal
-                    );
-                }
+            const isHarmful =
+                skill.statusEffect.kind === 'burn' ||
+                skill.statusEffect.kind === 'defDown' ||
+                skill.statusEffect.kind === 'stun';
+            if (isHarmful) {
+                const statusVal =
+                    skill.statusEffect.kind === 'burn'
+                        ? Math.round(caster.atk * ((30 + lvOffset * 4) / 100) * (1 + Math.max(0, caster.resolvedAttributes.int - 10) * 0.006))
+                        : skill.statusEffect.value + Math.round(lvOffset * 1.5);
+                applyHarmfulStatusWithResist(
+                    state,
+                    enemyTarget,
+                    skill.statusEffect.kind,
+                    skill.statusEffect.durationMs,
+                    statusVal,
+                    chance
+                );
             }
+        }
+
+        if (enemyTarget.alive && (skill.id === 'skill-leo-provoke' || skill.id === 'skill-leo-aegis')) {
+            const tauntDur = skill.id === 'skill-leo-provoke' ? 3400 + lvOffset * 150 : 2600;
+            applyTauntToTarget(state, caster, enemyTarget, tauntDur, effects);
         }
     }
 
@@ -639,11 +1438,11 @@ function executeSkill(
     } else if (skill.id === 'skill-garr-frenzy') {
         addOrRefreshStatus(caster, 'atkUp', 3500, 24 + lvOffset * 3);
     } else if (skill.id === 'skill-aria-valkyrie') {
-        const atkBonus = 20 + lvOffset * 2;
-        const shieldHp = Math.round(caster.maxHp * ((16 + lvOffset * 2) / 100));
+        const atkBonus = 18 + lvOffset * 2;
+        const shieldHp = Math.round(caster.maxHp * ((8 + lvOffset * 1.0) / 100));
         for (const a of allies) {
             addOrRefreshStatus(a, 'atkUp', 4000, atkBonus);
-            addOrRefreshStatus(a, 'shield', 4000, shieldHp);
+            addOrRefreshStatus(a, 'shield', 3500, shieldHp);
         }
     } else if (
         skill.statusEffect &&
@@ -672,38 +1471,90 @@ function executeSkill(
         message: `${skill.emoji} ${caster.name}의 [${skill.name}]! (피해 ${totalDamage})`,
     });
 
+    executeOnSkillPassive(state, caster, skill, hitTargets, effects);
     return true;
+}
+
+function getRoleSpawnAnchorX(role: CombatRole, side: 'ally' | 'enemy', roleIdx: number): number {
+    const norm = normalizeCombatRole(role);
+    let baseAllyX = 158;
+    if (norm === 'tank' || norm === 'enemy-melee') baseAllyX = 198;
+    else if (norm === 'dealer' || norm === 'enemy-boss') baseAllyX = 158;
+    else if (norm === 'mage' || norm === 'enemy-ranged') baseAllyX = 108;
+    else if (norm === 'ranger' || norm === 'healer') baseAllyX = 76;
+
+    const stagger = (roleIdx % 3) * 10;
+    const allyX = clamp(baseAllyX - stagger, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+    if (side === 'ally') return allyX;
+    return clamp(ARENA_WIDTH - allyX, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
 }
 
 export function initCombatState(input: CombatSimulationInput): CombatState {
     const rng = createSeededRng(input.seed);
-    const dishPowerPct = Math.max(0, input.dishBuffs?.powerBonusPct ?? 0);
-    const elixirPct = Math.max(0, input.elixirBoostPct ?? 0);
+    const dishPowerPct = Math.max(0, clampFinite(input.dishBuffs?.powerBonusPct, 0, 0, 500));
+    const elixirPct = Math.max(0, clampFinite(input.elixirBoostPct, 0, 0, 200));
     const allyStatScale = 1 + dishPowerPct / 200 + elixirPct / 100;
 
     const units: CombatUnitState[] = [];
     const allyCount = Math.max(1, input.allies.length);
     const enemyCount = Math.max(1, input.enemies.length);
 
+    const allyRoleCounts = new Map<CombatRole, number>();
     input.allies.forEach((u, idx) => {
-        const scaledMaxHp = Math.max(1, Math.round(u.maxHp * allyStatScale));
-        const scaledAtk = Math.max(1, Math.round(u.atk * allyStatScale));
-        const x = clamp(128 + (idx % 2) * 38, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
-        const y = clamp(204 + (idx - (allyCount - 1) / 2) * 62, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+        const resolvedAttributes = resolveUnitAttributes(u);
+        const normRole = normalizeCombatRole(u.combatRole);
+        const roleIdx = allyRoleCounts.get(normRole) ?? 0;
+        allyRoleCounts.set(normRole, roleIdx + 1);
+
+        let passiveHpMult = 1;
+        let passiveAtkMult = 1;
+        let passiveDefMult = 1;
+        if (u.passiveSkill?.trigger === 'always') {
+            const { primary } = getPassiveScaledValue(u.passiveSkill, u.passiveSkillLevel ?? 1);
+            passiveHpMult += (primary * 0.6) / 100;
+            passiveAtkMult += primary / 100;
+            passiveDefMult += (primary * 0.5) / 100;
+        }
+
+        const safeMaxHp = Math.max(1, Math.round(clampFinite(u.maxHp, 100, 1, 10_000_000) * allyStatScale * passiveHpMult));
+        const safeAtk = Math.max(1, Math.round(clampFinite(u.atk, 10, 1, 1_000_000) * allyStatScale * passiveAtkMult));
+        const safeDef = Math.max(0, Math.round(clampFinite(u.def, 0, 0, 100_000) * passiveDefMult));
+        const safeMove = clampFinite(u.moveSpeed, 100, 20, 400);
+        const safeInterval = clampFinite(u.attackIntervalMs, 1000, 300, 5000);
+        const safeRange = clampFinite(u.range, 60, 30, 600);
+
+        const x = getRoleSpawnAnchorX(normRole, 'ally', roleIdx);
+        const y = clamp(204 + (idx - (allyCount - 1) / 2) * 58, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+        const cdScale = getCooldownScale(resolvedAttributes.wis);
+
         units.push({
             ...u,
-            maxHp: scaledMaxHp,
-            atk: scaledAtk,
+            maxHp: safeMaxHp,
+            atk: safeAtk,
+            def: safeDef,
+            moveSpeed: safeMove,
+            attackIntervalMs: safeInterval,
+            range: safeRange,
+            level: Math.max(1, Math.round(clampFinite(u.level, 1, 1, 200))),
+            mainSkillLevel: Math.max(1, Math.round(clampFinite(u.mainSkillLevel, 1, 1, 10))),
+            subSkillLevel: Math.max(1, Math.round(clampFinite(u.subSkillLevel, 1, 1, 10))),
+            passiveSkillLevel: Math.max(1, Math.round(clampFinite(u.passiveSkillLevel, 1, 1, 10))),
             spawnIndex: idx,
             x,
             y,
             facing: 1,
-            hp: scaledMaxHp,
+            hp: safeMaxHp,
             alive: true,
-            attackCooldownMs: Math.round(u.attackIntervalMs * 0.15),
-            mainSkillCooldownMs: Math.round(u.mainSkill.cooldownMs * 0.35),
-            subSkillCooldownMs: Math.round(u.subSkill.cooldownMs * 0.2),
+            attackCooldownMs: Math.round(safeInterval * 0.15),
+            mainSkillCooldownMs: Math.round(u.mainSkill.cooldownMs * cdScale * 0.35),
+            subSkillCooldownMs: Math.round(u.subSkill.cooldownMs * cdScale * 0.2),
             periodicTimerMs: 0,
+            auraTimerMs: 0,
+            passiveCooldownMs: 0,
+            tauntRemainingMs: 0,
+            tauntedByUnitId: null,
+            basicAttackCounter: 0,
+            resolvedAttributes,
             statuses: [],
             damageDealt: 0,
             healingDone: 0,
@@ -712,21 +1563,52 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
         });
     });
 
+    const enemyRoleCounts = new Map<CombatRole, number>();
     input.enemies.forEach((u, idx) => {
-        const x = clamp(672 - (idx % 2) * 38, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
-        const y = clamp(204 + (idx - (enemyCount - 1) / 2) * 62, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+        const resolvedAttributes = resolveUnitAttributes(u);
+        const normRole = normalizeCombatRole(u.combatRole);
+        const roleIdx = enemyRoleCounts.get(normRole) ?? 0;
+        enemyRoleCounts.set(normRole, roleIdx + 1);
+
+        const safeMaxHp = Math.max(1, Math.round(clampFinite(u.maxHp, 100, 1, 10_000_000)));
+        const safeAtk = Math.max(1, Math.round(clampFinite(u.atk, 10, 1, 1_000_000)));
+        const safeDef = Math.max(0, Math.round(clampFinite(u.def, 0, 0, 100_000)));
+        const safeMove = clampFinite(u.moveSpeed, 95, 20, 400);
+        const safeInterval = clampFinite(u.attackIntervalMs, 1100, 300, 5000);
+        const safeRange = clampFinite(u.range, 60, 30, 600);
+
+        const x = getRoleSpawnAnchorX(normRole, 'enemy', roleIdx);
+        const y = clamp(204 + (idx - (enemyCount - 1) / 2) * 58, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+        const cdScale = getCooldownScale(resolvedAttributes.wis);
+
         units.push({
             ...u,
+            maxHp: safeMaxHp,
+            atk: safeAtk,
+            def: safeDef,
+            moveSpeed: safeMove,
+            attackIntervalMs: safeInterval,
+            range: safeRange,
+            level: Math.max(1, Math.round(clampFinite(u.level, 1, 1, 200))),
+            mainSkillLevel: Math.max(1, Math.round(clampFinite(u.mainSkillLevel, 1, 1, 10))),
+            subSkillLevel: Math.max(1, Math.round(clampFinite(u.subSkillLevel, 1, 1, 10))),
+            passiveSkillLevel: Math.max(1, Math.round(clampFinite(u.passiveSkillLevel, 1, 1, 10))),
             spawnIndex: allyCount + idx,
             x,
             y,
             facing: -1,
-            hp: Math.max(1, Math.round(u.maxHp)),
+            hp: safeMaxHp,
             alive: true,
-            attackCooldownMs: Math.round(u.attackIntervalMs * 0.25),
-            mainSkillCooldownMs: Math.round(u.mainSkill.cooldownMs * 0.45),
-            subSkillCooldownMs: Math.round(u.subSkill.cooldownMs * 0.28),
+            attackCooldownMs: Math.round(safeInterval * 0.25),
+            mainSkillCooldownMs: Math.round(u.mainSkill.cooldownMs * cdScale * 0.45),
+            subSkillCooldownMs: Math.round(u.subSkill.cooldownMs * cdScale * 0.28),
             periodicTimerMs: 0,
+            auraTimerMs: 0,
+            passiveCooldownMs: 0,
+            tauntRemainingMs: 0,
+            tauntedByUnitId: null,
+            basicAttackCounter: 0,
+            resolvedAttributes,
             statuses: [],
             damageDealt: 0,
             healingDone: 0,
@@ -738,14 +1620,14 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
     const recordFrames = input.recordFrames !== false;
     const state: CombatState = {
         mode: input.mode,
-        seed: input.seed,
+        seed: Number.isFinite(input.seed) ? input.seed : 1,
         rng,
         tick: 0,
         timeMs: 0,
-        maxDurationMs: input.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
+        maxDurationMs: clampFinite(input.maxDurationMs, DEFAULT_MAX_DURATION_MS, 1000, 300_000),
         recordFrames,
-        frameIntervalTicks: Math.max(1, input.frameIntervalTicks ?? 1),
-        deathRiskPct: clamp(input.deathRiskPct ?? 25, 0, 100),
+        frameIntervalTicks: Math.max(1, Math.round(clampFinite(input.frameIntervalTicks, 1, 1, 100))),
+        deathRiskPct: clampFinite(input.deathRiskPct, 25, 0, 100),
         units,
         frames: [],
         events: [],
@@ -779,6 +1661,14 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
         if (!u.alive) continue;
         u.action = 'idle';
         u.activeSkillName = undefined;
+
+        u.passiveCooldownMs = Math.max(0, u.passiveCooldownMs - safeDtMs);
+        if (u.tauntRemainingMs > 0) {
+            u.tauntRemainingMs = Math.max(0, u.tauntRemainingMs - safeDtMs);
+            if (u.tauntRemainingMs <= 0) {
+                u.tauntedByUnitId = null;
+            }
+        }
 
         for (const st of u.statuses) {
             st.remainingMs -= safeDtMs;
@@ -826,7 +1716,26 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
             }
         }
 
+        if (u.alive && u.passiveSkill?.trigger === 'party_aura') {
+            u.auraTimerMs += safeDtMs;
+            if (u.auraTimerMs >= 2000) {
+                u.auraTimerMs -= 2000;
+                const lvOffset = Math.max(0, (u.passiveSkillLevel ?? 1) - 1);
+                const regenPct = 1.5 + lvOffset * 0.25;
+                const sideAllies = state.units.filter((other) => other.alive && other.side === u.side);
+                for (const ally of sideAllies) {
+                    const healAmt = Math.max(1, Math.round(ally.maxHp * (regenPct / 100)));
+                    if (ally.hp < ally.maxHp) {
+                        applyHealToUnit(u, ally, healAmt, effects);
+                    }
+                }
+            }
+        }
+
         u.statuses = u.statuses.filter((st) => st.remainingMs > 0);
+        if (u.alive) {
+            checkBelowHpPassiveTrigger(state, u, effects);
+        }
     }
 
     const activeOrder = state.units
@@ -849,7 +1758,7 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
         const enemies = state.units.filter((other) => other.alive && other.side !== u.side);
         if (enemies.length === 0) break;
 
-        const primaryEnemy = selectPrimaryEnemy(u, enemies);
+        const primaryEnemy = selectPrimaryEnemy(u, enemies, allies);
         if (!primaryEnemy) break;
 
         if (u.mainSkillCooldownMs <= 0) {
@@ -880,64 +1789,98 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
             if (castSub) continue;
         }
 
+        const role = normalizeCombatRole(u.combatRole);
         const distToEnemy = distance(u.x, u.y, primaryEnemy.x, primaryEnemy.y);
-        const lowestAlly = u.combatRole === 'healer' ? selectLowestHpAlly(allies) : null;
+        const healerWisThreshold = clamp(
+            0.70 + Math.max(0, u.resolvedAttributes.wis - 10) * 0.0035,
+            0.70,
+            0.92
+        );
+        const basicHealTarget =
+            role === 'healer' ? selectPriorityHealTarget(allies, healerWisThreshold) : null;
+        const anyAllyNeedsHeal = Boolean(basicHealTarget);
+        const healerCanAttackEnemy = role !== 'healer' || !anyAllyNeedsHeal;
         const needsBasicHeal =
-            lowestAlly !== null &&
-            lowestAlly.hp / Math.max(1, lowestAlly.maxHp) < 0.72 &&
-            distance(u.x, u.y, lowestAlly.x, lowestAlly.y) <= u.range;
+            role === 'healer' &&
+            basicHealTarget !== null &&
+            distance(u.x, u.y, basicHealTarget.x, basicHealTarget.y) <= u.range + 10;
 
-        if (u.attackCooldownMs <= 0 && (needsBasicHeal || distToEnemy <= u.range)) {
-            u.attackCooldownMs = u.attackIntervalMs;
+        if (u.attackCooldownMs <= 0 && (needsBasicHeal || (healerCanAttackEnemy && distToEnemy <= u.range))) {
+            u.attackCooldownMs = getEffectiveAttackIntervalMs(u);
             u.action = 'attack';
-            if (needsBasicHeal && lowestAlly) {
-                u.facing = lowestAlly.x >= u.x ? 1 : -1;
-                const healVal = Math.max(2, Math.round(u.atk * getAtkMultiplier(u) * 0.72));
-                applyHealToUnit(u, lowestAlly, healVal, effects);
+            if (needsBasicHeal && basicHealTarget) {
+                u.facing = basicHealTarget.x >= u.x ? 1 : -1;
+                const baseHeal = u.atk * getAtkMultiplier(u) * 0.72 * getHealMultiplier(state, u, basicHealTarget);
+                const healVal = Math.max(2, Math.round(baseHeal));
+                applyHealToUnit(u, basicHealTarget, healVal, effects);
                 state.events.push({
                     tick: state.tick,
                     elapsedMs: state.timeMs,
                     type: 'heal',
                     sourceId: u.unitId,
-                    targetIds: [lowestAlly.unitId],
+                    targetIds: [basicHealTarget.unitId],
                     amount: healVal,
-                    x: lowestAlly.x,
-                    y: lowestAlly.y,
+                    x: basicHealTarget.x,
+                    y: basicHealTarget.y,
                     message: `✨ ${u.name}의 기본 치유 (+${healVal})`,
                 });
             } else {
                 u.facing = primaryEnemy.x >= u.x ? 1 : -1;
-                const isCrit = state.rng() * 100 < (u.critPct ?? 8);
-                const variance = 0.92 + state.rng() * 0.16;
-                const mitigation =
-                    100 / (100 + Math.max(0, primaryEnemy.def * getDefMultiplier(primaryEnemy)));
-                const dmg = Math.max(
-                    1,
-                    Math.round(u.atk * getAtkMultiplier(u) * mitigation * variance * (isCrit ? 1.5 : 1))
-                );
+                const roll = computeHitAndCrit(state, u, primaryEnemy, false, 0);
                 const vfx = getBasicAttackVfxKind(u);
-                effects.push({
-                    kind: vfx.kind,
-                    fromX: u.x,
-                    fromY: u.y,
-                    toX: primaryEnemy.x,
-                    toY: primaryEnemy.y,
-                    color: vfx.color,
-                    isCrit,
-                });
-                applyDamageToUnit(state, u, primaryEnemy, dmg, effects, isCrit);
-                state.events.push({
-                    tick: state.tick,
-                    elapsedMs: state.timeMs,
-                    type: 'attack',
-                    sourceId: u.unitId,
-                    targetIds: [primaryEnemy.unitId],
-                    amount: dmg,
-                    isCrit,
-                    x: primaryEnemy.x,
-                    y: primaryEnemy.y,
-                    message: `⚔️ ${u.name} → ${primaryEnemy.name} (${dmg}${isCrit ? ' 치명타!' : ''})`,
-                });
+                if (!roll.hit) {
+                    effects.push({
+                        kind: 'status',
+                        fromX: u.x,
+                        fromY: u.y,
+                        toX: primaryEnemy.x,
+                        toY: primaryEnemy.y,
+                        color: '#94a3b8',
+                        label: '회피!',
+                    });
+                    state.events.push({
+                        tick: state.tick,
+                        elapsedMs: state.timeMs,
+                        type: 'attack',
+                        sourceId: u.unitId,
+                        targetIds: [primaryEnemy.unitId],
+                        amount: 0,
+                        x: primaryEnemy.x,
+                        y: primaryEnemy.y,
+                        message: `💨 ${primaryEnemy.name}이(가) ${u.name}의 공격을 회피했습니다!`,
+                    });
+                } else {
+                    const variance = 0.92 + state.rng() * 0.16;
+                    const effectiveDef = getEffectiveDefense(u, primaryEnemy, roll.isCrit);
+                    const mitigation = 100 / (100 + effectiveDef);
+                    const dmg = Math.max(
+                        1,
+                        Math.round(u.atk * getAtkMultiplier(u) * mitigation * variance * roll.critMult)
+                    );
+                    effects.push({
+                        kind: vfx.kind,
+                        fromX: u.x,
+                        fromY: u.y,
+                        toX: primaryEnemy.x,
+                        toY: primaryEnemy.y,
+                        color: vfx.color,
+                        isCrit: roll.isCrit,
+                    });
+                    applyDamageToUnit(state, u, primaryEnemy, dmg, effects, roll.isCrit);
+                    state.events.push({
+                        tick: state.tick,
+                        elapsedMs: state.timeMs,
+                        type: 'attack',
+                        sourceId: u.unitId,
+                        targetIds: [primaryEnemy.unitId],
+                        amount: dmg,
+                        isCrit: roll.isCrit,
+                        x: primaryEnemy.x,
+                        y: primaryEnemy.y,
+                        message: `⚔️ ${u.name} → ${primaryEnemy.name} (${dmg}${roll.isCrit ? ' 치명타!' : ''})`,
+                    });
+                    executeOnAttackPassive(state, u, primaryEnemy, roll.isCrit, effects);
+                }
             }
             continue;
         }
@@ -956,13 +1899,126 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
             }
         }
 
-        if (u.combatRole === 'ranger' && nearestEnemyDist < 85) {
+        if (role === 'ranger' && nearestEnemyDist < 120) {
+            const midX = (ARENA_BOUNDS.minX + ARENA_BOUNDS.maxX) / 2;
+            const midY = (ARENA_BOUNDS.minY + ARENA_BOUNDS.maxY) / 2;
             const awayX = u.x - nearestEnemy.x;
-            const awayY = u.y - nearestEnemy.y;
+            const centerBiasY = (midY - u.y) * 0.35;
+            const awayY = u.y - nearestEnemy.y + centerBiasY;
+            const pinnedLeft = u.x <= ARENA_BOUNDS.minX + 14 && awayX <= 0;
+            const pinnedRight = u.x >= ARENA_BOUNDS.maxX - 14 && awayX >= 0;
+            const pinnedTop = u.y >= ARENA_BOUNDS.maxY - 14 && awayY >= 0 && Math.abs(awayX) < 18;
+            const pinnedBottom = u.y <= ARENA_BOUNDS.minY + 14 && awayY <= 0 && Math.abs(awayX) < 18;
+
+            let moveVecX = awayX;
+            let moveVecY = awayY;
+            if (pinnedLeft || pinnedRight) {
+                const inwardX = pinnedLeft ? 0.55 : -0.55;
+                let tangentY: number;
+                if (u.y >= ARENA_BOUNDS.maxY - 18) {
+                    tangentY = -1;
+                } else if (u.y <= ARENA_BOUNDS.minY + 18) {
+                    tangentY = 1;
+                } else if (Math.abs(u.y - nearestEnemy.y) >= 18) {
+                    tangentY = u.y > nearestEnemy.y ? 1 : -1;
+                } else {
+                    tangentY = nearestEnemy.y <= midY ? 1 : -1;
+                }
+                moveVecX = inwardX;
+                moveVecY = tangentY;
+            } else if (pinnedTop || pinnedBottom) {
+                const inwardY = pinnedBottom ? 0.55 : -0.55;
+                const tangentX = nearestEnemy.x <= midX ? 1 : -1;
+                moveVecX = tangentX;
+                moveVecY = inwardY;
+            }
+
+            const len = Math.max(1, Math.hypot(moveVecX, moveVecY));
+            moveDx = (moveVecX / len) * stepPx;
+            moveDy = (moveVecY / len) * stepPx;
+            u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+        } else if (role === 'mage' && nearestEnemyDist < 85) {
+            const awayX = u.x - nearestEnemy.x;
+            const awayY = u.y - nearestEnemy.y + (204 - u.y) * 0.25;
             const len = Math.max(1, Math.hypot(awayX, awayY));
             moveDx = (awayX / len) * stepPx;
             moveDy = (awayY / len) * stepPx;
             u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+        } else if (role === 'healer') {
+            if (nearestEnemyDist < 125) {
+                const awayX = u.x - nearestEnemy.x;
+                const awayY = u.y - nearestEnemy.y + (204 - u.y) * 0.3;
+                const len = Math.max(1, Math.hypot(awayX, awayY));
+                moveDx = (awayX / len) * stepPx;
+                moveDy = (awayY / len) * stepPx;
+                u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+            } else {
+                const otherAllies = allies.filter((a) => a.unitId !== u.unitId);
+                const frontlineAvgX =
+                    otherAllies.length > 0
+                        ? otherAllies.reduce((sum, a) => sum + a.x, 0) / otherAllies.length
+                        : u.x;
+                const forwardDir = u.side === 'ally' ? 1 : -1;
+                const safeAnchorX = clamp(
+                    frontlineAvgX - 95 * forwardDir,
+                    ARENA_BOUNDS.minX + 16,
+                    ARENA_BOUNDS.maxX - 16
+                );
+                const healTarget = basicHealTarget ?? selectLowestHpAlly(allies) ?? u;
+                const distToHealTarget = distance(u.x, u.y, healTarget.x, healTarget.y);
+                const desiredX =
+                    distToHealTarget > u.range - 20 ? healTarget.x - 80 * forwardDir : safeAnchorX;
+                const desiredY = healTarget.y;
+                const toX = desiredX - u.x;
+                const toY = desiredY - u.y;
+                const len = Math.hypot(toX, toY);
+                if (len > 10) {
+                    const ratio = Math.min(1, stepPx / len);
+                    moveDx = toX * ratio;
+                    moveDy = toY * ratio;
+                }
+                u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+            }
+        } else if (role === 'tank') {
+            const nonTankAllies = allies.filter((a) => normalizeCombatRole(a.combatRole) !== 'tank');
+            let interceptX = primaryEnemy.x;
+            let interceptY = primaryEnemy.y;
+            if (nonTankAllies.length > 0 && distToEnemy > u.range - 8) {
+                let threatened = nonTankAllies[0];
+                let minD = distance(primaryEnemy.x, primaryEnemy.y, threatened.x, threatened.y);
+                for (let i = 1; i < nonTankAllies.length; i += 1) {
+                    const d = distance(primaryEnemy.x, primaryEnemy.y, nonTankAllies[i].x, nonTankAllies[i].y);
+                    if (d < minD) {
+                        minD = d;
+                        threatened = nonTankAllies[i];
+                    }
+                }
+                if (minD < distToEnemy) {
+                    interceptX = (primaryEnemy.x * 2 + threatened.x) / 3;
+                    interceptY = (primaryEnemy.y * 2 + threatened.y) / 3;
+                }
+            }
+            const desiredRange = Math.max(36, u.range - 8);
+            if (distToEnemy > desiredRange) {
+                const toX = interceptX - u.x;
+                const toY = interceptY - u.y;
+                const len = Math.max(1, Math.hypot(toX, toY));
+                moveDx = (toX / len) * stepPx;
+                moveDy = (toY / len) * stepPx;
+                u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+            }
+        } else if (role === 'dealer') {
+            const desiredRange = Math.max(36, u.range - 8);
+            if (distToEnemy > desiredRange) {
+                const flankOffsetY = (u.spawnIndex % 2 === 0 ? -1 : 1) * 24;
+                const targetY = clamp(primaryEnemy.y + flankOffsetY, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+                const toX = primaryEnemy.x - u.x;
+                const toY = targetY - u.y;
+                const len = Math.max(1, Math.hypot(toX, toY));
+                moveDx = (toX / len) * stepPx;
+                moveDy = (toY / len) * stepPx;
+                u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+            }
         } else {
             const desiredRange = Math.max(36, u.range - 8);
             if (distToEnemy > desiredRange) {
@@ -1135,6 +2191,92 @@ export function runCombatSimulation(input: CombatSimulationInput): CombatSimulat
     };
 }
 
+export function estimateExpeditionWinRate(
+    params: EstimateExpeditionWinRateParams
+): EstimateExpeditionWinRateResult {
+    const seeds =
+        Array.isArray(params.seeds) && params.seeds.length > 0
+            ? params.seeds
+            : [1009, 2003, 3001, 4001, 5003];
+    const maxCap = Math.round(clampFinite(params.maxWinRateCap, 99, 5, 99));
+    if (params.allies.length === 0 || params.enemies.length === 0) {
+        return {
+            winRatePct: 5,
+            simulatedWinRatePct: 0,
+            wins: 0,
+            runs: seeds.length,
+            avgDurationMs: 0,
+            avgSurvivingAllies: 0,
+            avgAllyHpRatio: 0,
+        };
+    }
+
+    let wins = 0;
+    let totalDurationMs = 0;
+    let totalSurvivingAllies = 0;
+    let totalAllyHpRatio = 0;
+    let totalEnemyRemainingRatio = 0;
+
+    for (const seed of seeds) {
+        const res = runCombatSimulation({
+            mode: 'expedition',
+            seed,
+            allies: params.allies,
+            enemies: params.enemies,
+            dishBuffs: params.dishBuffs,
+            elixirBoostPct: params.elixirBoostPct,
+            deathRiskPct: params.deathRiskPct ?? 0,
+            recordFrames: false,
+            frameIntervalTicks: 1,
+        });
+        if (res.won) wins += 1;
+        totalDurationMs += res.durationMs;
+        totalSurvivingAllies += res.survivingAllies;
+
+        const allyOutcomes = res.unitOutcomes.filter((u) => u.side === 'ally');
+        const enemyOutcomes = res.unitOutcomes.filter((u) => u.side === 'enemy');
+        const allyHpSum = allyOutcomes.reduce((s, u) => s + u.hp, 0);
+        const allyMaxSum = Math.max(1, allyOutcomes.reduce((s, u) => s + u.maxHp, 0));
+        const enemyHpSum = enemyOutcomes.reduce((s, u) => s + u.hp, 0);
+        const enemyMaxSum = Math.max(1, enemyOutcomes.reduce((s, u) => s + u.maxHp, 0));
+
+        totalAllyHpRatio += allyHpSum / allyMaxSum;
+        totalEnemyRemainingRatio += enemyHpSum / enemyMaxSum;
+    }
+
+    const runs = seeds.length;
+    const simulatedWinRatePct = Math.round((wins / runs) * 100);
+    const avgDurationMs = Math.round(totalDurationMs / runs);
+    const avgSurvivingAllies = Math.round((totalSurvivingAllies / runs) * 100) / 100;
+    const avgAllyHpRatio = Math.round((totalAllyHpRatio / runs) * 1000) / 1000;
+    const avgEnemyDmgRatio = 1 - totalEnemyRemainingRatio / runs;
+
+    const dishBonus = clampFinite(params.dishBuffs?.winRateBonusPct, 0, 0, 50) * 0.3;
+    const partyBonus = clampFinite(params.partyWinBonusPct, 0, 0, 40);
+
+    let winRatePct: number;
+    if (wins === 0) {
+        winRatePct = Math.round(
+            clamp(5 + avgEnemyDmgRatio * 22 + partyBonus * 0.4 + dishBonus * 0.6, 5, Math.min(35, maxCap))
+        );
+    } else {
+        winRatePct = Math.round(
+            clamp((wins / runs) * 82 + avgAllyHpRatio * 14 + partyBonus + dishBonus, 10, maxCap)
+        );
+    }
+
+    return {
+        winRatePct,
+        simulatedWinRatePct,
+        wins,
+        runs,
+        avgDurationMs,
+        avgSurvivingAllies,
+        avgAllyHpRatio,
+    };
+}
+// === SHARED DETERMINISTIC COMBAT KERNEL END ===
+
 export const runAzitCombatSimulation = runCombatSimulation;
 
 /**
@@ -1213,26 +2355,31 @@ export interface CampPreviewBuildParams {
 export function buildCampPreviewSimulation(
     params: CampPreviewBuildParams
 ): CombatSimulationResult {
-    const enemies: AzitCombatUnitTemplate[] = params.monsters.map((m, idx) => ({
-        unitId: `preview-enemy-${idx}-${m.monsterId}`,
-        side: 'enemy',
-        code: m.monsterId,
-        name: m.name,
-        emoji: m.emoji,
-        combatRole: m.combatRole,
-        level: 1,
-        maxHp: m.maxHp,
-        atk: m.atk,
-        def: m.def,
-        moveSpeed: m.moveSpeed,
-        attackIntervalMs: m.attackIntervalMs,
-        range: m.range,
-        isBoss: m.isBoss,
-        mainSkill: m.mainSkill,
-        subSkill: m.subSkill,
-        mainSkillLevel: 1,
-        subSkillLevel: 1,
-    }));
+    const enemies: AzitCombatUnitTemplate[] = params.monsters.map((m, idx) => {
+        const monsterLevel = Math.max(1, Math.round(clampFinite(m.level, 1, 1, 200)));
+        const skillLv = Math.max(1, Math.min(10, Math.round(monsterLevel / 3)));
+        return {
+            unitId: `preview-enemy-${idx}-${m.monsterId}`,
+            side: 'enemy',
+            code: m.monsterId,
+            name: m.name,
+            emoji: m.emoji,
+            combatRole: m.combatRole,
+            level: monsterLevel,
+            maxHp: m.maxHp,
+            atk: m.atk,
+            def: m.def,
+            moveSpeed: m.moveSpeed,
+            attackIntervalMs: m.attackIntervalMs,
+            range: m.range,
+            critPct: m.isBoss ? 12 : 7,
+            isBoss: m.isBoss,
+            mainSkill: m.mainSkill,
+            subSkill: m.subSkill,
+            mainSkillLevel: skillLv,
+            subSkillLevel: skillLv,
+        };
+    });
 
     return runCombatSimulation({
         mode: 'expedition',

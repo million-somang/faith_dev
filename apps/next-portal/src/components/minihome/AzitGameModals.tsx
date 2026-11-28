@@ -4,6 +4,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
     AzitBattleReport,
     AzitChefCode,
+    AzitCombatSkillSpec,
+    AzitCombatUnitTemplate,
     AzitCropId,
     AzitDishEffectiveBuffs,
     AzitDishQuality,
@@ -13,7 +15,9 @@ import type {
     AzitItemId,
     AzitMaterialId,
     AzitMercCode,
+    AzitMercRoleLabel,
     AzitMercenaryGroupRecord,
+    AzitMonsterDef,
     AzitRecipeCatalogItem,
     AzitRecipeId,
     AzitZoneId,
@@ -31,8 +35,13 @@ import {
     getFarmerRoleBadge,
     getFarmerVisualMeta,
     getItemVisualMeta,
+    getMaterialVisualMeta,
+    getMercRoleBadge,
     getMercSpriteMeta,
 } from '@/data/azitCharacterAssets';
+import { estimateExpeditionWinRate } from '@/utils/azitCombatEngine';
+import { renderMonsterPortraitDataUrl } from '@/utils/azitMonsterRenderer';
+import { AzitMercDetailModal } from './AzitMercDetailModal';
 
 export type AzitModalKind = 'market' | 'farmers' | 'chefs' | 'mercs' | 'expedition' | null;
 
@@ -59,80 +68,154 @@ interface EligibleDishOption {
     buffs: AzitDishEffectiveBuffs;
 }
 
-function previewWinRate(params: {
-    gameState: AzitFullGameState;
-    zoneId: AzitZoneId;
-    partyCodes: AzitMercCode[];
-    dishRecipeId: AzitRecipeId | null;
-    dishQuality: AzitDishQuality;
-}): {
-    rawPower: number;
-    effectivePower: number;
-    winRatePct: number;
-    maxWinRateCap: number;
-    effectiveDurationSec: number;
-    buffs: AzitDishEffectiveBuffs | null;
-} {
-    const { gameState, zoneId, partyCodes, dishRecipeId, dishQuality } = params;
-    const zone = gameState.catalog.zones.find((z) => z.zoneId === zoneId);
-    const recipe = dishRecipeId
-        ? gameState.catalog.recipes.find((r) => r.recipeId === dishRecipeId)
-        : undefined;
-    if (!zone || partyCodes.length === 0) {
-        return {
-            rawPower: 0,
-            effectivePower: 0,
-            winRatePct: 25,
-            maxWinRateCap: 92,
-            effectiveDurationSec: zone?.durationSec ?? 0,
-            buffs: null,
-        };
-    }
+const DEFAULT_PREVIEW_MAIN_SKILL: AzitCombatSkillSpec = {
+    id: 'preview-main-strike',
+    name: '전술 일격',
+    emoji: '⚔️',
+    slot: 'main',
+    effectKind: 'damage',
+    targetScope: 'enemy_single',
+    cooldownMs: 7000,
+    powerPct: 160,
+    perLevelPct: 18,
+    range: 90,
+    aoeRadius: 0,
+    description: '전술 일격으로 적에게 피해를 줍니다.',
+};
 
-    let rawPower = 0;
-    let partyWinBonus = 0;
-    for (const code of partyCodes) {
+const DEFAULT_PREVIEW_SUB_SKILL: AzitCombatSkillSpec = {
+    id: 'preview-sub-guard',
+    name: '전열 태세',
+    emoji: '🛡️',
+    slot: 'sub',
+    effectKind: 'buff',
+    targetScope: 'self',
+    cooldownMs: 4800,
+    powerPct: 100,
+    perLevelPct: 10,
+    range: 80,
+    aoeRadius: 0,
+    description: '공격 태세를 정비합니다.',
+    statusEffect: { kind: 'atkUp', durationMs: 3000, value: 15 },
+};
+
+const FIVE_ROLE_ORDER: AzitMercRoleLabel[] = ['탱커', '딜러', '원거리', '마법', '힐러'];
+
+function buildPreviewAllyUnit(
+    mercCode: AzitMercCode,
+    idx: number,
+    gameState: AzitFullGameState
+): AzitCombatUnitTemplate | null {
+    const owned = gameState.mercenaries.find((m) => m.mercCode === mercCode);
+    const def = gameState.catalog.mercenaries.find((m) => m.mercCode === mercCode);
+    if (!owned && !def) return null;
+
+    const lv = Math.max(1, owned?.level ?? 1);
+    const upgradeLv = Math.max(0, owned?.upgradeLevel ?? 0);
+    const base = def?.baseStats;
+    const computed = owned?.computedStats;
+    const lvFactor = 1 + (lv - 1) * 0.14;
+    const defFactor = 1 + (lv - 1) * 0.13;
+    const bodyScale = 1 + upgradeLv * 0.19 + (upgradeLv >= 6 ? (upgradeLv - 5) * 0.05 : 0);
+
+    return {
+        unitId: `preview-ally-${idx}-${mercCode}`,
+        side: 'ally',
+        code: mercCode,
+        name: def?.name ?? mercCode,
+        emoji: def?.emoji ?? '⚔️',
+        combatRole: owned?.combatRole ?? def?.combatRole ?? base?.combatRole ?? 'dealer',
+        level: lv,
+        upgradeLevel: upgradeLv,
+        attributes: owned?.attributes ?? def?.baseAttributes,
+        maxHp: computed?.hp ?? owned?.maxHp ?? Math.round((base?.hp ?? 320) * lvFactor * bodyScale),
+        atk: computed?.atk ?? owned?.atk ?? Math.round((base?.atk ?? 40) * lvFactor * bodyScale),
+        def: computed?.def ?? owned?.def ?? Math.round((base?.def ?? 16) * defFactor * bodyScale),
+        moveSpeed: computed?.moveSpeed ?? owned?.spd ?? base?.moveSpeed ?? 120,
+        attackIntervalMs: computed?.attackIntervalMs ?? base?.attackIntervalMs ?? 950,
+        range: computed?.range ?? owned?.range ?? base?.range ?? 72,
+        critPct: computed?.critPct ?? base?.critPct ?? 12,
+        critDamagePct: computed?.critDamagePct,
+        hitPct: computed?.hitPct,
+        evasionPct: computed?.evasionPct,
+        cooldownHastePct: computed?.cooldownHastePct,
+        statusResistPct: computed?.statusResistPct,
+        mainSkill: def?.mainSkill ?? DEFAULT_PREVIEW_MAIN_SKILL,
+        subSkill: def?.subSkill ?? DEFAULT_PREVIEW_SUB_SKILL,
+        mainSkillLevel: owned?.mainSkill?.level ?? 1,
+        subSkillLevel: owned?.subSkill?.level ?? 1,
+        passiveSkill: def?.passiveSkill,
+        passiveSkillLevel: owned?.passiveSkillLevel ?? 1,
+    };
+}
+
+function buildPreviewEnemyUnit(
+    monster: AzitMonsterDef,
+    idx: number,
+    fallbackLevel: number
+): AzitCombatUnitTemplate {
+    const monsterLevel = Math.max(1, Math.round(monster.level ?? fallbackLevel));
+    const skillLv = Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.round(monsterLevel / 3)));
+    return {
+        unitId: `preview-enemy-${idx}-${monster.monsterId}`,
+        side: 'enemy',
+        code: monster.monsterId,
+        name: monster.name,
+        emoji: monster.emoji,
+        combatRole: monster.combatRole,
+        level: monsterLevel,
+        maxHp: monster.maxHp,
+        atk: monster.atk,
+        def: monster.def,
+        moveSpeed: monster.moveSpeed,
+        attackIntervalMs: monster.attackIntervalMs,
+        range: monster.range,
+        critPct: monster.isBoss ? 12 : 7,
+        isBoss: monster.isBoss,
+        mainSkill: monster.mainSkill ?? DEFAULT_PREVIEW_MAIN_SKILL,
+        subSkill: monster.subSkill ?? DEFAULT_PREVIEW_SUB_SKILL,
+        mainSkillLevel: skillLv,
+        subSkillLevel: skillLv,
+    };
+}
+
+function renderRoleSynergySummary(
+    mercCodes: AzitMercCode[],
+    gameState: AzitFullGameState
+): { roleCounts: Record<AzitMercRoleLabel, number>; hintText: string; isBalanced: boolean } {
+    const roleCounts: Record<AzitMercRoleLabel, number> = {
+        탱커: 0,
+        딜러: 0,
+        원거리: 0,
+        마법: 0,
+        힐러: 0,
+    };
+    for (const code of mercCodes) {
         const owned = gameState.mercenaries.find((m) => m.mercCode === code);
         const def = gameState.catalog.mercenaries.find((m) => m.mercCode === code);
-        if (owned) rawPower += owned.power;
-        if (def) partyWinBonus += def.partyWinBonusPct;
+        const badge = getMercRoleBadge(owned?.combatRole ?? def?.combatRole ?? def?.role ?? code);
+        roleCounts[badge.label] = (roleCounts[badge.label] ?? 0) + 1;
     }
+    const hasTank = roleCounts['탱커'] > 0;
+    const hasHealer = roleCounts['힐러'] > 0;
+    const hasDps = roleCounts['딜러'] + roleCounts['원거리'] + roleCounts['마법'] > 0;
+    const distinctCount = FIVE_ROLE_ORDER.filter((r) => roleCounts[r] > 0).length;
 
-    if (!recipe) {
-        const ratio = Math.round((rawPower / Math.max(1, zone.recommendedPower)) * 72);
-        return {
-            rawPower,
-            effectivePower: rawPower,
-            winRatePct: Math.max(25, Math.min(92, ratio + partyWinBonus)),
-            maxWinRateCap: 92,
-            effectiveDurationSec: zone.durationSec,
-            buffs: null,
-        };
+    let hintText = '출전 용병을 선택해 역할 시너지를 구성하세요.';
+    let isBalanced = false;
+    if (mercCodes.length > 0) {
+        if (hasTank && hasHealer && hasDps) {
+            hintText = '🛡️ 탱커·✨ 힐러·⚔️ 화력 균형 조합! (고난이도 돌파 유리)';
+            isBalanced = true;
+        } else if (distinctCount >= 2 && (hasTank || hasHealer)) {
+            hintText = hasTank
+                ? '🛡️ 전열 방어 확보 · ✨ 힐러 합류 시 안정성 상승'
+                : '✨ 회복 지원 확보 · 🛡️ 탱커 편성 시 전열 유지 유리';
+        } else {
+            hintText = '⚠️ 단일 역할 편성 — 탱커·힐러·딜러 조합을 권장합니다.';
+        }
     }
-
-    const buffs = getDishEffectiveBuffs(recipe, dishQuality);
-    const effectivePower = Math.round(rawPower * (1 + buffs.powerBonusPct / 100));
-    const ratioScore = Math.round((effectivePower / Math.max(1, zone.recommendedPower)) * 72);
-    const clampedBase = Math.max(25, Math.min(buffs.maxWinRateCap, ratioScore));
-    const totalRate = Math.max(
-        25,
-        Math.min(buffs.maxWinRateCap, clampedBase + buffs.winRateBonusPct + partyWinBonus)
-    );
-    const effectiveDurationSec = Math.max(
-        3600,
-        Math.min(
-            28800,
-            Math.round(zone.durationSec * (1 - buffs.expeditionSpeedBonusPct / 100))
-        )
-    );
-    return {
-        rawPower,
-        effectivePower,
-        winRatePct: totalRate,
-        maxWinRateCap: buffs.maxWinRateCap,
-        effectiveDurationSec,
-        buffs,
-    };
+    return { roleCounts, hintText, isBalanced };
 }
 
 export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
@@ -146,6 +229,8 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
     const [marketTab, setMarketTab] = useState<'crops' | 'dishes' | 'ledger'>('crops');
     const [hideEmptyMarket, setHideEmptyMarket] = useState<boolean>(false);
     const [mercModalTab, setMercModalTab] = useState<'roster' | 'groups' | 'shop_craft'>('roster');
+    const [detailMercCode, setDetailMercCode] = useState<AzitMercCode | null>(null);
+    const [monsterPortraits, setMonsterPortraits] = useState<Record<string, string>>({});
     const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
     const [groupNameInput, setGroupNameInput] = useState<string>('');
     const [groupMercCodes, setGroupMercCodes] = useState<AzitMercCode[]>([]);
@@ -268,11 +353,28 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
     useEffect(() => {
         if (activeModal === 'mercs') {
             setMercModalTab('roster');
+        } else {
+            setDetailMercCode(null);
         }
         setEditingGroupId(null);
         setGroupNameInput('');
         setGroupMercCodes([]);
     }, [activeModal]);
+
+    useEffect(() => {
+        if (activeModal !== 'expedition') return;
+        const nextPortraits: Record<string, string> = {};
+        for (const zone of gameState.catalog.zones) {
+            for (const m of zone.monsters ?? []) {
+                const key = `${m.monsterId}:${m.isBoss ? 'boss' : 'normal'}`;
+                if (!nextPortraits[key]) {
+                    const url = renderMonsterPortraitDataUrl(m.monsterId, 40, m.isBoss);
+                    if (url) nextPortraits[key] = url;
+                }
+            }
+        }
+        setMonsterPortraits(nextPortraits);
+    }, [activeModal, gameState.catalog.zones]);
 
     useEffect(() => {
         if (activeModal !== 'expedition') return;
@@ -308,14 +410,103 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                 buffs: null,
             };
         }
-        return previewWinRate({
-            gameState,
-            zoneId: selectedZone.zoneId,
-            partyCodes: selectedParty,
-            dishRecipeId: selectedDish?.recipeId ?? null,
-            dishQuality: selectedDish?.quality ?? 'normal',
+        const recipe = selectedDish
+            ? gameState.catalog.recipes.find((r) => r.recipeId === selectedDish.recipeId)
+            : undefined;
+        const buffs = recipe
+            ? getDishEffectiveBuffs(recipe, selectedDish?.quality ?? 'normal')
+            : null;
+        const maxWinRateCap = buffs?.maxWinRateCap ?? 92;
+        const effectiveDurationSec = buffs
+            ? Math.max(
+                  3600,
+                  Math.min(
+                      28800,
+                      Math.round(
+                          selectedZone.durationSec * (1 - buffs.expeditionSpeedBonusPct / 100)
+                      )
+                  )
+              )
+            : selectedZone.durationSec;
+
+        let rawPower = 0;
+        let partyWinBonusPct = 0;
+        const allies: AzitCombatUnitTemplate[] = [];
+        selectedParty.forEach((code, idx) => {
+            const owned = gameState.mercenaries.find((m) => m.mercCode === code);
+            const def = gameState.catalog.mercenaries.find((m) => m.mercCode === code);
+            if (owned) rawPower += owned.power;
+            else if (def) rawPower += def.basePower;
+            if (def) partyWinBonusPct += def.partyWinBonusPct;
+            const unit = buildPreviewAllyUnit(code, idx, gameState);
+            if (unit) allies.push(unit);
         });
-    }, [gameState, selectedZone, selectedParty, selectedDish]);
+
+        const elixirBoostPct = useElixir && elixirQty > 0 ? 12 : 0;
+        const effectivePower = Math.round(
+            rawPower *
+                (1 + (buffs?.powerBonusPct ?? 0) / 100) *
+                (1 + elixirBoostPct / 100)
+        );
+
+        if (allies.length === 0) {
+            return {
+                rawPower,
+                effectivePower,
+                winRatePct: 5,
+                maxWinRateCap,
+                effectiveDurationSec,
+                buffs,
+            };
+        }
+
+        const fallbackMonsterLv = selectedZone.isBoss
+            ? Math.max(5, selectedZone.requiredAzitLevel * 3)
+            : Math.max(1, selectedZone.requiredAzitLevel * 2);
+        const zoneMonsters: AzitMonsterDef[] =
+            selectedZone.monsters && selectedZone.monsters.length > 0
+                ? selectedZone.monsters
+                : [
+                      {
+                          monsterId: `mon-${selectedZone.zoneId.replace('zone-', '')}`,
+                          name: selectedZone.monsterName,
+                          emoji: selectedZone.emoji,
+                          role: selectedZone.isBoss ? '보스' : '딜러',
+                          combatRole: selectedZone.isBoss ? 'enemy-boss' : 'enemy-melee',
+                          level: fallbackMonsterLv,
+                          maxHp: Math.round(selectedZone.recommendedPower * 3.2),
+                          atk: Math.round(selectedZone.recommendedPower * 0.35),
+                          def: Math.round(selectedZone.recommendedPower * 0.14),
+                          moveSpeed: 98,
+                          attackIntervalMs: 1050,
+                          range: 74,
+                          isBoss: selectedZone.isBoss,
+                          mainSkill: DEFAULT_PREVIEW_MAIN_SKILL,
+                          subSkill: DEFAULT_PREVIEW_SUB_SKILL,
+                      },
+                  ];
+        const enemies = zoneMonsters.map((m, idx) =>
+            buildPreviewEnemyUnit(m, idx, fallbackMonsterLv)
+        );
+        const sim = estimateExpeditionWinRate({
+            allies,
+            enemies,
+            dishBuffs: buffs ?? undefined,
+            elixirBoostPct,
+            partyWinBonusPct,
+            deathRiskPct: selectedZone.deathRiskPct ?? 0,
+            maxWinRateCap,
+        });
+
+        return {
+            rawPower,
+            effectivePower,
+            winRatePct: sim.winRatePct,
+            maxWinRateCap,
+            effectiveDurationSec,
+            buffs,
+        };
+    }, [gameState, selectedZone, selectedParty, selectedDish, useElixir, elixirQty]);
 
     const togglePartyMember = (code: AzitMercCode) => {
         setSelectedGroupId(null);
@@ -1216,11 +1407,12 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                             </button>
                         </div>
 
-                        {/* 3-Tab Switcher + Item Stock Bar */}
-                        <div className="px-4 sm:px-5 py-2.5 border-b border-slate-100 bg-slate-50/70 space-y-2 shrink-0">
+                        {/* 3-Tab Switcher + Item/Material Stock Bar */}
+                        <div className="px-4 sm:px-5 py-2.5 border-b border-slate-100 bg-slate-50/70 space-y-2 shrink-0 min-w-0">
                             <div className="flex flex-wrap items-center gap-1.5">
                                 <button
                                     type="button"
+                                    data-testid="azit-merc-tab-roster"
                                     onClick={() => setMercModalTab('roster')}
                                     className={`px-3 py-1.5 rounded-xl text-[11px] font-black cursor-pointer transition-all ${
                                         mercModalTab === 'roster'
@@ -1228,10 +1420,11 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                             : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
                                     }`}
                                 >
-                                    🛡️ 용병 · 스킬 · 부활
+                                    🛡️ 용병 · 상세 · 부활
                                 </button>
                                 <button
                                     type="button"
+                                    data-testid="azit-merc-tab-groups"
                                     onClick={() => setMercModalTab('groups')}
                                     className={`px-3 py-1.5 rounded-xl text-[11px] font-black cursor-pointer transition-all ${
                                         mercModalTab === 'groups'
@@ -1243,6 +1436,7 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                 </button>
                                 <button
                                     type="button"
+                                    data-testid="azit-merc-tab-shop"
                                     onClick={() => setMercModalTab('shop_craft')}
                                     className={`px-3 py-1.5 rounded-xl text-[11px] font-black cursor-pointer transition-all ${
                                         mercModalTab === 'shop_craft'
@@ -1257,10 +1451,26 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                             <div className="flex flex-wrap items-center gap-1.5 text-[10px] font-black">
                                 {(
                                     [
+                                        'mat-merc-core',
+                                        'mat-tactical-crest',
+                                        'mat-vera-essence',
+                                    ] as AzitMaterialId[]
+                                ).map((matId) => {
+                                    const visual = getMaterialVisualMeta(matId);
+                                    const qty = gameState.materials?.[matId] ?? 0;
+                                    return (
+                                        <span
+                                            key={`merc-mat-${matId}`}
+                                            className={`px-2 py-0.5 rounded-lg border font-mono ${visual.bgClass} ${visual.textClass} ${visual.borderClass}`}
+                                        >
+                                            {visual.emoji} {visual.shortName} {qty}
+                                        </span>
+                                    );
+                                })}
+                                {(
+                                    [
                                         { id: 'item-revival-herb', label: '약초' },
                                         { id: 'item-phoenix-feather', label: '깃털' },
-                                        { id: 'item-skill-stone', label: '연마석' },
-                                        { id: 'item-skill-tome', label: '교본' },
                                         { id: 'item-battle-elixir', label: '비약' },
                                     ] as Array<{ id: AzitItemId; label: string }>
                                 ).map(({ id, label }) => {
@@ -1295,11 +1505,17 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                             ? gameState.catalog.zones.find((z) => z.zoneId === owned.deathZoneId)
                                             : null;
 
-                                        const statHp = owned?.maxHp ?? owned?.hp ?? merc.baseStats?.hp ?? merc.basePower * 4;
-                                        const statAtk = owned?.atk ?? merc.baseStats?.atk ?? Math.round(merc.basePower * 0.65);
-                                        const statDef = owned?.def ?? merc.baseStats?.def ?? Math.round(merc.basePower * 0.3);
-                                        const statSpd = owned?.spd ?? merc.baseStats?.moveSpeed ?? 110;
-                                        const statRng = owned?.range ?? merc.baseStats?.range ?? 70;
+                                        const roleBadge = getMercRoleBadge(
+                                            owned?.combatRole ?? merc.combatRole ?? merc.role
+                                        );
+                                        const upgradeLevel = owned?.upgradeLevel ?? 0;
+                                        const attributes = owned?.attributes ?? merc.baseAttributes;
+
+                                        const statHp = owned?.computedStats?.hp ?? owned?.maxHp ?? owned?.hp ?? merc.baseStats?.hp ?? merc.basePower * 4;
+                                        const statAtk = owned?.computedStats?.atk ?? owned?.atk ?? merc.baseStats?.atk ?? Math.round(merc.basePower * 0.65);
+                                        const statDef = owned?.computedStats?.def ?? owned?.def ?? merc.baseStats?.def ?? Math.round(merc.basePower * 0.3);
+                                        const statSpd = owned?.computedStats?.moveSpeed ?? owned?.spd ?? merc.baseStats?.moveSpeed ?? 110;
+                                        const statRng = owned?.computedStats?.range ?? owned?.range ?? merc.baseStats?.range ?? 70;
 
                                         const mainSkill = owned?.mainSkill ?? (merc.mainSkill
                                             ? {
@@ -1325,15 +1541,28 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                   powerPct: merc.subSkill.powerPct,
                                               }
                                             : null);
+                                        const passiveLv = owned?.passiveSkillLevel ?? owned?.passiveSkill?.level ?? 1;
+                                        const passiveSkill = owned?.passiveSkill ?? (merc.passiveSkill
+                                            ? {
+                                                  id: merc.passiveSkill.id,
+                                                  name: merc.passiveSkill.name,
+                                                  emoji: merc.passiveSkill.emoji,
+                                                  description: merc.passiveSkill.description,
+                                                  level: passiveLv,
+                                                  maxLevel: MAX_SKILL_LEVEL,
+                                                  cooldownMs: 0,
+                                                  powerPct: merc.passiveSkill.baseValuePct,
+                                                  effectSummary: merc.passiveSkill.effectSummary,
+                                              }
+                                            : null);
 
                                         const herbQty = itemQtyMap.get('item-revival-herb') ?? 0;
                                         const featherQty = itemQtyMap.get('item-phoenix-feather') ?? 0;
-                                        const tomeQty = itemQtyMap.get('item-skill-tome') ?? 0;
-                                        const stoneQty = itemQtyMap.get('item-skill-stone') ?? 0;
 
                                         return (
                                             <div
                                                 key={`guild-merc-${merc.mercCode}`}
+                                                data-merc-code={merc.mercCode}
                                                 className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 min-w-0 ${
                                                     isDead
                                                         ? 'bg-rose-50/75 border-rose-300'
@@ -1365,10 +1594,17 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                             Lv.{owned.level}
                                                                         </span>
                                                                     )}
+                                                                    {owned && upgradeLevel > 0 && (
+                                                                        <span className="ml-1 px-1.5 py-0.2 rounded bg-cyan-600 text-white text-[10px] font-mono">
+                                                                            +{upgradeLevel}
+                                                                        </span>
+                                                                    )}
                                                                 </div>
                                                                 <div className="flex flex-wrap items-center gap-1 mt-0.5">
-                                                                    <span className="text-[10px] font-black text-indigo-700 bg-indigo-100 px-1.5 py-0.5 rounded">
-                                                                        {merc.role}
+                                                                    <span
+                                                                        className={`text-[10px] font-black px-1.5 py-0.5 rounded border ${roleBadge.bgClass} ${roleBadge.textClass} ${roleBadge.borderClass}`}
+                                                                    >
+                                                                        {roleBadge.emoji} {roleBadge.label}
                                                                     </span>
                                                                     {isDead && (
                                                                         <span className="text-[10px] font-black text-white bg-rose-600 px-1.5 py-0.5 rounded">
@@ -1383,9 +1619,31 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                         </span>
                                                     </div>
 
-                                                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                                                    <p className="text-[11px] text-slate-600 leading-relaxed break-words">
                                                         {merc.description}
                                                     </p>
+
+                                                    {/* Attributes Strip (STR/AGI/INT/WIS) */}
+                                                    {attributes && (
+                                                        <div className="grid grid-cols-4 gap-1 px-2 py-1 rounded-xl bg-white/90 border border-indigo-100 text-center text-[9.5px] font-mono">
+                                                            <div>
+                                                                <span className="text-rose-500 font-bold">힘 </span>
+                                                                <span className="font-black text-slate-800">{attributes.str}</span>
+                                                            </div>
+                                                            <div>
+                                                                <span className="text-emerald-600 font-bold">민 </span>
+                                                                <span className="font-black text-slate-800">{attributes.agi}</span>
+                                                            </div>
+                                                            <div>
+                                                                <span className="text-orange-600 font-bold">지 </span>
+                                                                <span className="font-black text-slate-800">{attributes.int}</span>
+                                                            </div>
+                                                            <div>
+                                                                <span className="text-indigo-600 font-bold">판 </span>
+                                                                <span className="font-black text-slate-800">{attributes.wis}</span>
+                                                            </div>
+                                                        </div>
+                                                    )}
 
                                                     {/* Combat Stats Strip */}
                                                     <div className="grid grid-cols-5 gap-1 p-1.5 rounded-xl bg-white/85 border border-slate-200/80 text-center text-[10px] font-mono">
@@ -1452,96 +1710,55 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                         </div>
                                                     )}
 
-                                                    {/* Main & Sub Skill Cards */}
-                                                    {(mainSkill || subSkill) && (
-                                                        <div className="space-y-1.5 pt-1">
+                                                    {/* Compact Main / Sub / Passive Skill Summary */}
+                                                    {(mainSkill || subSkill || passiveSkill) && (
+                                                        <div className="space-y-1 pt-1">
                                                             {mainSkill && (
-                                                                <div className="p-2 rounded-xl bg-white border border-indigo-200/80 space-y-1">
-                                                                    <div className="flex items-center justify-between gap-1">
-                                                                        <span className="text-[10px] font-black text-indigo-900 truncate">
-                                                                            {mainSkill.emoji} [메인] {mainSkill.name}
-                                                                        </span>
-                                                                        <span className="text-[10px] font-mono font-black text-indigo-600 shrink-0">
-                                                                            Lv.{mainSkill.level}/{mainSkill.maxLevel}
-                                                                        </span>
-                                                                    </div>
-                                                                    <div className="text-[10px] text-slate-500 font-semibold leading-snug">
-                                                                        {mainSkill.description} (쿨 {(mainSkill.cooldownMs / 1000).toFixed(1)}s · 위력 {mainSkill.powerPct}%)
-                                                                    </div>
-                                                                    {owned && azitGame.upgradeMercSkill && (
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={
-                                                                                isOut ||
-                                                                                isDead ||
-                                                                                mainSkill.level >= mainSkill.maxLevel ||
-                                                                                tomeQty < 1 ||
-                                                                                azitGame.isActing
-                                                                            }
-                                                                            onClick={() =>
-                                                                                azitGame.upgradeMercSkill?.(
-                                                                                    owned.mercCode,
-                                                                                    'main'
-                                                                                )
-                                                                            }
-                                                                            className="w-full py-1 px-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-black cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                                                                        >
-                                                                            {mainSkill.level >= mainSkill.maxLevel
-                                                                                ? '메인 스킬 MAX'
-                                                                                : isDead
-                                                                                  ? '부활 후 강화'
-                                                                                  : `📘 교본으로 강화 (보유 ${tomeQty})`}
-                                                                        </button>
-                                                                    )}
+                                                                <div className="px-2 py-1 rounded-lg bg-white border border-indigo-200/80 flex items-center justify-between gap-1 text-[10px]">
+                                                                    <span className="font-black text-indigo-900 truncate">
+                                                                        {mainSkill.emoji} [메인] {mainSkill.name}
+                                                                    </span>
+                                                                    <span className="font-mono font-black text-indigo-600 shrink-0">
+                                                                        Lv.{mainSkill.level} · {(mainSkill.cooldownMs / 1000).toFixed(1)}s
+                                                                    </span>
                                                                 </div>
                                                             )}
-
                                                             {subSkill && (
-                                                                <div className="p-2 rounded-xl bg-white border border-sky-200/80 space-y-1">
-                                                                    <div className="flex items-center justify-between gap-1">
-                                                                        <span className="text-[10px] font-black text-sky-900 truncate">
-                                                                            {subSkill.emoji} [서브] {subSkill.name}
-                                                                        </span>
-                                                                        <span className="text-[10px] font-mono font-black text-sky-600 shrink-0">
-                                                                            Lv.{subSkill.level}/{subSkill.maxLevel}
-                                                                        </span>
-                                                                    </div>
-                                                                    <div className="text-[10px] text-slate-500 font-semibold leading-snug">
-                                                                        {subSkill.description} (쿨 {(subSkill.cooldownMs / 1000).toFixed(1)}s · 위력 {subSkill.powerPct}%)
-                                                                    </div>
-                                                                    {owned && azitGame.upgradeMercSkill && (
-                                                                        <button
-                                                                            type="button"
-                                                                            disabled={
-                                                                                isOut ||
-                                                                                isDead ||
-                                                                                subSkill.level >= subSkill.maxLevel ||
-                                                                                stoneQty < 1 ||
-                                                                                azitGame.isActing
-                                                                            }
-                                                                            onClick={() =>
-                                                                                azitGame.upgradeMercSkill?.(
-                                                                                    owned.mercCode,
-                                                                                    'sub'
-                                                                                )
-                                                                            }
-                                                                            className="w-full py-1 px-2 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-black cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                                                                        >
-                                                                            {subSkill.level >= subSkill.maxLevel
-                                                                                ? '서브 스킬 MAX'
-                                                                                : isDead
-                                                                                  ? '부활 후 강화'
-                                                                                  : `💎 연마석으로 강화 (보유 ${stoneQty})`}
-                                                                        </button>
-                                                                    )}
+                                                                <div className="px-2 py-1 rounded-lg bg-white border border-sky-200/80 flex items-center justify-between gap-1 text-[10px]">
+                                                                    <span className="font-black text-sky-900 truncate">
+                                                                        {subSkill.emoji} [서브] {subSkill.name}
+                                                                    </span>
+                                                                    <span className="font-mono font-black text-sky-600 shrink-0">
+                                                                        Lv.{subSkill.level} · {(subSkill.cooldownMs / 1000).toFixed(1)}s
+                                                                    </span>
+                                                                </div>
+                                                            )}
+                                                            {passiveSkill && (
+                                                                <div className="px-2 py-1 rounded-lg bg-white border border-purple-200/80 flex items-center justify-between gap-1 text-[10px]">
+                                                                    <span className="font-black text-purple-900 truncate">
+                                                                        {passiveSkill.emoji} [패시브] {passiveSkill.name}
+                                                                    </span>
+                                                                    <span className="font-mono font-black text-purple-600 shrink-0">
+                                                                        Lv.{passiveLv}
+                                                                    </span>
                                                                 </div>
                                                             )}
                                                         </div>
                                                     )}
                                                 </div>
 
-                                                {/* Status & Action Footer (NO gold upgrade button) */}
+                                                {/* Detail Modal Trigger + Status/Hire Footer (NO gold upgrade button) */}
                                                 <div className="pt-2 border-t border-slate-200/70 space-y-1.5">
+                                                    <button
+                                                        type="button"
+                                                        data-testid={`azit-merc-detail-btn-${merc.mercCode}`}
+                                                        onClick={() => setDetailMercCode(merc.mercCode)}
+                                                        className="w-full py-1.5 px-2.5 rounded-xl bg-white hover:bg-indigo-50 text-indigo-700 border border-indigo-300 text-[11px] font-black cursor-pointer transition-colors"
+                                                    >
+                                                        {owned
+                                                            ? '🔍 상세정보 · 전용재료 강화'
+                                                            : '🔍 상세정보 · 스킬 미리보기'}
+                                                    </button>
                                                     {owned ? (
                                                         isDead ? (
                                                             <div className="space-y-1.5">
@@ -1595,13 +1812,11 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                             <div className="w-full py-2 rounded-xl bg-violet-100 text-violet-800 text-center text-xs font-black">
                                                                 ⚔️ 현재 원정 출정 중
                                                             </div>
-                                                        ) : owned.level >= merc.maxLevel ? (
-                                                            <div className="w-full py-2 rounded-xl bg-emerald-100 text-emerald-800 text-center text-xs font-black">
-                                                                🏆 최고 레벨 도달 (MAX)
-                                                            </div>
                                                         ) : (
-                                                            <div className="w-full py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center text-[11px] font-black">
-                                                                🏕️ 대기 중 · 원정/탑 전투로 성장
+                                                            <div className="w-full py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-center text-[10.5px] font-black">
+                                                                {owned.level >= merc.maxLevel
+                                                                    ? '🏆 전투 최고 레벨 도달 · 전용재료 강화 가능'
+                                                                    : '🏕️ 대기 중 · 전투 경험치 & 전용재료 강화'}
                                                             </div>
                                                         )
                                                     ) : (
@@ -1705,6 +1920,9 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                     const owned = gameState.mercenaries.find(
                                                                         (m) => m.mercCode === code
                                                                     );
+                                                                    const roleBadge = getMercRoleBadge(
+                                                                        owned?.combatRole ?? def?.combatRole ?? def?.role ?? code
+                                                                    );
                                                                     return (
                                                                         <span
                                                                             key={`group-${group.id}-merc-${code}`}
@@ -1716,7 +1934,11 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                                       : 'bg-white border-slate-200 text-slate-700'
                                                                             }`}
                                                                         >
-                                                                            <span>{def?.emoji}</span>
+                                                                            <span
+                                                                                className={`px-1 rounded text-[9px] font-black ${roleBadge.bgClass} ${roleBadge.textClass}`}
+                                                                            >
+                                                                                {roleBadge.label}
+                                                                            </span>
                                                                             <span>{def?.name ?? code}</span>
                                                                             {owned?.status === 'dead' && <span>💀</span>}
                                                                         </span>
@@ -1782,14 +2004,50 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                 영입된 용병이 없습니다. 먼저 용병을 영입해 주세요.
                                             </div>
                                         ) : (
-                                            <div className="space-y-1.5">
+                                            <div className="space-y-2">
                                                 <div className="text-[10px] font-black text-indigo-800">
                                                     용병 선택 ({groupMercCodes.length}/{gameState.profile.limits.maxPartySize}명)
                                                 </div>
+                                                {(() => {
+                                                    const syn = renderRoleSynergySummary(groupMercCodes, gameState);
+                                                    return (
+                                                        <div
+                                                            className={`p-2 rounded-xl border text-[10px] space-y-1 ${
+                                                                syn.isBalanced
+                                                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                                    : 'bg-white/90 border-indigo-200 text-slate-700'
+                                                            }`}
+                                                        >
+                                                            <div className="flex flex-wrap items-center gap-1">
+                                                                {FIVE_ROLE_ORDER.map((rLabel) => {
+                                                                    const b = getMercRoleBadge(rLabel);
+                                                                    const active = syn.roleCounts[rLabel] > 0;
+                                                                    return (
+                                                                        <span
+                                                                            key={`grp-syn-${rLabel}`}
+                                                                            className={`px-1.5 py-0.5 rounded border text-[9.5px] font-black ${
+                                                                                active
+                                                                                    ? `${b.bgClass} ${b.textClass} ${b.borderClass}`
+                                                                                    : 'bg-slate-100 text-slate-400 border-slate-200'
+                                                                            }`}
+                                                                        >
+                                                                            {b.emoji} {rLabel}
+                                                                            {active ? `×${syn.roleCounts[rLabel]}` : ''}
+                                                                        </span>
+                                                                    );
+                                                                })}
+                                                            </div>
+                                                            <div className="font-bold">{syn.hintText}</div>
+                                                        </div>
+                                                    );
+                                                })()}
                                                 <div className="flex flex-wrap gap-1.5">
                                                     {gameState.mercenaries.map((merc) => {
                                                         const def = gameState.catalog.mercenaries.find(
                                                             (m) => m.mercCode === merc.mercCode
+                                                        );
+                                                        const roleBadge = getMercRoleBadge(
+                                                            merc.combatRole ?? def?.combatRole ?? def?.role ?? merc.mercCode
                                                         );
                                                         const picked = groupMercCodes.includes(merc.mercCode);
                                                         return (
@@ -1810,6 +2068,15 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                 />
                                                                 <span>
                                                                     {def?.name} Lv.{merc.level}
+                                                                </span>
+                                                                <span
+                                                                    className={`px-1 rounded text-[9px] font-black ${
+                                                                        picked
+                                                                            ? 'bg-white/20 text-white'
+                                                                            : `${roleBadge.bgClass} ${roleBadge.textClass}`
+                                                                    }`}
+                                                                >
+                                                                    {roleBadge.label}
                                                                 </span>
                                                                 {merc.status === 'dead' && <span>💀</span>}
                                                                 {merc.status === 'expedition' && <span>⚔️</span>}
@@ -1838,7 +2105,10 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
 
                                         {(() => {
                                             const shopItems = (gameState.catalog.items ?? []).filter(
-                                                (it) => it.shopPrice !== null
+                                                (it) =>
+                                                    it.shopPrice !== null &&
+                                                    it.itemId !== 'item-skill-stone' &&
+                                                    it.itemId !== 'item-skill-tome'
                                             );
                                             if (shopItems.length === 0) {
                                                 return (
@@ -1934,13 +2204,22 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                             ⚗️ 아지트 연금 제작 (작물 · 몬스터 재료 조합)
                                         </h4>
 
-                                        {(gameState.catalog.craftRecipes ?? []).length === 0 ? (
-                                            <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs font-bold text-slate-500">
-                                                사용 가능한 연금 제작 레시피가 없습니다.
-                                            </div>
-                                        ) : (
+                                        {(() => {
+                                            const craftRecipes = (gameState.catalog.craftRecipes ?? []).filter(
+                                                (r) =>
+                                                    r.resultItemId !== 'item-skill-stone' &&
+                                                    r.resultItemId !== 'item-skill-tome'
+                                            );
+                                            if (craftRecipes.length === 0) {
+                                                return (
+                                                    <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-center text-xs font-bold text-slate-500">
+                                                        사용 가능한 연금 제작 레시피가 없습니다.
+                                                    </div>
+                                                );
+                                            }
+                                            return (
                                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                                                {(gameState.catalog.craftRecipes ?? []).map((recipe) => {
+                                                {craftRecipes.map((recipe) => {
                                                     const locked =
                                                         gameState.profile.azitLevel < recipe.requiredAzitLevel;
                                                     const enoughPoints = gameState.veraPoints >= recipe.pointsCost;
@@ -2039,7 +2318,8 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                     );
                                                 })}
                                             </div>
-                                        )}
+                                            );
+                                        })()}
                                     </div>
                                 </div>
                             )}
@@ -2100,8 +2380,16 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                         const mat = gameState.catalog.materials.find(
                                             (m) => m.materialId === zone.dropMaterialId
                                         );
-                                        const monsterNames = (zone.monsters ?? []).map((m) => `${m.emoji}${m.name}`);
+                                        const zoneMonsters = zone.monsters ?? [];
+                                        const fallbackMonLv = zone.isBoss
+                                            ? Math.max(5, zone.requiredAzitLevel * 3)
+                                            : Math.max(1, zone.requiredAzitLevel * 2);
                                         const itemDropNames = (zone.itemDrops ?? [])
+                                            .filter(
+                                                (d) =>
+                                                    d.itemId !== 'item-skill-stone' &&
+                                                    d.itemId !== 'item-skill-tome'
+                                            )
                                             .map((d) => {
                                                 const itemDef = (gameState.catalog.items ?? []).find(
                                                     (it) => it.itemId === d.itemId
@@ -2109,6 +2397,10 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                 return itemDef ? `${itemDef.emoji}${itemDef.name}` : null;
                                             })
                                             .filter((v): v is string => Boolean(v));
+                                        const upgradeDropLabels = (zone.upgradeMaterialDrops ?? []).map((d) => {
+                                            const vis = getMaterialVisualMeta(d.materialId);
+                                            return `${vis.emoji}${vis.name}`;
+                                        });
 
                                         return (
                                             <button
@@ -2149,9 +2441,38 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                 <div className="text-[10px] font-bold text-emerald-700">
                                                     승리 +{zone.rewardPoints}P · ⭐용병EXP +{zone.rewardMercXp} · {mat?.emoji} {mat?.name}
                                                 </div>
-                                                {monsterNames.length > 0 && (
-                                                    <div className="text-[10px] text-slate-600 font-semibold truncate">
-                                                        출몰: {monsterNames.join(', ')}
+                                                {zoneMonsters.length > 0 && (
+                                                    <div className="flex flex-wrap items-center gap-1 pt-0.5">
+                                                        {zoneMonsters.map((m, mIdx) => {
+                                                            const pKey = `${m.monsterId}:${m.isBoss ? 'boss' : 'normal'}`;
+                                                            const pUrl = monsterPortraits[pKey];
+                                                            const monLv = m.level ?? fallbackMonLv;
+                                                            return (
+                                                                <span
+                                                                    key={`${zone.zoneId}-mon-${m.monsterId}-${mIdx}`}
+                                                                    className="px-1.5 py-0.5 rounded-lg bg-slate-900/5 border border-slate-200 text-[9.5px] font-bold text-slate-700 inline-flex items-center gap-1 max-w-full"
+                                                                >
+                                                                    {pUrl ? (
+                                                                        <img
+                                                                            src={pUrl}
+                                                                            alt={m.name}
+                                                                            className="w-4 h-4 rounded object-contain shrink-0"
+                                                                        />
+                                                                    ) : (
+                                                                        <span className="shrink-0">{m.emoji}</span>
+                                                                    )}
+                                                                    <span className="truncate">{m.name}</span>
+                                                                    <span className="px-1 rounded bg-slate-800 text-amber-300 font-mono text-[9px] shrink-0">
+                                                                        Lv.{monLv}
+                                                                    </span>
+                                                                </span>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+                                                {upgradeDropLabels.length > 0 && (
+                                                    <div className="text-[10px] text-cyan-800 font-black truncate">
+                                                        강화 재료: {upgradeDropLabels.join(' · ')}
                                                     </div>
                                                 )}
                                                 {itemDropNames.length > 0 && (
@@ -2234,10 +2555,47 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                         </button>
                                     </div>
                                 ) : (
+                                    <div className="space-y-2">
+                                        {(() => {
+                                            const syn = renderRoleSynergySummary(selectedParty, gameState);
+                                            return (
+                                                <div
+                                                    className={`p-2 rounded-xl border text-[10px] flex flex-wrap items-center justify-between gap-1.5 ${
+                                                        syn.isBalanced
+                                                            ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                            : 'bg-slate-50 border-slate-200 text-slate-700'
+                                                    }`}
+                                                >
+                                                    <div className="flex flex-wrap items-center gap-1">
+                                                        {FIVE_ROLE_ORDER.map((rLabel) => {
+                                                            const b = getMercRoleBadge(rLabel);
+                                                            const active = syn.roleCounts[rLabel] > 0;
+                                                            return (
+                                                                <span
+                                                                    key={`exp-syn-${rLabel}`}
+                                                                    className={`px-1.5 py-0.5 rounded border text-[9.5px] font-black ${
+                                                                        active
+                                                                            ? `${b.bgClass} ${b.textClass} ${b.borderClass}`
+                                                                            : 'bg-white text-slate-400 border-slate-200'
+                                                                    }`}
+                                                                >
+                                                                    {b.emoji} {rLabel}
+                                                                    {active ? `×${syn.roleCounts[rLabel]}` : ''}
+                                                                </span>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                    <span className="font-bold">{syn.hintText}</span>
+                                                </div>
+                                            );
+                                        })()}
                                     <div className="flex flex-wrap gap-2">
                                         {gameState.mercenaries.map((merc) => {
                                             const def = gameState.catalog.mercenaries.find(
                                                 (m) => m.mercCode === merc.mercCode
+                                            );
+                                            const roleBadge = getMercRoleBadge(
+                                                merc.combatRole ?? def?.combatRole ?? def?.role ?? merc.mercCode
                                             );
                                             const isIdle = merc.status === 'idle';
                                             const isDead = merc.status === 'dead';
@@ -2268,12 +2626,22 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                     <span>
                                                         {def?.name} Lv.{merc.level}
                                                     </span>
+                                                    <span
+                                                        className={`px-1 rounded text-[9.5px] font-black ${
+                                                            checked
+                                                                ? 'bg-white/20 text-white'
+                                                                : `${roleBadge.bgClass} ${roleBadge.textClass}`
+                                                        }`}
+                                                    >
+                                                        {roleBadge.label}
+                                                    </span>
                                                     <span className="text-[10px] opacity-85">
                                                         {isDead ? '💀사망' : !isIdle ? '⚔️출정중' : `⚔️${merc.power}`}
                                                     </span>
                                                 </button>
                                             );
                                         })}
+                                    </div>
                                     </div>
                                 )}
                             </div>
@@ -2517,15 +2885,16 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
 
                             {Object.keys(report.rewardMaterials).length > 0 && (
                                 <div className="p-2.5 rounded-xl bg-violet-50 border border-violet-200 text-[11px] font-bold text-violet-900 flex flex-wrap items-center gap-1.5">
-                                    <span className="font-black">🧪 몬스터 재료:</span>
+                                    <span className="font-black">🧪 획득 재료:</span>
                                     {Object.entries(report.rewardMaterials).map(([matId, q]) => {
                                         const mDef = gameState.catalog.materials.find((m) => m.materialId === matId);
+                                        const vis = getMaterialVisualMeta(matId);
                                         return (
                                             <span
                                                 key={`rep-mat-${matId}`}
                                                 className="px-2 py-0.5 rounded-lg bg-white border border-violet-200 font-mono"
                                             >
-                                                {mDef?.emoji || '🧪'} {mDef?.name || matId} ×{q ?? 0}
+                                                {mDef?.emoji || vis.emoji} {mDef?.name || vis.name} ×{q ?? 0}
                                             </span>
                                         );
                                     })}
@@ -2585,6 +2954,12 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                     </div>
                 </div>
             )}
+            <AzitMercDetailModal
+                mercCode={detailMercCode}
+                onClose={() => setDetailMercCode(null)}
+                gameState={gameState}
+                azitGame={azitGame}
+            />
         </>
     );
 };

@@ -3,11 +3,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
     AzitCombatFrame,
-    AzitCombatFrameUnit,
     AzitCombatSkillSpec,
-    AzitCombatStatusKind,
     AzitCombatUnitTemplate,
-    AzitCombatVfxEvent,
     AzitExpeditionRecord,
     AzitFullGameState,
     AzitMercBaseCombatStats,
@@ -18,6 +15,7 @@ import type {
 import {
     ARENA_HEIGHT,
     ARENA_WIDTH,
+    COMBAT_TICK_MS,
     formatCountdownLabel,
     getDishEffectiveBuffs,
 } from '@/types/azit-game.types';
@@ -26,12 +24,19 @@ import {
     interpolateCombatFrame,
 } from '@/utils/azitCombatEngine';
 import {
+    drawDetailedMonster,
+    getUnitOverheadOffsetY,
+} from '@/utils/azitMonsterRenderer';
+import {
+    drawUnitNameplate,
+    drawVfxEvent,
+} from '@/utils/azitBattleCanvasRenderer';
+import {
     getMercCombatVisual,
     getMercSpriteMeta,
     getMonsterVisual,
     getZoneThemeMeta,
     type AzitBattlefieldThemeMeta,
-    type AzitMonsterVisualMeta,
 } from '@/data/azitCharacterAssets';
 
 export interface AzitBattlefieldCanvasProps {
@@ -89,8 +94,8 @@ const FALLBACK_BASE_STATS: Record<AzitMercCode, AzitMercBaseCombatStats> = {
     'merc-rina': { combatRole: 'ranger', hp: 330, atk: 58, def: 14, moveSpeed: 125, attackIntervalMs: 880, range: 240, critPct: 18 },
     'merc-kael': { combatRole: 'mage', hp: 310, atk: 66, def: 12, moveSpeed: 106, attackIntervalMs: 1050, range: 230, critPct: 14 },
     'merc-serena': { combatRole: 'healer', hp: 360, atk: 42, def: 18, moveSpeed: 110, attackIntervalMs: 1000, range: 220, critPct: 8 },
-    'merc-garr': { combatRole: 'berserker', hp: 460, atk: 64, def: 18, moveSpeed: 124, attackIntervalMs: 920, range: 66, critPct: 20 },
-    'merc-aria': { combatRole: 'allrounder', hp: 440, atk: 60, def: 22, moveSpeed: 130, attackIntervalMs: 860, range: 76, critPct: 16 },
+    'merc-garr': { combatRole: 'dealer', hp: 460, atk: 64, def: 18, moveSpeed: 124, attackIntervalMs: 920, range: 66, critPct: 20 },
+    'merc-aria': { combatRole: 'dealer', hp: 440, atk: 60, def: 22, moveSpeed: 130, attackIntervalMs: 860, range: 76, critPct: 16 },
 };
 
 function resolveThemeIdForZone(exp: AzitExpeditionRecord, zoneTheme?: AzitZoneThemeId): AzitZoneThemeId | undefined {
@@ -125,12 +130,16 @@ function buildFallbackAllies(
         const owned = gameState.mercenaries.find((m) => m.mercCode === code);
         const def = gameState.catalog.mercenaries.find((m) => m.mercCode === code);
         const lv = Math.max(1, owned?.level ?? 1);
-        const lvFactor = 1 + (lv - 1) * 0.25;
-        const defFactor = 1 + (lv - 1) * 0.22;
+        const upgradeLevel = Math.max(0, owned?.upgradeLevel ?? 0);
+        const lvFactor = 1 + (lv - 1) * 0.14;
+        const defFactor = 1 + (lv - 1) * 0.13;
+        const bodyScale = 1 + upgradeLevel * 0.19 + (upgradeLevel >= 6 ? (upgradeLevel - 5) * 0.05 : 0);
         const base = def?.baseStats ?? FALLBACK_BASE_STATS[code] ?? FALLBACK_BASE_STATS['merc-leo'];
+        const computed = owned?.computedStats;
 
         const mainLv = owned?.mainSkill?.level ?? 1;
         const subLv = owned?.subSkill?.level ?? 1;
+        const passiveLv = owned?.passiveSkillLevel ?? 1;
 
         return {
             unitId: `camp-ally-${idx}-${code}`,
@@ -140,17 +149,28 @@ function buildFallbackAllies(
             emoji: def?.emoji ?? '⚔️',
             combatRole: owned?.combatRole ?? def?.combatRole ?? base.combatRole,
             level: lv,
-            maxHp: owned?.maxHp ?? Math.round(base.hp * lvFactor),
-            atk: owned?.atk ?? Math.round(base.atk * lvFactor),
-            def: owned?.def ?? Math.round(base.def * defFactor),
-            moveSpeed: owned?.spd ?? base.moveSpeed + Math.min(20, lv - 1),
-            attackIntervalMs: Math.max(580, base.attackIntervalMs - Math.min(180, (lv - 1) * 10)),
-            range: owned?.range ?? base.range,
-            critPct: base.critPct + Math.min(10, Math.floor((lv - 1) / 2)),
+            upgradeLevel,
+            attributes: owned?.attributes ?? def?.baseAttributes,
+            maxHp: computed?.hp ?? owned?.maxHp ?? Math.round(base.hp * lvFactor * bodyScale),
+            atk: computed?.atk ?? owned?.atk ?? Math.round(base.atk * lvFactor * bodyScale),
+            def: computed?.def ?? owned?.def ?? Math.round(base.def * defFactor * bodyScale),
+            moveSpeed: computed?.moveSpeed ?? owned?.spd ?? base.moveSpeed + Math.min(20, lv - 1),
+            attackIntervalMs:
+                computed?.attackIntervalMs ??
+                Math.max(580, base.attackIntervalMs - Math.min(180, (lv - 1) * 10)),
+            range: computed?.range ?? owned?.range ?? base.range,
+            critPct: computed?.critPct ?? base.critPct + Math.min(10, Math.floor((lv - 1) / 2)),
+            critDamagePct: computed?.critDamagePct,
+            hitPct: computed?.hitPct,
+            evasionPct: computed?.evasionPct,
+            cooldownHastePct: computed?.cooldownHastePct,
+            statusResistPct: computed?.statusResistPct,
             mainSkill: def?.mainSkill ?? DEFAULT_FALLBACK_SKILL,
             subSkill: def?.subSkill ?? DEFAULT_FALLBACK_SUB_SKILL,
             mainSkillLevel: mainLv,
             subSkillLevel: subLv,
+            passiveSkill: def?.passiveSkill,
+            passiveSkillLevel: passiveLv,
         };
     });
 }
@@ -167,6 +187,9 @@ function buildFallbackMonsters(
         return zone.monsters;
     }
     const basePower = Math.max(80, zone?.recommendedPower ?? 120);
+    const monsterLv = zone?.isBoss
+        ? Math.max(5, (zone?.requiredAzitLevel ?? 1) * 3)
+        : Math.max(1, (zone?.requiredAzitLevel ?? 1) * 2);
     return [
         {
             monsterId: `mon-${exp.zoneId.replace('zone-', '')}`,
@@ -174,6 +197,7 @@ function buildFallbackMonsters(
             emoji: zone?.emoji ?? '👾',
             role: zone?.isBoss ? '보스' : '딜러',
             combatRole: zone?.isBoss ? 'enemy-boss' : 'enemy-melee',
+            level: monsterLv,
             maxHp: Math.round(basePower * 3.2),
             atk: Math.round(basePower * 0.35),
             def: Math.round(basePower * 0.14),
@@ -195,28 +219,6 @@ function buildFallbackMonsters(
             },
         },
     ];
-}
-
-function drawRoundedRect(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    r: number
-) {
-    const radius = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y);
-    ctx.lineTo(x + w - radius, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-    ctx.lineTo(x + w, y + h - radius);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-    ctx.lineTo(x + radius, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-    ctx.lineTo(x, y + radius);
-    ctx.quadraticCurveTo(x, y, x + radius, y);
-    ctx.closePath();
 }
 
 function drawBattlefieldBackground(
@@ -380,281 +382,6 @@ function drawBattlefieldBackground(
     ctx.restore();
 }
 
-function drawMonsterShape(
-    ctx: CanvasRenderingContext2D,
-    visual: AzitMonsterVisualMeta,
-    unit: AzitCombatFrameUnit,
-    timeSec: number
-) {
-    const r = 18 * visual.scale;
-    const pulse = Math.sin(timeSec * 5 + unit.x * 0.05);
-
-    // Boss aura
-    if (visual.isBoss) {
-        ctx.save();
-        ctx.strokeStyle = visual.auraColor;
-        ctx.lineWidth = 2.4;
-        ctx.globalAlpha = 0.55 + pulse * 0.2;
-        ctx.beginPath();
-        ctx.ellipse(0, 2, r + 9, (r + 9) * 0.42, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    ctx.save();
-    ctx.scale(unit.facing, 1);
-
-    switch (visual.shape) {
-        case 'slime': {
-            const squash = 1 + pulse * 0.06;
-            ctx.fillStyle = visual.primaryColor;
-            ctx.strokeStyle = visual.secondaryColor;
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.ellipse(0, -r * 0.52, r * squash, r * 0.78 / squash, 0, Math.PI, 0, false);
-            ctx.quadraticCurveTo(r * squash, 2, 0, 2);
-            ctx.quadraticCurveTo(-r * squash, 2, -r * squash, -r * 0.52);
-            ctx.fill();
-            ctx.stroke();
-            break;
-        }
-        case 'goblin':
-        case 'skeleton':
-        case 'knight': {
-            ctx.fillStyle = visual.secondaryColor;
-            drawRoundedRect(ctx, -r * 0.55, -r * 1.45, r * 1.1, r * 1.25, 6);
-            ctx.fill();
-            ctx.fillStyle = visual.primaryColor;
-            ctx.beginPath();
-            ctx.arc(0, -r * 1.65, r * 0.52, 0, Math.PI * 2);
-            ctx.fill();
-            if (visual.shape === 'goblin') {
-                // Pointy ears
-                ctx.beginPath();
-                ctx.moveTo(-r * 0.48, -r * 1.68);
-                ctx.lineTo(-r * 0.9, -r * 1.9);
-                ctx.lineTo(-r * 0.35, -r * 1.45);
-                ctx.fill();
-            }
-            if (visual.shape === 'knight') {
-                // Shield & crest
-                ctx.fillStyle = visual.auraColor;
-                ctx.fillRect(-r * 0.78, -r * 1.35, r * 0.35, r * 0.85);
-            }
-            break;
-        }
-        case 'spirit':
-        case 'mage': {
-            const floatY = Math.sin(timeSec * 4) * 4;
-            ctx.translate(0, floatY);
-            ctx.fillStyle = visual.primaryColor;
-            ctx.beginPath();
-            ctx.moveTo(0, -r * 2.1);
-            ctx.quadraticCurveTo(r * 0.9, -r * 1.1, r * 0.55, -4);
-            ctx.lineTo(-r * 0.55, -4);
-            ctx.quadraticCurveTo(-r * 0.9, -r * 1.1, 0, -r * 2.1);
-            ctx.fill();
-            ctx.fillStyle = visual.secondaryColor;
-            ctx.beginPath();
-            ctx.arc(0, -r * 1.45, r * 0.42, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-        case 'treant':
-        case 'golem': {
-            ctx.fillStyle = visual.secondaryColor;
-            drawRoundedRect(ctx, -r * 0.72, -r * 1.75, r * 1.44, r * 1.65, 8);
-            ctx.fill();
-            ctx.fillStyle = visual.primaryColor;
-            drawRoundedRect(ctx, -r * 0.54, -r * 1.55, r * 1.08, r * 1.1, 6);
-            ctx.fill();
-            if (visual.shape === 'treant') {
-                ctx.fillStyle = visual.auraColor;
-                ctx.beginPath();
-                ctx.arc(-6, -r * 1.85, r * 0.55, 0, Math.PI * 2);
-                ctx.arc(8, -r * 1.78, r * 0.48, 0, Math.PI * 2);
-                ctx.fill();
-            }
-            break;
-        }
-        case 'wyvern':
-        case 'dragon': {
-            const wingFlap = Math.sin(timeSec * 7) * 6;
-            // Wings
-            ctx.fillStyle = visual.secondaryColor;
-            ctx.beginPath();
-            ctx.moveTo(-4, -r * 1.2);
-            ctx.lineTo(-r * 1.35, -r * 2.0 + wingFlap);
-            ctx.lineTo(-r * 0.85, -r * 0.7);
-            ctx.closePath();
-            ctx.fill();
-            ctx.beginPath();
-            ctx.moveTo(4, -r * 1.2);
-            ctx.lineTo(r * 1.25, -r * 1.9 + wingFlap);
-            ctx.lineTo(r * 0.75, -r * 0.7);
-            ctx.closePath();
-            ctx.fill();
-            // Body & Head
-            ctx.fillStyle = visual.primaryColor;
-            drawRoundedRect(ctx, -r * 0.6, -r * 1.45, r * 1.2, r * 1.25, 10);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(r * 0.25, -r * 1.65, r * 0.48, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-    }
-
-    // Glowing monster eyes
-    ctx.fillStyle = visual.eyeColor;
-    ctx.beginPath();
-    ctx.arc(r * 0.12, -r * (visual.shape === 'slime' ? 0.62 : 1.58), 2.5, 0, Math.PI * 2);
-    ctx.arc(r * 0.34, -r * (visual.shape === 'slime' ? 0.62 : 1.58), 2.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Boss crown
-    if (visual.isBoss) {
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        const crownY = -r * (visual.shape === 'slime' ? 1.15 : 2.15);
-        ctx.moveTo(-9, crownY);
-        ctx.lineTo(-10, crownY - 10);
-        ctx.lineTo(-3, crownY - 5);
-        ctx.lineTo(0, crownY - 12);
-        ctx.lineTo(3, crownY - 5);
-        ctx.lineTo(10, crownY - 10);
-        ctx.lineTo(9, crownY);
-        ctx.closePath();
-        ctx.fill();
-    }
-
-    ctx.restore();
-}
-
-function drawStatusDots(
-    ctx: CanvasRenderingContext2D,
-    statuses: AzitCombatStatusKind[],
-    x: number,
-    y: number
-) {
-    if (statuses.length === 0) return;
-    const colorMap: Record<AzitCombatStatusKind, string> = {
-        shield: '#38bdf8',
-        regen: '#10b981',
-        atkUp: '#f59e0b',
-        defUp: '#60a5fa',
-        defDown: '#f43f5e',
-        burn: '#f97316',
-        stun: '#fde047',
-    };
-    const startX = x - ((statuses.length - 1) * 7) / 2;
-    statuses.forEach((st, idx) => {
-        ctx.fillStyle = colorMap[st] ?? '#ffffff';
-        ctx.beginPath();
-        ctx.arc(startX + idx * 7, y, 2.7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-    });
-}
-
-function drawVfxEvent(ctx: CanvasRenderingContext2D, fx: AzitCombatVfxEvent) {
-    ctx.save();
-    switch (fx.kind) {
-        case 'slash': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 3.2;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 18, 22, -Math.PI * 0.75, Math.PI * 0.25);
-            ctx.stroke();
-            break;
-        }
-        case 'arrow': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            ctx.moveTo(fx.fromX, fx.fromY - 22);
-            ctx.lineTo(fx.toX, fx.toY - 22);
-            ctx.stroke();
-            ctx.fillStyle = '#fef08a';
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 22, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-        case 'fireball': {
-            const mx = (fx.fromX + fx.toX) / 2;
-            const my = (fx.fromY + fx.toY) / 2 - 28;
-            const grad = ctx.createRadialGradient(mx, my, 2, mx, my, 16);
-            grad.addColorStop(0, '#fef08a');
-            grad.addColorStop(0.5, fx.color);
-            grad.addColorStop(1, 'rgba(239,68,68,0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(mx, my, 16, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-        case 'heal': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            ctx.ellipse(fx.toX, fx.toY, 20, 9, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = '#4ade80';
-            ctx.font = 'bold 14px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('✚', fx.toX, fx.toY - 36);
-            break;
-        }
-        case 'shield': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 2.4;
-            ctx.globalAlpha = 0.7;
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 20, 24, 0, Math.PI * 2);
-            ctx.stroke();
-            break;
-        }
-        case 'meteor':
-        case 'whirlwind': {
-            const rad = Math.min(72, Math.max(26, (fx.radius ?? 60) * 0.55));
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 3;
-            ctx.globalAlpha = 0.72;
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 10, rad, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = fx.color;
-            ctx.globalAlpha = 0.2;
-            ctx.fill();
-            break;
-        }
-        case 'dash': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 2.5;
-            ctx.setLineDash([5, 4]);
-            ctx.beginPath();
-            ctx.moveTo(fx.fromX, fx.fromY - 18);
-            ctx.lineTo(fx.toX, fx.toY - 18);
-            ctx.stroke();
-            break;
-        }
-        case 'hit':
-        case 'status': {
-            ctx.fillStyle = fx.color;
-            ctx.globalAlpha = 0.65;
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 20, 11, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-    }
-    ctx.restore();
-}
-
 export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
     gameState,
     nowMs,
@@ -717,12 +444,12 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                 : `merc:${activeExp.partyMercCodes
                       .map((code) => {
                           const m = gameState.mercenaries.find((rec) => rec.mercCode === code);
-                          return `${code}:${m?.level ?? 1}:${m?.mainSkill?.level ?? 1}:${m?.subSkill?.level ?? 1}`;
+                          return `${code}:${m?.level ?? 1}:${m?.upgradeLevel ?? 0}:${m?.mainSkill?.level ?? 1}:${m?.subSkill?.level ?? 1}:${m?.passiveSkillLevel ?? 1}`;
                       })
                       .join(',')}`;
         const monKey =
             Array.isArray(activeExp.monsters) && activeExp.monsters.length > 0
-                ? `mon:${activeExp.monsters.map((m) => `${m.monsterId}:${m.maxHp}:${m.atk}`).join(',')}`
+                ? `mon:${activeExp.monsters.map((m) => `${m.monsterId}:${m.level ?? 1}:${m.maxHp}:${m.atk}`).join(',')}`
                 : `zone:${activeExp.zoneId}`;
         const recipe = gameState.catalog.recipes.find((r) => r.recipeId === activeExp.dishRecipeId);
         const dishQuality = activeExp.dishQuality ?? 'normal';
@@ -848,37 +575,40 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
 
                 // Depth sort units by y
                 const sortedUnits = [...frame.units].sort((a, b) => a.y - b.y);
+                const vfxProgress =
+                    clampedElapsed >= sim.durationMs
+                        ? 0.5
+                        : Math.max(
+                              0.1,
+                              Math.min(0.95, (clampedElapsed % COMBAT_TICK_MS) / COMBAT_TICK_MS)
+                          );
 
                 for (const unit of sortedUnits) {
-                    const isMoving = unit.action === 'move';
-                    const isAttacking =
-                        unit.action === 'attack' ||
-                        unit.action === 'skill_main' ||
-                        unit.action === 'skill_sub';
-                    const bobY = !unit.alive
-                        ? 0
-                        : isMoving
-                          ? Math.abs(Math.sin(timeSec * 12 + unit.x * 0.04)) * -4
-                          : Math.sin(timeSec * 3.5 + unit.y * 0.04) * 1.5;
-                    const lungeX = !unit.alive
-                        ? 0
-                        : isAttacking
-                          ? unit.facing * 5
-                          : 0;
-
-                    ctx.save();
-                    ctx.translate(unit.x + lungeX, unit.y + bobY);
-                    if (!unit.alive) {
-                        ctx.globalAlpha = 0.35;
-                    }
-
-                    // Ground shadow
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-                    ctx.beginPath();
-                    ctx.ellipse(0, 4 - bobY, 18, 7, 0, 0, Math.PI * 2);
-                    ctx.fill();
-
                     if (unit.side === 'ally') {
+                        const isMoving = unit.action === 'move';
+                        const isAttacking =
+                            unit.action === 'attack' ||
+                            unit.action === 'skill_main' ||
+                            unit.action === 'skill_sub';
+                        const bobY = !unit.alive
+                            ? 0
+                            : isMoving
+                              ? Math.abs(Math.sin(timeSec * 12 + unit.x * 0.04)) * -4
+                              : Math.sin(timeSec * 3.5 + unit.y * 0.04) * 1.5;
+                        const lungeX = !unit.alive ? 0 : isAttacking ? unit.facing * 5 : 0;
+
+                        ctx.save();
+                        ctx.translate(unit.x + lungeX, unit.y + bobY);
+                        if (!unit.alive) {
+                            ctx.globalAlpha = 0.35;
+                        }
+
+                        // Ground shadow
+                        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+                        ctx.beginPath();
+                        ctx.ellipse(0, 4 - bobY, 18, 7, 0, 0, Math.PI * 2);
+                        ctx.fill();
+
                         const mercCode = unit.code as AzitMercCode;
                         const visual = getMercCombatVisual(mercCode) ?? getMercCombatVisual('merc-leo');
                         const spriteMeta = getMercSpriteMeta(mercCode) ?? getMercSpriteMeta('merc-leo');
@@ -912,69 +642,32 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                             ctx.textBaseline = 'middle';
                             ctx.fillText(unit.emoji, 0, -20);
                         }
+
+                        drawUnitNameplate(ctx, unit, {
+                            overheadY: getUnitOverheadOffsetY(unit),
+                            isBoss: false,
+                        });
+                        ctx.restore();
                     } else {
                         const monsterVisual = getMonsterVisual(unit.code);
-                        drawMonsterShape(ctx, monsterVisual, unit, timeSec);
+                        const isBoss = unit.isBoss ?? monsterVisual.isBoss;
+                        ctx.save();
+                        ctx.translate(unit.x, unit.y);
+                        drawDetailedMonster(ctx, unit, monsterVisual, perfNow, vfxProgress);
+                        if (!unit.alive) {
+                            ctx.globalAlpha = 0.45;
+                        }
+                        drawUnitNameplate(ctx, unit, {
+                            overheadY: getUnitOverheadOffsetY(unit, monsterVisual),
+                            isBoss,
+                        });
+                        ctx.restore();
                     }
-
-                    // Overhead HP + Shield bar
-                    const barW = unit.side === 'enemy' ? 46 : 44;
-                    const barH = 5;
-                    const barY = -58;
-                    const hpRatio = Math.max(0, Math.min(1, unit.hp / Math.max(1, unit.maxHp)));
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-                    drawRoundedRect(ctx, -barW / 2 - 1, barY - 1, barW + 2, barH + 2, 3);
-                    ctx.fill();
-
-                    ctx.fillStyle = unit.side === 'ally' ? '#22c55e' : '#ef4444';
-                    if (hpRatio > 0) {
-                        drawRoundedRect(ctx, -barW / 2, barY, barW * hpRatio, barH, 2.5);
-                        ctx.fill();
-                    }
-
-                    if (unit.shield > 0) {
-                        const shieldRatio = Math.min(1, unit.shield / Math.max(1, unit.maxHp * 0.5));
-                        ctx.fillStyle = '#38bdf8';
-                        drawRoundedRect(ctx, -barW / 2, barY - 3, barW * shieldRatio, 2.5, 1.5);
-                        ctx.fill();
-                    }
-
-                    // Status indicators
-                    drawStatusDots(ctx, unit.statuses, 0, barY - 6);
-
-                    // Active skill callout pill
-                    if (unit.alive && unit.activeSkillName) {
-                        ctx.font = 'bold 9.5px sans-serif';
-                        const labelW = Math.min(110, ctx.measureText(unit.activeSkillName).width + 12);
-                        ctx.fillStyle =
-                            unit.side === 'ally'
-                                ? 'rgba(79, 70, 229, 0.92)'
-                                : 'rgba(190, 18, 60, 0.92)';
-                        drawRoundedRect(ctx, -labelW / 2, barY - 22, labelW, 14, 7);
-                        ctx.fill();
-                        ctx.fillStyle = '#ffffff';
-                        ctx.textAlign = 'center';
-                        ctx.textBaseline = 'middle';
-                        ctx.fillText(unit.activeSkillName, 0, barY - 15);
-                    }
-
-                    // Unit nameplate
-                    ctx.font = 'bold 9.5px sans-serif';
-                    ctx.textAlign = 'center';
-                    ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
-                    const nameW = Math.min(92, ctx.measureText(unit.name).width + 10);
-                    drawRoundedRect(ctx, -nameW / 2, 8, nameW, 13, 6);
-                    ctx.fill();
-                    ctx.fillStyle = unit.side === 'ally' ? '#e0e7ff' : '#fecdd3';
-                    ctx.textBaseline = 'middle';
-                    ctx.fillText(unit.name, 0, 14.5);
-
-                    ctx.restore();
                 }
 
                 // Render active VFX
                 for (const fx of frame.effects) {
-                    drawVfxEvent(ctx, fx);
+                    drawVfxEvent(ctx, fx, vfxProgress);
                 }
 
                 // Render floating damage/heal numbers
@@ -1009,6 +702,14 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
     }
 
     const isFinished = activeExp.endsAtMs <= nowMs;
+    const activeMonsters =
+        (activeExp.monsters && activeExp.monsters.length > 0
+            ? activeExp.monsters
+            : selectedZone?.monsters) ?? [];
+    const maxZoneMonsterLv = activeMonsters.reduce(
+        (mx, mon) => Math.max(mx, mon.level ?? (selectedZone?.requiredAzitLevel ?? 1)),
+        0
+    );
 
     const handleSelect = (expId: number) => {
         setInternalExpId(expId);
@@ -1067,6 +768,11 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                         <span className="font-black text-slate-100 truncate">
                             {selectedZone?.emoji} {selectedZone?.name ?? activeExp.zoneId}
                         </span>
+                        {maxZoneMonsterLv > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-500/40 text-amber-300 font-mono font-black shrink-0">
+                                적 Lv.{maxZoneMonsterLv}
+                            </span>
+                        )}
                         <span className="px-1.5 py-0.5 rounded bg-slate-800 text-indigo-200 font-bold shrink-0">
                             {activeExp.groupName || `${activeExp.partyMercCodes.length}인 원정대`}
                         </span>

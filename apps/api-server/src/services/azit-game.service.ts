@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { pool } from '@faithportal/database';
 import { NotificationService } from './notification.service.js';
 import {
+    estimateExpeditionWinRate,
     runCombatSimulation,
     type CombatFrame,
     type CombatUnitInput,
@@ -25,14 +26,22 @@ import {
     AzitChefCode,
     AzitCropDef,
     AzitCropId,
+    AzitDishEffectiveBuffs,
     AzitDishQuality,
     AzitFarmerCode,
     AzitFarmerRole,
     AzitFertilizerId,
     AzitItemId,
     AzitMaterialId,
+    AzitMercAttributes,
     AzitMercCode,
+    AzitMercCombatRole,
+    AzitMercRoleLabel,
+    AzitMercSkillUpgradeCosts,
+    AzitMercStatDelta,
+    AzitMercUpgradeCost,
     AzitMonsterDef,
+    AzitPassiveTrigger,
     AzitRecipeId,
     AzitTowerFloorSummary,
     AzitTowerRewardBundle,
@@ -45,6 +54,7 @@ import {
     MAX_FARMER_LEVEL,
     MAX_FERTILIZER_PER_CROP,
     MAX_GARDEN_PLOTS,
+    MAX_MERC_UPGRADE_LEVEL,
     MAX_SKILL_LEVEL,
     MAX_SOIL_LEVEL,
     MAX_TOWER_FLOOR,
@@ -73,8 +83,11 @@ import {
     getFertilizerDef,
     getItemDef,
     getMaterialDef,
+    getMercBodyUpgradeCost,
     getMercDef,
     getMercNextXp,
+    getMercSkillUpgradeCost,
+    getMercUpgradeCostsBundle,
     getMercenaryCombatStats,
     getMercenaryEffectivePower,
     getNextSoilLevelDef,
@@ -94,6 +107,45 @@ export class AzitGameError extends Error {
         this.name = 'AzitGameError';
         this.statusCode = statusCode;
         this.errorCode = errorCode;
+    }
+}
+
+export interface AzitUpgradeOptions {
+    mode?: unknown;
+    useGold?: unknown;
+    payGold?: unknown;
+    gold?: unknown;
+    points?: unknown;
+    pointsCost?: unknown;
+}
+
+function hasDisallowedGoldField(value: unknown): boolean {
+    if (value === undefined || value === null || value === false || value === 0) return false;
+    if (typeof value === 'string') {
+        const trimmed = value.trim().toLowerCase();
+        return trimmed !== '' && trimmed !== 'false' && trimmed !== '0';
+    }
+    return true;
+}
+
+export function assertNoGoldUpgradeParams(body?: AzitUpgradeOptions | Record<string, unknown>): void {
+    if (!body) return;
+    if (
+        hasDisallowedGoldField(body.useGold) ||
+        hasDisallowedGoldField(body.payGold) ||
+        hasDisallowedGoldField(body.gold) ||
+        hasDisallowedGoldField(body.points) ||
+        hasDisallowedGoldField(body.pointsCost) ||
+        (typeof body.mode === 'string' && body.mode.trim().toLowerCase() === 'gold')
+    ) {
+        throw new AzitGameError(
+            '골드(포인트)로는 용병이나 스킬을 강화할 수 없습니다. 전용 강화 재료를 사용해 주세요.',
+            403,
+            'GOLD_UPGRADE_DISABLED'
+        );
+    }
+    if (body.mode !== undefined && body.mode !== 'material') {
+        throw new AzitGameError('업그레이드 모드(mode)는 material만 허용됩니다.', 400, 'INVALID_BODY');
     }
 }
 
@@ -161,8 +213,8 @@ export interface AzitMercenaryRecord {
     power: number;
     status: 'idle' | 'expedition' | 'dead';
     upgradeCost: number | null;
-    role: '탱커' | '레인저' | '딜러' | '힐러' | '올라운더';
-    combatRole: 'tank' | 'ranger' | 'mage' | 'healer' | 'berserker' | 'allrounder';
+    role: AzitMercRoleLabel;
+    combatRole: AzitMercCombatRole;
     hp: number;
     maxHp: number;
     atk: number;
@@ -173,6 +225,35 @@ export interface AzitMercenaryRecord {
     deathZoneId: AzitZoneId | null;
     mainSkill: AzitMercSkillSnapshot;
     subSkill: AzitMercSkillSnapshot;
+    upgradeLevel: number;
+    maxUpgradeLevel: number;
+    passiveSkillLevel: number;
+    passiveSkill: AzitMercSkillSnapshot & {
+        trigger: AzitPassiveTrigger;
+        thresholdPct?: number;
+        effectSummary: string;
+    };
+    attributes: AzitMercAttributes;
+    bodyUpgradeCost: AzitMercUpgradeCost | null;
+    nextBodyStatDelta: AzitMercStatDelta | null;
+    skillUpgradeCosts: AzitMercSkillUpgradeCosts;
+    computedStats: {
+        hp: number;
+        atk: number;
+        def: number;
+        moveSpeed: number;
+        attackIntervalMs: number;
+        range: number;
+        critPct: number;
+        critDamagePct: number;
+        hitPct: number;
+        evasionPct: number;
+        cooldownHastePct: number;
+        statusResistPct: number;
+        mainSkillPowerPct: number;
+        subSkillPowerPct: number;
+        passiveSkillPowerPct: number;
+    };
 }
 
 export interface AzitMercenaryGroupRecord {
@@ -612,6 +693,7 @@ export class AzitGameService {
                 updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(user_id, merc_code)
             );`,
+            `CREATE INDEX IF NOT EXISTS idx_azit_mercenaries_user ON azit_mercenaries(user_id, is_deleted);`,
             `CREATE TABLE IF NOT EXISTS azit_expeditions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 user_id INTEGER NOT NULL,
@@ -744,6 +826,7 @@ export class AzitGameService {
         await this.ensureColumns('azit_profiles', [
             ['unlocked_plots', 'ALTER TABLE azit_profiles ADD COLUMN unlocked_plots INTEGER NOT NULL DEFAULT 6;'],
             ['fertilizer_qty', 'ALTER TABLE azit_profiles ADD COLUMN fertilizer_qty INTEGER NOT NULL DEFAULT 0;'],
+            ['camp_overhaul_v2', 'ALTER TABLE azit_profiles ADD COLUMN camp_overhaul_v2 INTEGER NOT NULL DEFAULT 0;'],
         ]);
 
         await this.ensureColumns('azit_garden_plots', [
@@ -760,6 +843,8 @@ export class AzitGameService {
         await this.ensureColumns('azit_mercenaries', [
             ['main_skill_level', 'ALTER TABLE azit_mercenaries ADD COLUMN main_skill_level INTEGER NOT NULL DEFAULT 1;'],
             ['sub_skill_level', 'ALTER TABLE azit_mercenaries ADD COLUMN sub_skill_level INTEGER NOT NULL DEFAULT 1;'],
+            ['upgrade_level', 'ALTER TABLE azit_mercenaries ADD COLUMN upgrade_level INTEGER NOT NULL DEFAULT 0;'],
+            ['passive_skill_level', 'ALTER TABLE azit_mercenaries ADD COLUMN passive_skill_level INTEGER NOT NULL DEFAULT 1;'],
             ['died_at', 'ALTER TABLE azit_mercenaries ADD COLUMN died_at DATETIME;'],
             ['death_zone_id', 'ALTER TABLE azit_mercenaries ADD COLUMN death_zone_id TEXT;'],
         ]);
@@ -982,6 +1067,94 @@ export class AzitGameService {
                 [userId, plotIndex, defaultUnlocked]
             );
         }
+
+        const profileFlagRes = await pool.query(
+            `SELECT camp_overhaul_v2 FROM azit_profiles WHERE user_id = $1`,
+            [userId]
+        );
+        if (Number(profileFlagRes.rows[0]?.camp_overhaul_v2 ?? 0) === 0) {
+            await runSerializedTransaction(async () => {
+                const claimCampResetRes = await pool.query(
+                    `UPDATE azit_profiles
+                     SET camp_overhaul_v2 = 1,
+                         total_expeditions_won = 0,
+                         total_expeditions_lost = 0,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $1 AND camp_overhaul_v2 = 0`,
+                    [userId]
+                );
+                if (claimCampResetRes.rowCount > 0) {
+                    await this.softResetUserCampInternal(userId);
+                }
+            });
+        }
+    }
+
+    private static async softResetUserCampInternal(userId: number): Promise<void> {
+        await pool.query(
+            `UPDATE azit_mercenaries
+             SET is_deleted = 1,
+                 deleted_at = CURRENT_TIMESTAMP,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1 AND is_deleted = 0`,
+            [userId]
+        );
+        await pool.query(
+            `UPDATE azit_mercenary_groups
+             SET is_deleted = 1,
+                 deleted_at = CURRENT_TIMESTAMP,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1 AND is_deleted = 0`,
+            [userId]
+        );
+        await pool.query(
+            `UPDATE azit_expeditions
+             SET is_deleted = 1,
+                 deleted_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1 AND is_deleted = 0`,
+            [userId]
+        );
+        await pool.query(
+            `UPDATE azit_tower_runs
+             SET is_deleted = 1,
+                 deleted_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1 AND is_deleted = 0`,
+            [userId]
+        );
+        await pool.query(
+            `UPDATE azit_tower_progress
+             SET highest_cleared_floor = 0,
+                 total_clears = 0,
+                 total_attempts = 0,
+                 last_cleared_at = NULL,
+                 is_deleted = 0,
+                 deleted_at = NULL,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1`,
+            [userId]
+        );
+        await pool.query(
+            `UPDATE azit_material_inventory
+             SET qty = 0,
+                 is_deleted = 1,
+                 deleted_at = CURRENT_TIMESTAMP,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1
+               AND material_id IN ('mat-merc-core', 'mat-tactical-crest', 'mat-vera-essence')
+               AND (is_deleted = 0 OR qty != 0)`,
+            [userId]
+        );
+        await pool.query(
+            `UPDATE azit_item_inventory
+             SET qty = 0,
+                 is_deleted = 1,
+                 deleted_at = CURRENT_TIMESTAMP,
+                 updated_at = CURRENT_TIMESTAMP
+             WHERE user_id = $1
+               AND item_id IN ('item-skill-stone', 'item-skill-tome')
+               AND (is_deleted = 0 OR qty != 0)`,
+            [userId]
+        );
     }
 
     private static async migrateLegacyGardenOnce(userId: number): Promise<void> {
@@ -1355,7 +1528,7 @@ export class AzitGameService {
         });
 
         const mercRes = await pool.query(
-            `SELECT merc_code, level, xp, status, main_skill_level, sub_skill_level, died_at, death_zone_id
+            `SELECT merc_code, level, xp, status, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, died_at, death_zone_id
              FROM azit_mercenaries
              WHERE user_id = $1 AND is_deleted = 0
              ORDER BY id ASC`,
@@ -1370,7 +1543,24 @@ export class AzitGameService {
             const level = Number(r.level ?? 1);
             const mainSkillLevel = Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(r.main_skill_level ?? 1)));
             const subSkillLevel = Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(r.sub_skill_level ?? 1)));
-            const stats = getMercenaryCombatStats(code, level, mainSkillLevel, subSkillLevel);
+            const upgradeLevel = Math.max(0, Math.min(MAX_MERC_UPGRADE_LEVEL, Number(r.upgrade_level ?? 0)));
+            const passiveSkillLevel = Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(r.passive_skill_level ?? 1)));
+            const stats = getMercenaryCombatStats(
+                code,
+                level,
+                mainSkillLevel,
+                subSkillLevel,
+                upgradeLevel,
+                passiveSkillLevel
+            );
+            const upgradeBundle = getMercUpgradeCostsBundle({
+                mercCode: code,
+                level,
+                upgradeLevel,
+                mainSkillLevel,
+                subSkillLevel,
+                passiveSkillLevel,
+            });
             const rawMercStatus = String(r.status ?? 'idle');
             const status: 'idle' | 'expedition' | 'dead' =
                 rawMercStatus === 'expedition'
@@ -1383,8 +1573,10 @@ export class AzitGameService {
                 buildMercCombatUnit({
                     mercCode: code,
                     level,
+                    upgradeLevel,
                     mainSkillLevel,
                     subSkillLevel,
+                    passiveSkillLevel,
                     unitId: `ally-${code}`,
                 })
             );
@@ -1393,7 +1585,14 @@ export class AzitGameService {
                 level,
                 xp: Number(r.xp ?? 0),
                 nextXp: getMercNextXp(level),
-                power: getMercenaryEffectivePower(code, level),
+                power: getMercenaryEffectivePower(
+                    code,
+                    level,
+                    upgradeLevel,
+                    mainSkillLevel,
+                    subSkillLevel,
+                    passiveSkillLevel
+                ),
                 status,
                 upgradeCost: null,
                 role: def.role,
@@ -1425,6 +1624,45 @@ export class AzitGameService {
                     maxLevel: MAX_SKILL_LEVEL,
                     cooldownMs: def.subSkill.cooldownMs,
                     powerPct: stats.subSkillPowerPct,
+                },
+                upgradeLevel,
+                maxUpgradeLevel: MAX_MERC_UPGRADE_LEVEL,
+                passiveSkillLevel,
+                passiveSkill: {
+                    id: def.passiveSkill.id,
+                    name: def.passiveSkill.name,
+                    emoji: def.passiveSkill.emoji,
+                    description: def.passiveSkill.description,
+                    level: passiveSkillLevel,
+                    maxLevel: MAX_SKILL_LEVEL,
+                    cooldownMs: 0,
+                    powerPct: stats.passiveSkillPowerPct,
+                    trigger: def.passiveSkill.trigger,
+                    ...(def.passiveSkill.thresholdPct !== undefined
+                        ? { thresholdPct: def.passiveSkill.thresholdPct }
+                        : {}),
+                    effectSummary: def.passiveSkill.effectSummary,
+                },
+                attributes: stats.attributes,
+                bodyUpgradeCost: upgradeBundle.bodyUpgradeCost,
+                nextBodyStatDelta: upgradeBundle.nextBodyStatDelta,
+                skillUpgradeCosts: upgradeBundle.skillUpgradeCosts,
+                computedStats: {
+                    hp: stats.hp,
+                    atk: stats.atk,
+                    def: stats.def,
+                    moveSpeed: stats.moveSpeed,
+                    attackIntervalMs: stats.attackIntervalMs,
+                    range: stats.range,
+                    critPct: stats.critPct,
+                    critDamagePct: stats.critDamagePct,
+                    hitPct: stats.hitPct,
+                    evasionPct: stats.evasionPct,
+                    cooldownHastePct: stats.cooldownHastePct,
+                    statusResistPct: stats.statusResistPct,
+                    mainSkillPowerPct: stats.mainSkillPowerPct,
+                    subSkillPowerPct: stats.subSkillPowerPct,
+                    passiveSkillPowerPct: stats.passiveSkillPowerPct,
                 },
             });
         }
@@ -4052,9 +4290,9 @@ export class AzitGameService {
             try {
                 await pool.query(
                     `INSERT INTO azit_mercenaries (
-                        user_id, merc_code, level, xp, status, main_skill_level, sub_skill_level, died_at, death_zone_id, is_deleted, deleted_at
+                        user_id, merc_code, level, xp, status, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, died_at, death_zone_id, is_deleted, deleted_at
                      )
-                     VALUES ($1, $2, 1, 0, 'idle', 1, 1, NULL, NULL, 0, NULL)
+                     VALUES ($1, $2, 1, 0, 'idle', 1, 1, 0, 1, NULL, NULL, 0, NULL)
                      ON CONFLICT (user_id, merc_code) DO UPDATE SET
                         is_deleted = 0,
                         deleted_at = NULL,
@@ -4063,6 +4301,8 @@ export class AzitGameService {
                         status = 'idle',
                         main_skill_level = 1,
                         sub_skill_level = 1,
+                        upgrade_level = 0,
+                        passive_skill_level = 1,
                         died_at = NULL,
                         death_zone_id = NULL,
                         updated_at = CURRENT_TIMESTAMP`,
@@ -4088,19 +4328,87 @@ export class AzitGameService {
         });
     }
 
-    static async upgradeMercenary(_userId: number, _mercCode: string): Promise<never> {
+    static async upgradeMercenary(userId: number, mercCode: string, options?: AzitUpgradeOptions) {
         if (!MERC_GOLD_UPGRADE_ENABLED) {
-            throw new AzitGameError(
-                '용병은 전투 경험치로만 레벨업할 수 있습니다.',
-                403,
-                'GOLD_UPGRADE_DISABLED'
-            );
+            assertNoGoldUpgradeParams(options);
         }
-        throw new AzitGameError(
-            '용병은 전투 경험치로만 레벨업할 수 있습니다.',
-            403,
-            'GOLD_UPGRADE_DISABLED'
-        );
+        return this.runWithUserLock(userId, async () => {
+            await this.ensureUserInitialized(userId);
+            await this.processFarmerAutomationInternal(userId, Date.now());
+
+            const mDef = getMercDef(mercCode);
+            if (!mDef) {
+                throw new AzitGameError('존재하지 않는 용병입니다.', 400);
+            }
+
+            const mercRes = await pool.query(
+                `SELECT status, upgrade_level
+                 FROM azit_mercenaries
+                 WHERE user_id = $1 AND merc_code = $2 AND is_deleted = 0`,
+                [userId, mDef.mercCode]
+            );
+            if (mercRes.rows.length === 0) {
+                throw new AzitGameError('영입하지 않은 용병입니다.', 404);
+            }
+            const mercRow = mercRes.rows[0];
+            if (mercRow.status !== 'idle') {
+                throw new AzitGameError(
+                    mercRow.status === 'dead'
+                        ? '사망한 용병은 부활 후 강화할 수 있습니다.'
+                        : '원정 중인 용병은 귀환 후 강화할 수 있습니다.',
+                    400
+                );
+            }
+
+            const currentUpgradeLevel = Math.max(0, Math.floor(Number(mercRow.upgrade_level ?? 0)));
+            const cost = getMercBodyUpgradeCost(currentUpgradeLevel);
+            if (currentUpgradeLevel >= MAX_MERC_UPGRADE_LEVEL || !cost) {
+                throw new AzitGameError(
+                    `용병 본체 강화가 이미 최고 단계(+${MAX_MERC_UPGRADE_LEVEL})에 도달했습니다.`,
+                    400,
+                    'MAX_UPGRADE_LEVEL'
+                );
+            }
+
+            await runSerializedTransaction(async () => {
+                for (const req of cost.materials) {
+                    const deductRes = await pool.query(
+                        `UPDATE azit_material_inventory
+                         SET qty = qty - $1,
+                             updated_at = CURRENT_TIMESTAMP
+                         WHERE user_id = $2 AND material_id = $3 AND qty >= $4 AND is_deleted = 0`,
+                        [req.qty, userId, req.materialId, req.qty]
+                    );
+                    if (deductRes.rowCount === 0) {
+                        throw new AzitGameError(
+                            `[${req.emoji} ${req.name}] 재료가 ${req.qty}개 필요합니다.`,
+                            400,
+                            'INSUFFICIENT_MATERIAL'
+                        );
+                    }
+                }
+
+                const updRes = await pool.query(
+                    `UPDATE azit_mercenaries
+                     SET upgrade_level = upgrade_level + 1,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $1 AND merc_code = $2 AND status = 'idle' AND upgrade_level = $3 AND upgrade_level < $4 AND is_deleted = 0`,
+                    [userId, mDef.mercCode, currentUpgradeLevel, MAX_MERC_UPGRADE_LEVEL]
+                );
+                if (updRes.rowCount === 0) {
+                    throw new AzitGameError('용병 강화 상태가 변경되었습니다. 다시 시도해 주세요.', 409);
+                }
+            });
+
+            const newUpgradeLevel = currentUpgradeLevel + 1;
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            return {
+                message: `⚡ [${mDef.emoji} ${mDef.name}] 용병 본체가 +${newUpgradeLevel}(으)로 강화되었습니다!`,
+                mercCode: mDef.mercCode,
+                newUpgradeLevel,
+                state,
+            };
+        });
     }
 
     static async saveGroup(
@@ -4120,6 +4428,9 @@ export class AzitGameService {
                 ? params.mercCodes.map((c) => (typeof c === 'string' ? c.trim() : '')).filter(Boolean)
                 : [];
             const uniqueCodes = Array.from(new Set(rawCodes));
+            if (uniqueCodes.length !== rawCodes.length) {
+                throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
+            }
             if (uniqueCodes.length === 0) {
                 throw new AzitGameError('그룹에는 최소 1명의 용병이 포함되어야 합니다.', 400);
             }
@@ -4294,11 +4605,14 @@ export class AzitGameService {
             `INSERT INTO azit_material_inventory (user_id, material_id, qty)
              VALUES ($1, $2, $3)
              ON CONFLICT (user_id, material_id) DO UPDATE SET
-                qty = azit_material_inventory.qty + $4,
+                qty = CASE
+                    WHEN azit_material_inventory.is_deleted = 1 THEN $4
+                    ELSE azit_material_inventory.qty + $5
+                END,
                 is_deleted = 0,
                 deleted_at = NULL,
                 updated_at = CURRENT_TIMESTAMP`,
-            [userId, materialId, safeQty, safeQty]
+            [userId, materialId, safeQty, safeQty, safeQty]
         );
     }
 
@@ -4332,11 +4646,14 @@ export class AzitGameService {
             `INSERT INTO azit_item_inventory (user_id, item_id, qty)
              VALUES ($1, $2, $3)
              ON CONFLICT (user_id, item_id) DO UPDATE SET
-                qty = azit_item_inventory.qty + $4,
+                qty = CASE
+                    WHEN azit_item_inventory.is_deleted = 1 THEN $4
+                    ELSE azit_item_inventory.qty + $5
+                END,
                 is_deleted = 0,
                 deleted_at = NULL,
                 updated_at = CURRENT_TIMESTAMP`,
-            [userId, itemId, safeQty, safeQty]
+            [userId, itemId, safeQty, safeQty, safeQty]
         );
     }
 
@@ -4370,6 +4687,9 @@ export class AzitGameService {
             let requestedPartyCodes = Array.isArray(params.partyMercCodes)
                 ? params.partyMercCodes.map((c) => (typeof c === 'string' ? c.trim() : '')).filter(Boolean)
                 : [];
+            if (new Set(requestedPartyCodes).size !== requestedPartyCodes.length) {
+                throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
+            }
 
             if (params.groupId !== undefined && params.groupId !== null) {
                 if (!Number.isInteger(params.groupId) || params.groupId <= 0) {
@@ -4444,6 +4764,9 @@ export class AzitGameService {
             }
 
             const uniqueParty = Array.from(new Set(requestedPartyCodes));
+            if (uniqueParty.length !== requestedPartyCodes.length) {
+                throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
+            }
             if (uniqueParty.length === 0) {
                 throw new AzitGameError('최소 1명의 용병을 선택해 주세요.', 400);
             }
@@ -4462,7 +4785,7 @@ export class AzitGameService {
             }
 
             const mercRowsRes = await pool.query(
-                `SELECT merc_code, level, main_skill_level, sub_skill_level, status
+                `SELECT merc_code, level, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, status
                  FROM azit_mercenaries
                  WHERE user_id = $1 AND is_deleted = 0`,
                 [userId]
@@ -4470,8 +4793,10 @@ export class AzitGameService {
             const partyMercDetails: Array<{
                 mercCode: AzitMercCode;
                 level: number;
+                upgradeLevel: number;
                 mainSkillLevel: number;
                 subSkillLevel: number;
+                passiveSkillLevel: number;
             }> = [];
             for (const code of uniqueParty) {
                 const row = mercRowsRes.rows.find((r) => r.merc_code === code);
@@ -4492,8 +4817,10 @@ export class AzitGameService {
                 partyMercDetails.push({
                     mercCode: mDef.mercCode,
                     level: Number(row.level ?? 1),
+                    upgradeLevel: Math.max(0, Math.min(MAX_MERC_UPGRADE_LEVEL, Number(row.upgrade_level ?? 0))),
                     mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.main_skill_level ?? 1))),
                     subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.sub_skill_level ?? 1))),
+                    passiveSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.passive_skill_level ?? 1))),
                 });
             }
 
@@ -4506,11 +4833,13 @@ export class AzitGameService {
                 resolvedElixirId = elixirDef.itemId;
             }
 
+            const elixirBoostPct = resolvedElixirId === 'item-battle-elixir' ? 12 : 0;
             const { winRatePct, buffs } = calculateExpeditionWinRate({
                 mercenaries: partyMercDetails,
                 recipeId: recipe.recipeId,
                 zoneId: zone.zoneId,
                 dishQuality,
+                elixirBoostPct,
             });
 
             // 1~4) 도시락·비약·출정비 차감 + 용병 잠금 + 원정 생성 (원자적 트랜잭션)
@@ -4525,8 +4854,10 @@ export class AzitGameService {
                 buildMercCombatUnit({
                     mercCode: m.mercCode,
                     level: m.level,
+                    upgradeLevel: m.upgradeLevel,
                     mainSkillLevel: m.mainSkillLevel,
                     subSkillLevel: m.subSkillLevel,
+                    passiveSkillLevel: m.passiveSkillLevel,
                     unitId: `ally-${idx}-${m.mercCode}`,
                 })
             );
@@ -4637,6 +4968,255 @@ export class AzitGameService {
         });
     }
 
+    static async simulateExpedition(params: {
+        userId: number;
+        zoneId: string;
+        groupId?: number | null;
+        partyMercCodes?: string[];
+        dishRecipeId?: string | null;
+        dishQuality?: AzitDishQuality;
+        elixirItemId?: string | null;
+        includeReplay?: boolean;
+    }) {
+        const { userId, zoneId } = params;
+        const dishQuality: AzitDishQuality = params.dishQuality === 'special' ? 'special' : 'normal';
+        return this.runWithUserLock(userId, async () => {
+            await this.ensureUserInitialized(userId);
+
+            const zone = getZoneDef(zoneId);
+            if (!zone) {
+                throw new AzitGameError('존재하지 않는 원정 지역입니다.', 400);
+            }
+
+            const rawRecipeId = typeof params.dishRecipeId === 'string' ? params.dishRecipeId.trim() : '';
+            const recipe = rawRecipeId ? getRecipeDef(rawRecipeId) : undefined;
+            if (rawRecipeId && !recipe) {
+                throw new AzitGameError('존재하지 않는 원정 도시락입니다.', 400);
+            }
+
+            let requestedPartyCodes = Array.isArray(params.partyMercCodes)
+                ? params.partyMercCodes.map((c) => (typeof c === 'string' ? c.trim() : '')).filter(Boolean)
+                : [];
+            if (new Set(requestedPartyCodes).size !== requestedPartyCodes.length) {
+                throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
+            }
+
+            if (params.groupId !== undefined && params.groupId !== null) {
+                if (!Number.isInteger(params.groupId) || params.groupId <= 0) {
+                    throw new AzitGameError('올바른 용병 그룹 ID가 아닙니다.', 400);
+                }
+                const groupRes = await pool.query(
+                    `SELECT id, merc_codes_json FROM azit_mercenary_groups
+                     WHERE id = $1 AND user_id = $2 AND is_deleted = 0`,
+                    [params.groupId, userId]
+                );
+                if (groupRes.rows.length === 0) {
+                    throw new AzitGameError('선택한 용병 그룹을 찾을 수 없습니다.', 404);
+                }
+                let groupMercCodes: string[] = [];
+                try {
+                    const parsed = JSON.parse(String(groupRes.rows[0].merc_codes_json || '[]'));
+                    if (Array.isArray(parsed)) {
+                        groupMercCodes = parsed
+                            .map((c) => (typeof c === 'string' ? c.trim() : ''))
+                            .filter(Boolean);
+                    }
+                } catch (_) {
+                    groupMercCodes = [];
+                }
+                if (requestedPartyCodes.length === 0) {
+                    requestedPartyCodes = groupMercCodes;
+                } else {
+                    const reqSet = new Set(requestedPartyCodes);
+                    const grpSet = new Set(groupMercCodes);
+                    const matchesGroup =
+                        reqSet.size === grpSet.size &&
+                        Array.from(reqSet).every((code) => grpSet.has(code));
+                    if (!matchesGroup) {
+                        throw new AzitGameError(
+                            '선택한 용병 그룹의 편성 인원과 출전 용병 목록이 일치하지 않습니다.',
+                            400,
+                            'GROUP_PARTY_MISMATCH'
+                        );
+                    }
+                }
+            }
+
+            const uniqueParty = Array.from(new Set(requestedPartyCodes));
+            if (uniqueParty.length !== requestedPartyCodes.length) {
+                throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
+            }
+            if (uniqueParty.length === 0) {
+                throw new AzitGameError('최소 1명의 용병을 선택해 주세요.', 400);
+            }
+
+            const profileRes = await pool.query('SELECT azit_xp FROM azit_profiles WHERE user_id = $1', [userId]);
+            const levelInfo = getAzitLevelInfo(Number(profileRes.rows[0]?.azit_xp ?? 0));
+            if (uniqueParty.length > levelInfo.maxPartySize) {
+                throw new AzitGameError(
+                    `현재 아지트 레벨(Lv.${levelInfo.level})에서는 최대 ${levelInfo.maxPartySize}명까지 파티를 편성할 수 있습니다.`,
+                    400
+                );
+            }
+
+            const mercRowsRes = await pool.query(
+                `SELECT merc_code, level, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level
+                 FROM azit_mercenaries
+                 WHERE user_id = $1 AND is_deleted = 0`,
+                [userId]
+            );
+            const partyMercDetails: Array<{
+                mercCode: AzitMercCode;
+                level: number;
+                upgradeLevel: number;
+                mainSkillLevel: number;
+                subSkillLevel: number;
+                passiveSkillLevel: number;
+            }> = [];
+            for (const code of uniqueParty) {
+                const row = mercRowsRes.rows.find((r) => r.merc_code === code);
+                const mDef = getMercDef(code);
+                if (!row || !mDef) {
+                    throw new AzitGameError('영입되지 않은 용병이 포함되어 있습니다.', 400);
+                }
+                partyMercDetails.push({
+                    mercCode: mDef.mercCode,
+                    level: Number(row.level ?? 1),
+                    upgradeLevel: Math.max(0, Math.min(MAX_MERC_UPGRADE_LEVEL, Number(row.upgrade_level ?? 0))),
+                    mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.main_skill_level ?? 1))),
+                    subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.sub_skill_level ?? 1))),
+                    passiveSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.passive_skill_level ?? 1))),
+                });
+            }
+
+            let resolvedElixirId: AzitItemId | null = null;
+            if (params.elixirItemId !== undefined && params.elixirItemId !== null && params.elixirItemId.trim() !== '') {
+                const elixirDef = getItemDef(params.elixirItemId.trim());
+                if (!elixirDef || elixirDef.category !== 'consumable') {
+                    throw new AzitGameError('원정에 사용할 수 없는 비약 아이템입니다.', 400);
+                }
+                resolvedElixirId = elixirDef.itemId;
+            }
+            const elixirBoostPct = resolvedElixirId === 'item-battle-elixir' ? 12 : 0;
+
+            const allies = partyMercDetails.map((m, idx) =>
+                buildMercCombatUnit({
+                    mercCode: m.mercCode,
+                    level: m.level,
+                    upgradeLevel: m.upgradeLevel,
+                    mainSkillLevel: m.mainSkillLevel,
+                    subSkillLevel: m.subSkillLevel,
+                    passiveSkillLevel: m.passiveSkillLevel,
+                    unitId: `sim-ally-${idx}-${m.mercCode}`,
+                })
+            );
+            const enemies = buildZoneEnemyUnits(zone);
+
+            let rawPower = 0;
+            let effectivePower = 0;
+            let winRatePct = 5;
+            let maxWinRateCap = 92;
+            let buffs: AzitDishEffectiveBuffs = {
+                powerBonusPct: 0,
+                winRateBonusPct: 0,
+                rewardBonusPct: 0,
+                mercXpBonusPct: 0,
+                expeditionSpeedBonusPct: 0,
+                maxWinRateCap: 92,
+            };
+
+            if (recipe) {
+                const calc = calculateExpeditionWinRate({
+                    mercenaries: partyMercDetails,
+                    recipeId: recipe.recipeId,
+                    zoneId: zone.zoneId,
+                    dishQuality,
+                    elixirBoostPct,
+                });
+                rawPower = calc.rawPower;
+                effectivePower = calc.effectivePower;
+                winRatePct = calc.winRatePct;
+                maxWinRateCap = calc.maxWinRateCap;
+                buffs = calc.buffs;
+            } else {
+                let partyWinBonus = 0;
+                for (const m of partyMercDetails) {
+                    rawPower += getMercenaryEffectivePower(
+                        m.mercCode,
+                        m.level,
+                        m.upgradeLevel,
+                        m.mainSkillLevel,
+                        m.subSkillLevel,
+                        m.passiveSkillLevel
+                    );
+                    const def = getMercDef(m.mercCode);
+                    if (def) {
+                        partyWinBonus += def.partyWinBonusPct;
+                    }
+                }
+                effectivePower = rawPower;
+                const est = estimateExpeditionWinRate({
+                    allies,
+                    enemies,
+                    dishBuffs: buffs,
+                    elixirBoostPct,
+                    partyWinBonusPct: partyWinBonus,
+                    deathRiskPct: 0,
+                    maxWinRateCap,
+                });
+                winRatePct = est.winRatePct;
+            }
+
+            const durationSec = Math.max(
+                3600,
+                Math.min(28800, Math.round(zone.durationSec * (1 - buffs.expeditionSpeedBonusPct / 100)))
+            );
+
+            let previewSimulation:
+                | {
+                      won: boolean;
+                      durationMs: number;
+                      seed: number;
+                      frames: CombatFrame[];
+                      battleLog: string[];
+                  }
+                | undefined;
+
+            if (params.includeReplay) {
+                const sim = runCombatSimulation({
+                    mode: 'expedition',
+                    seed: 1337,
+                    allies,
+                    enemies,
+                    dishBuffs: buffs,
+                    elixirBoostPct,
+                    deathRiskPct: 0,
+                    recordFrames: true,
+                    frameIntervalTicks: 2,
+                });
+                previewSimulation = {
+                    won: sim.won,
+                    durationMs: sim.durationMs,
+                    seed: sim.seed,
+                    frames: sim.frames,
+                    battleLog: sim.battleLog,
+                };
+            }
+
+            return {
+                zoneId: zone.zoneId,
+                predictedWinRate: winRatePct,
+                maxWinRateCap,
+                rawPower,
+                effectivePower,
+                buffs,
+                durationSec,
+                monsters: zone.monsters,
+                ...(previewSimulation ? { previewSimulation } : {}),
+            };
+        });
+    }
+
     static async claimExpedition(userId: number, expeditionId: number) {
         return this.runWithUserLock(userId, async () => {
             await this.ensureUserInitialized(userId);
@@ -4704,7 +5284,7 @@ export class AzitGameService {
 
                 if (allies.length === 0) {
                     const mercRes = await pool.query(
-                        `SELECT merc_code, level, main_skill_level, sub_skill_level
+                        `SELECT merc_code, level, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level
                          FROM azit_mercenaries
                          WHERE user_id = $1 AND is_deleted = 0`,
                         [userId]
@@ -4714,8 +5294,10 @@ export class AzitGameService {
                         return buildMercCombatUnit({
                             mercCode: code,
                             level: Number(row?.level ?? 1),
-                            mainSkillLevel: Number(row?.main_skill_level ?? 1),
-                            subSkillLevel: Number(row?.sub_skill_level ?? 1),
+                            upgradeLevel: Math.max(0, Math.min(MAX_MERC_UPGRADE_LEVEL, Number(row?.upgrade_level ?? 0))),
+                            mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row?.main_skill_level ?? 1))),
+                            subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row?.sub_skill_level ?? 1))),
+                            passiveSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row?.passive_skill_level ?? 1))),
                             unitId: `ally-${idx}-${code}`,
                         });
                     });
@@ -4776,8 +5358,23 @@ export class AzitGameService {
                             : crypto.randomInt(zone.dropMinQty, zone.dropMaxQty + 1);
                     rewardMaterials[zone.dropMaterialId] = primaryQty;
 
+                    const upgradeDropIds = new Set<AzitMaterialId>();
+                    for (const drop of zone.upgradeMaterialDrops ?? []) {
+                        upgradeDropIds.add(drop.materialId);
+                        if (crypto.randomInt(1, 101) <= drop.chancePct) {
+                            const qty =
+                                drop.minQty === drop.maxQty
+                                    ? drop.minQty
+                                    : crypto.randomInt(drop.minQty, drop.maxQty + 1);
+                            if (qty > 0) {
+                                rewardMaterials[drop.materialId] = (rewardMaterials[drop.materialId] ?? 0) + qty;
+                            }
+                        }
+                    }
+
                     if (
                         zone.bonusMaterialId &&
+                        !upgradeDropIds.has(zone.bonusMaterialId) &&
                         zone.bonusMaterialMinQty !== undefined &&
                         zone.bonusMaterialMaxQty !== undefined
                     ) {
@@ -4874,12 +5471,12 @@ export class AzitGameService {
                                      died_at = CURRENT_TIMESTAMP,
                                      death_zone_id = $1,
                                      updated_at = CURRENT_TIMESTAMP
-                                 WHERE user_id = $2 AND merc_code = $3`,
+                                 WHERE user_id = $2 AND merc_code = $3 AND is_deleted = 0`,
                                 [zone.zoneId, userId, code]
                             );
                         } else {
                             const mRes = await pool.query(
-                                `SELECT level, xp FROM azit_mercenaries WHERE user_id = $1 AND merc_code = $2`,
+                                `SELECT level, xp FROM azit_mercenaries WHERE user_id = $1 AND merc_code = $2 AND is_deleted = 0`,
                                 [userId, code]
                             );
                             const curLv = Number(mRes.rows[0]?.level ?? 1);
@@ -4893,7 +5490,7 @@ export class AzitGameService {
                                      died_at = NULL,
                                      death_zone_id = NULL,
                                      updated_at = CURRENT_TIMESTAMP
-                                 WHERE user_id = $3 AND merc_code = $4`,
+                                 WHERE user_id = $3 AND merc_code = $4 AND is_deleted = 0`,
                                 [xpOut.level, xpOut.xp, userId, code]
                             );
                         }
@@ -5059,7 +5656,15 @@ export class AzitGameService {
         });
     }
 
-    static async upgradeMercSkill(userId: number, mercCode: string, skillSlot: 'main' | 'sub') {
+    static async upgradeMercSkill(
+        userId: number,
+        mercCode: string,
+        skillSlot: 'main' | 'sub' | 'passive',
+        options?: AzitUpgradeOptions
+    ) {
+        if (!MERC_GOLD_UPGRADE_ENABLED) {
+            assertNoGoldUpgradeParams(options);
+        }
         return this.runWithUserLock(userId, async () => {
             await this.ensureUserInitialized(userId);
             await this.processFarmerAutomationInternal(userId, Date.now());
@@ -5068,12 +5673,12 @@ export class AzitGameService {
             if (!mDef) {
                 throw new AzitGameError('존재하지 않는 용병입니다.', 400);
             }
-            if (skillSlot !== 'main' && skillSlot !== 'sub') {
-                throw new AzitGameError('스킬 슬롯은 main 또는 sub만 지정할 수 있습니다.', 400);
+            if (skillSlot !== 'main' && skillSlot !== 'sub' && skillSlot !== 'passive') {
+                throw new AzitGameError('스킬 슬롯은 main, sub, passive만 지정할 수 있습니다.', 400);
             }
 
             const mercRes = await pool.query(
-                `SELECT status, main_skill_level, sub_skill_level
+                `SELECT status, main_skill_level, sub_skill_level, passive_skill_level
                  FROM azit_mercenaries
                  WHERE user_id = $1 AND merc_code = $2 AND is_deleted = 0`,
                 [userId, mDef.mercCode]
@@ -5091,11 +5696,18 @@ export class AzitGameService {
                 );
             }
 
-            const currentSkillLv =
-                skillSlot === 'main'
-                    ? Number(mercRow.main_skill_level ?? 1)
-                    : Number(mercRow.sub_skill_level ?? 1);
-            if (currentSkillLv >= MAX_SKILL_LEVEL) {
+            const SKILL_COLUMN_MAP: Record<
+                'main' | 'sub' | 'passive',
+                'main_skill_level' | 'sub_skill_level' | 'passive_skill_level'
+            > = {
+                main: 'main_skill_level',
+                sub: 'sub_skill_level',
+                passive: 'passive_skill_level',
+            };
+            const colName = SKILL_COLUMN_MAP[skillSlot];
+            const currentSkillLv = Math.max(1, Math.floor(Number(mercRow[colName] ?? 1)));
+            const cost = getMercSkillUpgradeCost(skillSlot, currentSkillLv);
+            if (currentSkillLv >= MAX_SKILL_LEVEL || !cost) {
                 throw new AzitGameError(
                     `스킬이 이미 최고 레벨(Lv.${MAX_SKILL_LEVEL})에 도달했습니다.`,
                     400,
@@ -5103,25 +5715,22 @@ export class AzitGameService {
                 );
             }
 
-            const requiredItemId: AzitItemId =
-                skillSlot === 'main' ? 'item-skill-tome' : 'item-skill-stone';
-            const itemDef = getItemDef(requiredItemId)!;
-            const colName = skillSlot === 'main' ? 'main_skill_level' : 'sub_skill_level';
-
             await runSerializedTransaction(async () => {
-                const deductRes = await pool.query(
-                    `UPDATE azit_item_inventory
-                     SET qty = qty - 1,
-                         updated_at = CURRENT_TIMESTAMP
-                     WHERE user_id = $1 AND item_id = $2 AND qty >= 1 AND is_deleted = 0`,
-                    [userId, requiredItemId]
-                );
-                if (deductRes.rowCount === 0) {
-                    throw new AzitGameError(
-                        `[${itemDef.emoji} ${itemDef.name}] 아이템이 부족합니다.`,
-                        400,
-                        'INSUFFICIENT_ITEM'
+                for (const req of cost.materials) {
+                    const deductRes = await pool.query(
+                        `UPDATE azit_material_inventory
+                         SET qty = qty - $1,
+                             updated_at = CURRENT_TIMESTAMP
+                         WHERE user_id = $2 AND material_id = $3 AND qty >= $4 AND is_deleted = 0`,
+                        [req.qty, userId, req.materialId, req.qty]
                     );
+                    if (deductRes.rowCount === 0) {
+                        throw new AzitGameError(
+                            `[${req.emoji} ${req.name}] 재료가 ${req.qty}개 필요합니다.`,
+                            400,
+                            'INSUFFICIENT_MATERIAL'
+                        );
+                    }
                 }
 
                 const updRes = await pool.query(
@@ -5137,7 +5746,12 @@ export class AzitGameService {
             });
 
             const newLevel = currentSkillLv + 1;
-            const skillName = skillSlot === 'main' ? mDef.mainSkill.name : mDef.subSkill.name;
+            const skillName =
+                skillSlot === 'main'
+                    ? mDef.mainSkill.name
+                    : skillSlot === 'sub'
+                      ? mDef.subSkill.name
+                      : mDef.passiveSkill.name;
             const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
             return {
                 message: `📘 [${mDef.name}]의 [${skillName}] 스킬이 Lv.${newLevel}(으)로 강화되었습니다!`,
@@ -5381,6 +5995,9 @@ export class AzitGameService {
             let requestedPartyCodes = Array.isArray(params.partyMercCodes)
                 ? params.partyMercCodes.map((c) => (typeof c === 'string' ? c.trim() : '')).filter(Boolean)
                 : [];
+            if (new Set(requestedPartyCodes).size !== requestedPartyCodes.length) {
+                throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
+            }
 
             if (params.groupId !== undefined && params.groupId !== null) {
                 if (!Number.isInteger(params.groupId) || params.groupId <= 0) {
@@ -5425,6 +6042,9 @@ export class AzitGameService {
             }
 
             const uniqueParty = Array.from(new Set(requestedPartyCodes));
+            if (uniqueParty.length !== requestedPartyCodes.length) {
+                throw new AzitGameError('동일한 용병을 중복 편성할 수 없습니다.', 400, 'DUPLICATE_MERCENARY');
+            }
             if (uniqueParty.length === 0) {
                 throw new AzitGameError('베라의 탑에 출전할 용병을 최소 1명 선택해 주세요.', 400);
             }
@@ -5439,7 +6059,7 @@ export class AzitGameService {
             }
 
             const mercRowsRes = await pool.query(
-                `SELECT merc_code, level, xp, main_skill_level, sub_skill_level, status
+                `SELECT merc_code, level, xp, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, status
                  FROM azit_mercenaries
                  WHERE user_id = $1 AND is_deleted = 0`,
                 [userId]
@@ -5448,8 +6068,10 @@ export class AzitGameService {
                 mercCode: AzitMercCode;
                 level: number;
                 xp: number;
+                upgradeLevel: number;
                 mainSkillLevel: number;
                 subSkillLevel: number;
+                passiveSkillLevel: number;
                 maxLevel: number;
             }> = [];
             for (const code of uniqueParty) {
@@ -5472,8 +6094,10 @@ export class AzitGameService {
                     mercCode: mDef.mercCode,
                     level: Number(row.level ?? 1),
                     xp: Number(row.xp ?? 0),
+                    upgradeLevel: Math.max(0, Math.min(MAX_MERC_UPGRADE_LEVEL, Number(row.upgrade_level ?? 0))),
                     mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.main_skill_level ?? 1))),
                     subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.sub_skill_level ?? 1))),
+                    passiveSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.passive_skill_level ?? 1))),
                     maxLevel: mDef.maxLevel,
                 });
             }
@@ -5499,8 +6123,10 @@ export class AzitGameService {
                 buildMercCombatUnit({
                     mercCode: m.mercCode,
                     level: m.level,
+                    upgradeLevel: m.upgradeLevel,
                     mainSkillLevel: m.mainSkillLevel,
                     subSkillLevel: m.subSkillLevel,
+                    passiveSkillLevel: m.passiveSkillLevel,
                     unitId: `ally-${idx}-${m.mercCode}`,
                 })
             );
@@ -5596,11 +6222,19 @@ export class AzitGameService {
                          VALUES ($1, $2, 1, 1, CURRENT_TIMESTAMP)
                          ON CONFLICT (user_id) DO UPDATE SET
                             highest_cleared_floor = CASE
-                                WHEN azit_tower_progress.highest_cleared_floor < $3 THEN $4
+                                WHEN azit_tower_progress.is_deleted = 1 OR azit_tower_progress.highest_cleared_floor < $3 THEN $4
                                 ELSE azit_tower_progress.highest_cleared_floor
                             END,
-                            total_clears = azit_tower_progress.total_clears + 1,
-                            total_attempts = azit_tower_progress.total_attempts + 1,
+                            total_clears = CASE
+                                WHEN azit_tower_progress.is_deleted = 1 THEN 1
+                                ELSE azit_tower_progress.total_clears + 1
+                            END,
+                            total_attempts = CASE
+                                WHEN azit_tower_progress.is_deleted = 1 THEN 1
+                                ELSE azit_tower_progress.total_attempts + 1
+                            END,
+                            is_deleted = 0,
+                            deleted_at = NULL,
                             last_cleared_at = CURRENT_TIMESTAMP,
                             updated_at = CURRENT_TIMESTAMP`,
                         [userId, floor, floor, floor]
@@ -5613,7 +6247,20 @@ export class AzitGameService {
                          )
                          VALUES ($1, 0, 0, 1)
                          ON CONFLICT (user_id) DO UPDATE SET
-                            total_attempts = azit_tower_progress.total_attempts + 1,
+                            highest_cleared_floor = CASE
+                                WHEN azit_tower_progress.is_deleted = 1 THEN 0
+                                ELSE azit_tower_progress.highest_cleared_floor
+                            END,
+                            total_clears = CASE
+                                WHEN azit_tower_progress.is_deleted = 1 THEN 0
+                                ELSE azit_tower_progress.total_clears
+                            END,
+                            total_attempts = CASE
+                                WHEN azit_tower_progress.is_deleted = 1 THEN 1
+                                ELSE azit_tower_progress.total_attempts + 1
+                            END,
+                            is_deleted = 0,
+                            deleted_at = NULL,
                             updated_at = CURRENT_TIMESTAMP`,
                         [userId]
                     );

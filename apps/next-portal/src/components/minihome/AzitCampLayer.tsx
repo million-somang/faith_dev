@@ -8,7 +8,7 @@ import type {
     AzitMercenaryRecord,
 } from '@/types/azit-game.types';
 import { formatCountdownLabel, formatDurationCompact } from '@/types/azit-game.types';
-import { getMercSpriteMeta } from '@/data/azitCharacterAssets';
+import { getMercRoleBadge, getMercSpriteMeta } from '@/data/azitCharacterAssets';
 import { AzitBattlefieldCanvas } from '@/components/minihome/AzitBattlefieldCanvas';
 
 const ORIGIN_X = 400;
@@ -316,9 +316,14 @@ export const AzitCampIsoScene: React.FC<AzitCampIsoSceneProps> = ({
     const left = { x: ORIGIN_X - 8 * (TILE_W / 2), y: ORIGIN_Y + 8 * (TILE_H / 2) };
 
     const mercCatalogMap = useMemo(() => {
-        const map = new Map<string, { name: string; emoji: string; role: string }>();
+        const map = new Map<string, { name: string; emoji: string; role: string; combatRole?: string }>();
         gameState.catalog.mercenaries.forEach((m) =>
-            map.set(m.mercCode, { name: m.name, emoji: m.emoji, role: m.role })
+            map.set(m.mercCode, {
+                name: m.name,
+                emoji: m.emoji,
+                role: m.role,
+                combatRole: m.combatRole,
+            })
         );
         return map;
     }, [gameState.catalog.mercenaries]);
@@ -773,23 +778,40 @@ export const AzitCampIsoScene: React.FC<AzitCampIsoSceneProps> = ({
                                 </text>
                             </g>
                         )}
-                        <rect
-                            x="-50"
-                            y="11"
-                            width="100"
-                            height="17"
-                            rx="8.5"
-                            fill={isDead ? '#991b1b' : isOut ? '#7c3aed' : 'rgba(15, 23, 42, 0.86)'}
-                            stroke="rgba(255, 255, 255, 0.35)"
-                            strokeWidth="0.8"
-                        />
-                        <text x="0" y="22.5" textAnchor="middle" fill="#ffffff" fontSize="8.8" fontWeight="800">
-                            {isDead
-                                ? `💀 ${meta?.name || merc.mercCode} (전투불능)`
-                                : isOut
-                                  ? '⚔️ 원정 중'
-                                  : `${meta?.name || merc.mercCode} Lv.${merc.level}`}
-                        </text>
+                        {(() => {
+                            const roleBadge = getMercRoleBadge(
+                                merc.combatRole ?? meta?.combatRole ?? meta?.role ?? merc.mercCode
+                            );
+                            return (
+                                <>
+                                    <rect
+                                        x="-56"
+                                        y="11"
+                                        width="112"
+                                        height="17"
+                                        rx="8.5"
+                                        fill={isDead ? '#991b1b' : isOut ? '#7c3aed' : 'rgba(15, 23, 42, 0.88)'}
+                                        stroke="rgba(255, 255, 255, 0.35)"
+                                        strokeWidth="0.8"
+                                    />
+                                    <circle
+                                        cx="-46"
+                                        cy="19.5"
+                                        r="3.2"
+                                        fill={roleBadge.accentHex}
+                                        stroke="#ffffff"
+                                        strokeWidth="0.8"
+                                    />
+                                    <text x="3" y="22.5" textAnchor="middle" fill="#ffffff" fontSize="8.5" fontWeight="800">
+                                        {isDead
+                                            ? `💀 ${meta?.name || merc.mercCode} (불능)`
+                                            : isOut
+                                              ? `⚔️ ${roleBadge.label} 원정 중`
+                                              : `${roleBadge.label}·${meta?.name || merc.mercCode} Lv.${merc.level}`}
+                                    </text>
+                                </>
+                            );
+                        })()}
                     </g>
                 );
             })}
@@ -960,6 +982,22 @@ export const CampActionBubble: React.FC<CampActionBubbleProps> = ({
                             <span className="text-slate-300">대기 전투력</span>
                             <span className="text-amber-300 font-black">⚔️ {idlePower.toLocaleString()}</span>
                         </div>
+                        {gameState.mercenaries.length > 0 && (
+                            <div className="pt-1 flex flex-wrap gap-1 border-t border-slate-700/70">
+                                {gameState.mercenaries.map((m) => {
+                                    const def = gameState.catalog.mercenaries.find((c) => c.mercCode === m.mercCode);
+                                    const b = getMercRoleBadge(m.combatRole ?? def?.combatRole ?? def?.role ?? m.mercCode);
+                                    return (
+                                        <span
+                                            key={`bubble-merc-${m.mercCode}`}
+                                            className={`px-1.5 py-0.2 rounded text-[9.5px] font-black ${b.bgClass} ${b.textClass}`}
+                                        >
+                                            {b.label} {def?.name ?? m.mercCode}
+                                        </span>
+                                    );
+                                })}
+                            </div>
+                        )}
                         {deadMercs.length > 0 && (
                             <div className="pt-1 flex justify-between items-center font-black text-rose-300 border-t border-slate-700/70">
                                 <span>전투불능 용병</span>
@@ -1186,6 +1224,11 @@ export const AzitCampControlPanel: React.FC<AzitCampControlPanelProps> = ({
                             const durationLabel = formatDurationCompact(
                                 exp.durationSec ?? zone?.durationSec ?? 3600
                             );
+                            const expMonsters = (exp.monsters && exp.monsters.length > 0 ? exp.monsters : zone?.monsters) ?? [];
+                            const maxMonsterLv = expMonsters.reduce(
+                                (mx, mon) => Math.max(mx, mon.level ?? (zone?.requiredAzitLevel ?? 1)),
+                                0
+                            );
 
                             return (
                                 <div
@@ -1203,6 +1246,11 @@ export const AzitCampControlPanel: React.FC<AzitCampControlPanelProps> = ({
                                                 <span className="truncate">
                                                     {zone?.emoji} {zone?.name || exp.zoneId}
                                                 </span>
+                                                {maxMonsterLv > 0 && (
+                                                    <span className="px-1.5 py-0.2 rounded bg-rose-50 text-rose-700 font-mono text-[9.5px] font-black shrink-0">
+                                                        적 Lv.{maxMonsterLv}
+                                                    </span>
+                                                )}
                                                 <span className="px-1.5 py-0.2 rounded bg-indigo-50 text-indigo-700 text-[9.5px] font-black shrink-0">
                                                     {exp.groupName || `${exp.partyMercCodes.length}인 편성`}
                                                 </span>

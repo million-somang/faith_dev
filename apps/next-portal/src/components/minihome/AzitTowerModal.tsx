@@ -4,18 +4,27 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
     AzitFullGameState,
     AzitItemId,
+    AzitMaterialId,
     AzitMercCode,
+    AzitMercRoleLabel,
     AzitMercenaryGroupRecord,
     AzitMercenaryRecord,
     AzitTowerBattleResponse,
     AzitTowerFloorSummary,
+    AzitTowerFloorType,
     AzitTowerThemeCatalogItem,
     AzitTowerThemeId,
     UseAzitGameController,
 } from '@/types/azit-game.types';
 import { MAX_TOWER_FLOOR } from '@/types/azit-game.types';
 import { fetchAzitTowerFloors } from '@/hooks/useAzitGame';
-import { AZIT_TOWER_THEMES, getItemVisualMeta } from '@/data/azitCharacterAssets';
+import {
+    AZIT_TOWER_THEMES,
+    getItemVisualMeta,
+    getMaterialVisualMeta,
+    getMercRoleBadge,
+} from '@/data/azitCharacterAssets';
+import { renderMonsterPortraitDataUrl } from '@/utils/azitMonsterRenderer';
 
 export interface TowerLaunchContext {
     floor: number;
@@ -88,6 +97,118 @@ function resolveThemeIdForFloor(floor: number, themes: AzitTowerThemeCatalogItem
     if (floor <= 160) return 'tower-4-wyvern';
     return 'tower-5-abyss';
 }
+
+function resolveFloorTypeByNumber(floor: number): AzitTowerFloorType {
+    if (floor % 10 === 0) return 'major_boss';
+    if (floor % 5 === 0) return 'mini_boss';
+    return 'normal';
+}
+
+function resolveFloorMonsterMeta(
+    floor: number,
+    themeId: AzitTowerThemeId,
+    floorType: AzitTowerFloorType
+): { monsterCode: string; level: number; isBoss: boolean } {
+    const normalLv = Math.max(1, Math.round(1 + (floor - 1) * 0.24));
+    const level =
+        floorType === 'major_boss'
+            ? normalLv + 4
+            : floorType === 'mini_boss'
+              ? normalLv + 2
+              : normalLv;
+    const isBoss = floorType !== 'normal';
+
+    let monsterCode = 'mon-goblin';
+    if (themeId === 'tower-1-forgotten') {
+        monsterCode =
+            floorType === 'major_boss'
+                ? 'mon-skeleton'
+                : floorType === 'mini_boss'
+                  ? 'mon-goblin-chief'
+                  : floor >= 41
+                    ? 'mon-slime'
+                    : 'mon-goblin';
+    } else if (themeId === 'tower-2-spirit') {
+        monsterCode =
+            floorType === 'normal'
+                ? floor >= 41
+                    ? 'mon-treant'
+                    : 'mon-spirit'
+                : 'mon-forest-queen';
+    } else if (themeId === 'tower-3-obsidian') {
+        monsterCode =
+            floorType === 'major_boss'
+                ? 'mon-dark-knight'
+                : floorType === 'mini_boss'
+                  ? 'mon-golem'
+                  : floor >= 41
+                    ? 'mon-golem'
+                    : 'mon-dark-knight';
+    } else if (themeId === 'tower-4-wyvern') {
+        monsterCode =
+            floorType === 'normal'
+                ? floor >= 41
+                    ? 'mon-wyvern'
+                    : 'mon-flame-mage'
+                : 'mon-wyvern';
+    } else {
+        monsterCode =
+            floorType === 'major_boss'
+                ? 'mon-abyss-vera'
+                : floorType === 'mini_boss'
+                  ? 'mon-dragon'
+                  : floor >= 41
+                    ? 'mon-dark-knight'
+                    : 'mon-flame-mage';
+    }
+
+    return { monsterCode, level, isBoss };
+}
+
+function resolveTowerUpgradeMaterials(
+    floor: number,
+    floorType: AzitTowerFloorType,
+    isCleared: boolean
+): Array<{ materialId: AzitMaterialId; qty: number }> {
+    const list: Array<{ materialId: AzitMaterialId; qty: number }> = [];
+    if (!isCleared) {
+        list.push({
+            materialId: 'mat-merc-core',
+            qty:
+                floorType === 'major_boss'
+                    ? 3 + Math.floor(floor / 50)
+                    : floorType === 'mini_boss'
+                      ? 2
+                      : 1,
+        });
+        if (floorType === 'major_boss') {
+            list.push({ materialId: 'mat-tactical-crest', qty: 2 + Math.floor(floor / 60) });
+        } else if (floorType === 'mini_boss' || (floor >= 6 && floor % 2 === 0)) {
+            list.push({ materialId: 'mat-tactical-crest', qty: 1 });
+        }
+        if (floorType === 'major_boss' && floor >= 40) {
+            list.push({ materialId: 'mat-vera-essence', qty: 1 + Math.floor(floor / 60) });
+        } else if (floorType === 'mini_boss' && floor >= 60) {
+            list.push({ materialId: 'mat-vera-essence', qty: 1 });
+        }
+    } else {
+        if (floorType !== 'normal' || floor >= 15) {
+            list.push({
+                materialId: 'mat-merc-core',
+                qty: floorType === 'major_boss' ? 2 : 1,
+            });
+        }
+        if (floorType === 'major_boss') {
+            list.push({ materialId: 'mat-tactical-crest', qty: 1 });
+            if (floor >= 60) {
+                list.push({ materialId: 'mat-vera-essence', qty: 1 });
+            }
+        }
+    }
+    return list;
+}
+
+const TOWER_ROLE_ORDER: AzitMercRoleLabel[] = ['탱커', '딜러', '원거리', '마법', '힐러'];
 
 export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
     isOpen,
@@ -325,12 +446,43 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
     }, [selectedFloorTheme, gameState.catalog.materials]);
 
     const mercCatalogMap = useMemo(() => {
-        const map = new Map<AzitMercCode, { name: string; emoji: string; role: string }>();
+        const map = new Map<
+            AzitMercCode,
+            { name: string; emoji: string; role: string; combatRole?: string }
+        >();
         gameState.catalog.mercenaries.forEach((m) => {
-            map.set(m.mercCode, { name: m.name, emoji: m.emoji, role: m.role });
+            map.set(m.mercCode, {
+                name: m.name,
+                emoji: m.emoji,
+                role: m.role,
+                combatRole: m.combatRole,
+            });
         });
         return map;
     }, [gameState.catalog.mercenaries]);
+
+    const selectedFloorType =
+        selectedFloorSummary?.floorType ?? resolveFloorTypeByNumber(selectedFloor);
+    const floorMonsterMeta = useMemo(
+        () =>
+            resolveFloorMonsterMeta(
+                selectedFloor,
+                selectedFloorTheme?.themeId ?? activeThemeId,
+                selectedFloorType
+            ),
+        [selectedFloor, selectedFloorTheme?.themeId, activeThemeId, selectedFloorType]
+    );
+    const [monsterPortraitUrl, setMonsterPortraitUrl] = useState<string>('');
+
+    useEffect(() => {
+        if (!isOpen) return;
+        const url = renderMonsterPortraitDataUrl(
+            floorMonsterMeta.monsterCode,
+            64,
+            floorMonsterMeta.isBoss
+        );
+        setMonsterPortraitUrl(url);
+    }, [isOpen, floorMonsterMeta.monsterCode, floorMonsterMeta.isBoss]);
 
     const partyPower = useMemo(() => {
         const basePower = selectedParty.reduce((sum, code) => {
@@ -641,13 +793,27 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                         {/* Selected Floor Card */}
                         <div className={`p-3.5 rounded-2xl bg-white border ${activeStyle.borderClass} shadow-xs space-y-2.5 min-w-0`}>
                             <div className="flex items-start gap-2.5 min-w-0">
-                                <span className="w-11 h-11 rounded-2xl bg-slate-900 text-white flex items-center justify-center text-2xl shrink-0">
-                                    {selectedFloorSummary?.bossEmoji ?? '👾'}
+                                <span className="w-12 h-12 rounded-2xl bg-slate-900 text-white flex items-center justify-center text-2xl shrink-0 overflow-hidden border border-slate-700">
+                                    {monsterPortraitUrl ? (
+                                        <img
+                                            src={monsterPortraitUrl}
+                                            alt={selectedFloorSummary?.bossName ?? '수호 몬스터'}
+                                            className="w-full h-full object-contain"
+                                        />
+                                    ) : (
+                                        <span>{selectedFloorSummary?.bossEmoji ?? '👾'}</span>
+                                    )}
                                 </span>
                                 <div className="flex-1 min-w-0">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                         <span className="text-sm font-black text-slate-900">
                                             {selectedFloor}층
+                                        </span>
+                                        <span
+                                            data-testid="tower-floor-monster-level"
+                                            className="px-1.5 py-0.5 rounded bg-slate-800 text-amber-300 text-[10px] font-mono font-black"
+                                        >
+                                            적 Lv.{floorMonsterMeta.level}
                                         </span>
                                         {selectedFloorSummary?.floorType === 'major_boss' && (
                                             <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black">
@@ -702,45 +868,87 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                             )}
 
                             {/* R5 Rewards Preview */}
-                            {selectedFloorSummary && (
-                                <div className="space-y-1.5 text-[11px]">
-                                    <div
-                                        className={`p-2 rounded-xl border ${
-                                            !isSelectedCleared
-                                                ? 'bg-amber-50 border-amber-300 text-amber-900'
-                                                : 'bg-slate-50 border-slate-200 text-slate-500'
-                                        }`}
-                                    >
-                                        <div className="font-black flex items-center gap-1">
-                                            <span>🌟 최초 클리어 보상</span>
-                                            {isSelectedCleared && (
-                                                <span className="text-[10px] font-bold">(수령 완료)</span>
+                            {selectedFloorSummary && (() => {
+                                const firstUpgradeMats = resolveTowerUpgradeMaterials(
+                                    selectedFloor,
+                                    selectedFloorType,
+                                    false
+                                );
+                                const repeatUpgradeMats = resolveTowerUpgradeMaterials(
+                                    selectedFloor,
+                                    selectedFloorType,
+                                    true
+                                );
+                                return (
+                                    <div className="space-y-1.5 text-[11px]">
+                                        <div
+                                            className={`p-2 rounded-xl border ${
+                                                !isSelectedCleared
+                                                    ? 'bg-amber-50 border-amber-300 text-amber-900'
+                                                    : 'bg-slate-50 border-slate-200 text-slate-500'
+                                            }`}
+                                        >
+                                            <div className="font-black flex items-center gap-1">
+                                                <span>🌟 최초 클리어 보상</span>
+                                                {isSelectedCleared && (
+                                                    <span className="text-[10px] font-bold">(수령 완료)</span>
+                                                )}
+                                            </div>
+                                            <div className="font-mono font-bold mt-0.5">
+                                                🪙 {selectedFloorSummary.firstClearPoints.toLocaleString()} P · ⚔️ 용병 EXP{' '}
+                                                {selectedFloorSummary.firstClearMercXp.toLocaleString()}
+                                            </div>
+                                            {firstUpgradeMats.length > 0 && (
+                                                <div className="flex flex-wrap gap-1 mt-1">
+                                                    {firstUpgradeMats.map((entry) => {
+                                                        const vis = getMaterialVisualMeta(entry.materialId);
+                                                        return (
+                                                            <span
+                                                                key={`t-first-mat-${entry.materialId}`}
+                                                                className={`px-1.5 py-0.5 rounded border text-[9.5px] font-black font-mono ${vis.bgClass} ${vis.textClass} ${vis.borderClass}`}
+                                                            >
+                                                                {vis.emoji} {vis.name} ×{entry.qty}
+                                                            </span>
+                                                        );
+                                                    })}
+                                                </div>
                                             )}
                                         </div>
-                                        <div className="font-mono font-bold mt-0.5">
-                                            🪙 {selectedFloorSummary.firstClearPoints.toLocaleString()} P · ⚔️ 용병 EXP{' '}
-                                            {selectedFloorSummary.firstClearMercXp.toLocaleString()}
-                                        </div>
-                                    </div>
-                                    <div
-                                        className={`p-2 rounded-xl border ${
-                                            isSelectedCleared
-                                                ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                                                : 'bg-slate-50 border-slate-200 text-slate-600'
-                                        }`}
-                                    >
-                                        <div className="font-black">🔄 반복 토벌 보상</div>
-                                        <div className="font-mono font-bold mt-0.5 flex flex-wrap items-center gap-x-2">
-                                            <span>🪙 {selectedFloorSummary.repeatPoints.toLocaleString()} P</span>
-                                            {primaryMaterialMeta && (
-                                                <span>
-                                                    · {primaryMaterialMeta.emoji} {primaryMaterialMeta.name} & 스킬 재화 드롭
-                                                </span>
+                                        <div
+                                            className={`p-2 rounded-xl border ${
+                                                isSelectedCleared
+                                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                                                    : 'bg-slate-50 border-slate-200 text-slate-600'
+                                            }`}
+                                        >
+                                            <div className="font-black">🔄 반복 토벌 보상</div>
+                                            <div className="font-mono font-bold mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                                <span>🪙 {selectedFloorSummary.repeatPoints.toLocaleString()} P</span>
+                                                {primaryMaterialMeta && (
+                                                    <span>
+                                                        · {primaryMaterialMeta.emoji} {primaryMaterialMeta.name}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {repeatUpgradeMats.length > 0 && (
+                                                <div className="flex flex-wrap gap-1 mt-1">
+                                                    {repeatUpgradeMats.map((entry) => {
+                                                        const vis = getMaterialVisualMeta(entry.materialId);
+                                                        return (
+                                                            <span
+                                                                key={`t-rep-mat-${entry.materialId}`}
+                                                                className={`px-1.5 py-0.5 rounded border text-[9.5px] font-black font-mono ${vis.bgClass} ${vis.textClass} ${vis.borderClass}`}
+                                                            >
+                                                                {vis.emoji} {vis.name} ×{entry.qty}
+                                                            </span>
+                                                        );
+                                                    })}
+                                                </div>
                                             )}
                                         </div>
                                     </div>
-                                </div>
-                            )}
+                                );
+                            })()}
                         </div>
 
                         {/* Party Selection Card */}
@@ -792,6 +1000,63 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                                 </div>
                             )}
 
+                            {/* 5-Role Party Synergy Strip */}
+                            {(() => {
+                                const counts: Record<AzitMercRoleLabel, number> = {
+                                    탱커: 0,
+                                    딜러: 0,
+                                    원거리: 0,
+                                    마법: 0,
+                                    힐러: 0,
+                                };
+                                for (const code of selectedParty) {
+                                    const rec = mercRecordMap.get(code);
+                                    const cat = mercCatalogMap.get(code);
+                                    const b = getMercRoleBadge(
+                                        rec?.combatRole ?? cat?.combatRole ?? cat?.role ?? code
+                                    );
+                                    counts[b.label] = (counts[b.label] ?? 0) + 1;
+                                }
+                                const balanced = counts['탱커'] > 0 && counts['힐러'] > 0;
+                                return (
+                                    <div
+                                        data-testid="tower-role-synergy"
+                                        className={`p-2 rounded-xl border text-[10px] space-y-1 ${
+                                            balanced
+                                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                : 'bg-slate-50 border-slate-200 text-slate-700'
+                                        }`}
+                                    >
+                                        <div className="flex flex-wrap items-center gap-1">
+                                            {TOWER_ROLE_ORDER.map((rLabel) => {
+                                                const b = getMercRoleBadge(rLabel);
+                                                const active = counts[rLabel] > 0;
+                                                return (
+                                                    <span
+                                                        key={`tower-syn-${rLabel}`}
+                                                        className={`px-1.5 py-0.5 rounded border text-[9.5px] font-black ${
+                                                            active
+                                                                ? `${b.bgClass} ${b.textClass} ${b.borderClass}`
+                                                                : 'bg-white text-slate-400 border-slate-200'
+                                                        }`}
+                                                    >
+                                                        {b.emoji} {rLabel}
+                                                        {active ? `×${counts[rLabel]}` : ''}
+                                                    </span>
+                                                );
+                                            })}
+                                        </div>
+                                        <div className="font-bold">
+                                            {selectedParty.length === 0
+                                                ? '용병을 선택해 파티를 편성하세요.'
+                                                : balanced
+                                                  ? '🛡️ 탱커·✨ 힐러 시너지 활성 — 고층 공략 안정성 상승!'
+                                                  : '💡 탱커(레오)·힐러(세레나)·화력 역할 조합 시 고층 돌파가 유리합니다.'}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
+
                             {/* Manual Living Mercenary Selection */}
                             {gameState.mercenaries.length === 0 ? (
                                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-center space-y-2">
@@ -813,6 +1078,10 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
                                     {gameState.mercenaries.map((merc) => {
                                         const cat = mercCatalogMap.get(merc.mercCode);
+                                        const roleBadge = getMercRoleBadge(
+                                            merc.combatRole ?? cat?.combatRole ?? cat?.role ?? merc.mercCode
+                                        );
+                                        const upgradeLevel = merc.upgradeLevel ?? 0;
                                         const isPicked = selectedParty.includes(merc.mercCode);
                                         const isDead = merc.status === 'dead';
                                         const isExpedition = merc.status === 'expedition';
@@ -836,15 +1105,29 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                                             >
                                                 <span className="text-base shrink-0">{cat?.emoji ?? '⚔️'}</span>
                                                 <div className="flex-1 min-w-0">
-                                                    <div className="text-[11px] font-black truncate">
-                                                        {cat?.name ?? merc.mercCode} Lv.{merc.level}
+                                                    <div className="text-[11px] font-black truncate flex items-center gap-1">
+                                                        <span className="truncate">
+                                                            {cat?.name ?? merc.mercCode} Lv.{merc.level}
+                                                        </span>
+                                                        {upgradeLevel > 0 && (
+                                                            <span className="px-1 rounded bg-cyan-600 text-white text-[9px] font-mono shrink-0">
+                                                                +{upgradeLevel}
+                                                            </span>
+                                                        )}
                                                     </div>
-                                                    <div className="text-[10px] font-bold truncate">
-                                                        {isDead
-                                                            ? '💀 전투불능 (부활 필요)'
-                                                            : isExpedition
-                                                              ? '⚔️ 원정 출정 중'
-                                                              : `전투력 ${merc.power.toLocaleString()}`}
+                                                    <div className="text-[10px] font-bold truncate flex items-center gap-1 mt-0.5">
+                                                        <span
+                                                            className={`px-1 rounded text-[9px] font-black shrink-0 ${roleBadge.bgClass} ${roleBadge.textClass}`}
+                                                        >
+                                                            {roleBadge.label}
+                                                        </span>
+                                                        <span className="truncate">
+                                                            {isDead
+                                                                ? '💀 전투불능'
+                                                                : isExpedition
+                                                                  ? '⚔️ 원정 중'
+                                                                  : `전투력 ${merc.power.toLocaleString()}`}
+                                                        </span>
                                                     </div>
                                                 </div>
                                                 {!isBlocked && (

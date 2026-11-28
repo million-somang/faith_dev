@@ -3,9 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type {
     AzitCombatFrame,
-    AzitCombatFrameUnit,
     AzitCombatStatusKind,
-    AzitCombatVfxEvent,
     AzitCropId,
     AzitFullGameState,
     AzitItemId,
@@ -14,15 +12,28 @@ import type {
     AzitTowerBattleResponse,
     AzitTowerThemeId,
 } from '@/types/azit-game.types';
-import { ARENA_HEIGHT, ARENA_WIDTH, MAX_TOWER_FLOOR } from '@/types/azit-game.types';
+import {
+    ARENA_HEIGHT,
+    ARENA_WIDTH,
+    COMBAT_TICK_MS,
+    MAX_TOWER_FLOOR,
+} from '@/types/azit-game.types';
 import { interpolateCombatFrame } from '@/utils/azitCombatEngine';
+import {
+    drawDetailedMonster,
+    getUnitOverheadOffsetY,
+} from '@/utils/azitMonsterRenderer';
+import {
+    drawUnitNameplate,
+    drawVfxEvent,
+} from '@/utils/azitBattleCanvasRenderer';
 import {
     getItemVisualMeta,
     getMercCombatVisual,
+    getMercRoleBadge,
     getMercSpriteMeta,
     getMonsterVisual,
     getTowerThemeMeta,
-    type AzitMonsterVisualMeta,
     type AzitTowerThemeMeta,
 } from '@/data/azitCharacterAssets';
 
@@ -70,28 +81,6 @@ function resolveThemeIdByFloor(floor: number): AzitTowerThemeId {
     if (floor <= 120) return 'tower-3-obsidian';
     if (floor <= 160) return 'tower-4-wyvern';
     return 'tower-5-abyss';
-}
-
-function drawRoundedRect(
-    ctx: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    w: number,
-    h: number,
-    r: number
-) {
-    const radius = Math.min(r, w / 2, h / 2);
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y);
-    ctx.lineTo(x + w - radius, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-    ctx.lineTo(x + w, y + h - radius);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-    ctx.lineTo(x + radius, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-    ctx.lineTo(x, y + radius);
-    ctx.quadraticCurveTo(x, y, x + radius, y);
-    ctx.closePath();
 }
 
 function drawTowerArenaBackground(
@@ -195,274 +184,6 @@ function drawTowerArenaBackground(
         ctx.beginPath();
         ctx.arc(px, py, theme.particleKind === 'leaves' ? 3 : 2.1, 0, Math.PI * 2);
         ctx.fill();
-    }
-    ctx.restore();
-}
-
-function drawMonsterShape(
-    ctx: CanvasRenderingContext2D,
-    visual: AzitMonsterVisualMeta,
-    unit: AzitCombatFrameUnit,
-    timeSec: number
-) {
-    const r = 18 * visual.scale;
-    const pulse = Math.sin(timeSec * 5 + unit.x * 0.05);
-
-    if (visual.isBoss) {
-        ctx.save();
-        ctx.strokeStyle = visual.auraColor;
-        ctx.lineWidth = 2.4;
-        ctx.globalAlpha = 0.55 + pulse * 0.2;
-        ctx.beginPath();
-        ctx.ellipse(0, 2, r + 9, (r + 9) * 0.42, 0, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
-    }
-
-    ctx.save();
-    ctx.scale(unit.facing, 1);
-
-    switch (visual.shape) {
-        case 'slime': {
-            const squash = 1 + pulse * 0.06;
-            ctx.fillStyle = visual.primaryColor;
-            ctx.strokeStyle = visual.secondaryColor;
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.ellipse(0, -r * 0.52, r * squash, (r * 0.78) / squash, 0, Math.PI, 0, false);
-            ctx.quadraticCurveTo(r * squash, 2, 0, 2);
-            ctx.quadraticCurveTo(-r * squash, 2, -r * squash, -r * 0.52);
-            ctx.fill();
-            ctx.stroke();
-            break;
-        }
-        case 'goblin':
-        case 'skeleton':
-        case 'knight': {
-            ctx.fillStyle = visual.secondaryColor;
-            drawRoundedRect(ctx, -r * 0.55, -r * 1.45, r * 1.1, r * 1.25, 6);
-            ctx.fill();
-            ctx.fillStyle = visual.primaryColor;
-            ctx.beginPath();
-            ctx.arc(0, -r * 1.65, r * 0.52, 0, Math.PI * 2);
-            ctx.fill();
-            if (visual.shape === 'goblin') {
-                ctx.beginPath();
-                ctx.moveTo(-r * 0.48, -r * 1.68);
-                ctx.lineTo(-r * 0.9, -r * 1.9);
-                ctx.lineTo(-r * 0.35, -r * 1.45);
-                ctx.fill();
-            }
-            if (visual.shape === 'knight') {
-                ctx.fillStyle = visual.auraColor;
-                ctx.fillRect(-r * 0.78, -r * 1.35, r * 0.35, r * 0.85);
-            }
-            break;
-        }
-        case 'spirit':
-        case 'mage': {
-            const floatY = Math.sin(timeSec * 4) * 4;
-            ctx.translate(0, floatY);
-            ctx.fillStyle = visual.primaryColor;
-            ctx.beginPath();
-            ctx.moveTo(0, -r * 2.1);
-            ctx.quadraticCurveTo(r * 0.9, -r * 1.1, r * 0.55, -4);
-            ctx.lineTo(-r * 0.55, -4);
-            ctx.quadraticCurveTo(-r * 0.9, -r * 1.1, 0, -r * 2.1);
-            ctx.fill();
-            ctx.fillStyle = visual.secondaryColor;
-            ctx.beginPath();
-            ctx.arc(0, -r * 1.45, r * 0.42, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-        case 'treant':
-        case 'golem': {
-            ctx.fillStyle = visual.secondaryColor;
-            drawRoundedRect(ctx, -r * 0.72, -r * 1.75, r * 1.44, r * 1.65, 8);
-            ctx.fill();
-            ctx.fillStyle = visual.primaryColor;
-            drawRoundedRect(ctx, -r * 0.54, -r * 1.55, r * 1.08, r * 1.1, 6);
-            ctx.fill();
-            if (visual.shape === 'treant') {
-                ctx.fillStyle = visual.auraColor;
-                ctx.beginPath();
-                ctx.arc(-6, -r * 1.85, r * 0.55, 0, Math.PI * 2);
-                ctx.arc(8, -r * 1.78, r * 0.48, 0, Math.PI * 2);
-                ctx.fill();
-            }
-            break;
-        }
-        case 'wyvern':
-        case 'dragon': {
-            const wingFlap = Math.sin(timeSec * 7) * 6;
-            ctx.fillStyle = visual.secondaryColor;
-            ctx.beginPath();
-            ctx.moveTo(-4, -r * 1.2);
-            ctx.lineTo(-r * 1.35, -r * 2.0 + wingFlap);
-            ctx.lineTo(-r * 0.85, -r * 0.7);
-            ctx.closePath();
-            ctx.fill();
-            ctx.beginPath();
-            ctx.moveTo(4, -r * 1.2);
-            ctx.lineTo(r * 1.25, -r * 1.9 + wingFlap);
-            ctx.lineTo(r * 0.75, -r * 0.7);
-            ctx.closePath();
-            ctx.fill();
-            ctx.fillStyle = visual.primaryColor;
-            drawRoundedRect(ctx, -r * 0.6, -r * 1.45, r * 1.2, r * 1.25, 10);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.arc(r * 0.25, -r * 1.65, r * 0.48, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-    }
-
-    ctx.fillStyle = visual.eyeColor;
-    ctx.beginPath();
-    ctx.arc(r * 0.12, -r * (visual.shape === 'slime' ? 0.62 : 1.58), 2.5, 0, Math.PI * 2);
-    ctx.arc(r * 0.34, -r * (visual.shape === 'slime' ? 0.62 : 1.58), 2.5, 0, Math.PI * 2);
-    ctx.fill();
-
-    if (visual.isBoss) {
-        ctx.fillStyle = '#facc15';
-        ctx.beginPath();
-        const crownY = -r * (visual.shape === 'slime' ? 1.15 : 2.15);
-        ctx.moveTo(-9, crownY);
-        ctx.lineTo(-10, crownY - 10);
-        ctx.lineTo(-3, crownY - 5);
-        ctx.lineTo(0, crownY - 12);
-        ctx.lineTo(3, crownY - 5);
-        ctx.lineTo(10, crownY - 10);
-        ctx.lineTo(9, crownY);
-        ctx.closePath();
-        ctx.fill();
-    }
-
-    ctx.restore();
-}
-
-function drawStatusDots(
-    ctx: CanvasRenderingContext2D,
-    statuses: AzitCombatStatusKind[],
-    x: number,
-    y: number
-) {
-    if (statuses.length === 0) return;
-    const colorMap: Record<AzitCombatStatusKind, string> = {
-        shield: '#38bdf8',
-        regen: '#10b981',
-        atkUp: '#f59e0b',
-        defUp: '#60a5fa',
-        defDown: '#f43f5e',
-        burn: '#f97316',
-        stun: '#fde047',
-    };
-    const startX = x - ((statuses.length - 1) * 7) / 2;
-    statuses.forEach((st, idx) => {
-        ctx.fillStyle = colorMap[st] ?? '#ffffff';
-        ctx.beginPath();
-        ctx.arc(startX + idx * 7, y, 2.7, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#0f172a';
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-    });
-}
-
-function drawVfxEvent(ctx: CanvasRenderingContext2D, fx: AzitCombatVfxEvent) {
-    ctx.save();
-    switch (fx.kind) {
-        case 'slash': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 3.2;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 18, 22, -Math.PI * 0.75, Math.PI * 0.25);
-            ctx.stroke();
-            break;
-        }
-        case 'arrow': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            ctx.moveTo(fx.fromX, fx.fromY - 22);
-            ctx.lineTo(fx.toX, fx.toY - 22);
-            ctx.stroke();
-            ctx.fillStyle = '#fef08a';
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 22, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-        case 'fireball': {
-            const mx = (fx.fromX + fx.toX) / 2;
-            const my = (fx.fromY + fx.toY) / 2 - 28;
-            const grad = ctx.createRadialGradient(mx, my, 2, mx, my, 16);
-            grad.addColorStop(0, '#fef08a');
-            grad.addColorStop(0.5, fx.color);
-            grad.addColorStop(1, 'rgba(239,68,68,0)');
-            ctx.fillStyle = grad;
-            ctx.beginPath();
-            ctx.arc(mx, my, 16, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
-        case 'heal': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 2.4;
-            ctx.beginPath();
-            ctx.ellipse(fx.toX, fx.toY, 20, 9, 0, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = '#4ade80';
-            ctx.font = 'bold 14px sans-serif';
-            ctx.textAlign = 'center';
-            ctx.fillText('✚', fx.toX, fx.toY - 36);
-            break;
-        }
-        case 'shield': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 2.4;
-            ctx.globalAlpha = 0.7;
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 20, 24, 0, Math.PI * 2);
-            ctx.stroke();
-            break;
-        }
-        case 'meteor':
-        case 'whirlwind': {
-            const rad = Math.min(72, Math.max(26, (fx.radius ?? 60) * 0.55));
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 3;
-            ctx.globalAlpha = 0.72;
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 10, rad, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.fillStyle = fx.color;
-            ctx.globalAlpha = 0.2;
-            ctx.fill();
-            break;
-        }
-        case 'dash': {
-            ctx.strokeStyle = fx.color;
-            ctx.lineWidth = 2.5;
-            ctx.setLineDash([5, 4]);
-            ctx.beginPath();
-            ctx.moveTo(fx.fromX, fx.fromY - 18);
-            ctx.lineTo(fx.toX, fx.toY - 18);
-            ctx.stroke();
-            break;
-        }
-        case 'hit':
-        case 'status': {
-            ctx.fillStyle = fx.color;
-            ctx.globalAlpha = 0.65;
-            ctx.beginPath();
-            ctx.arc(fx.toX, fx.toY - 20, 11, 0, Math.PI * 2);
-            ctx.fill();
-            break;
-        }
     }
     ctx.restore();
 }
@@ -650,31 +371,42 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                     }
 
                     const sortedUnits = [...frame.units].sort((a, b) => a.y - b.y);
+                    const vfxProgress =
+                        elapsedMsRef.current >= totalMs
+                            ? 0.5
+                            : Math.max(
+                                  0.1,
+                                  Math.min(
+                                      0.95,
+                                      (elapsedMsRef.current % COMBAT_TICK_MS) / COMBAT_TICK_MS
+                                  )
+                              );
+
                     for (const unit of sortedUnits) {
-                        const isMoving = unit.action === 'move';
-                        const isAttacking =
-                            unit.action === 'attack' ||
-                            unit.action === 'skill_main' ||
-                            unit.action === 'skill_sub';
-                        const bobY = !unit.alive
-                            ? 0
-                            : isMoving
-                              ? Math.abs(Math.sin(timeSec * 12 + unit.x * 0.04)) * -4
-                              : Math.sin(timeSec * 3.5 + unit.y * 0.04) * 1.5;
-                        const lungeX = !unit.alive ? 0 : isAttacking ? unit.facing * 5 : 0;
-
-                        ctx.save();
-                        ctx.translate(unit.x + lungeX, unit.y + bobY);
-                        if (!unit.alive) {
-                            ctx.globalAlpha = 0.35;
-                        }
-
-                        ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
-                        ctx.beginPath();
-                        ctx.ellipse(0, 4 - bobY, 18, 7, 0, 0, Math.PI * 2);
-                        ctx.fill();
-
                         if (unit.side === 'ally') {
+                            const isMoving = unit.action === 'move';
+                            const isAttacking =
+                                unit.action === 'attack' ||
+                                unit.action === 'skill_main' ||
+                                unit.action === 'skill_sub';
+                            const bobY = !unit.alive
+                                ? 0
+                                : isMoving
+                                  ? Math.abs(Math.sin(timeSec * 12 + unit.x * 0.04)) * -4
+                                  : Math.sin(timeSec * 3.5 + unit.y * 0.04) * 1.5;
+                            const lungeX = !unit.alive ? 0 : isAttacking ? unit.facing * 5 : 0;
+
+                            ctx.save();
+                            ctx.translate(unit.x + lungeX, unit.y + bobY);
+                            if (!unit.alive) {
+                                ctx.globalAlpha = 0.35;
+                            }
+
+                            ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+                            ctx.beginPath();
+                            ctx.ellipse(0, 4 - bobY, 18, 7, 0, 0, Math.PI * 2);
+                            ctx.fill();
+
                             const mercCode = unit.code as AzitMercCode;
                             const visual =
                                 getMercCombatVisual(mercCode) ?? getMercCombatVisual('merc-leo');
@@ -710,71 +442,31 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                                 ctx.textBaseline = 'middle';
                                 ctx.fillText(unit.emoji, 0, -20);
                             }
+
+                            drawUnitNameplate(ctx, unit, {
+                                overheadY: getUnitOverheadOffsetY(unit),
+                                isBoss: false,
+                            });
+                            ctx.restore();
                         } else {
                             const monsterVisual = getMonsterVisual(unit.code);
-                            drawMonsterShape(ctx, monsterVisual, unit, timeSec);
+                            const isBoss = unit.isBoss ?? monsterVisual.isBoss;
+                            ctx.save();
+                            ctx.translate(unit.x, unit.y);
+                            drawDetailedMonster(ctx, unit, monsterVisual, perfNow, vfxProgress);
+                            if (!unit.alive) {
+                                ctx.globalAlpha = 0.45;
+                            }
+                            drawUnitNameplate(ctx, unit, {
+                                overheadY: getUnitOverheadOffsetY(unit, monsterVisual),
+                                isBoss,
+                            });
+                            ctx.restore();
                         }
-
-                        // Overhead HP + Shield bar
-                        const barW = unit.side === 'enemy' ? 48 : 44;
-                        const barH = 5;
-                        const barY = -58;
-                        const hpRatio = Math.max(0, Math.min(1, unit.hp / Math.max(1, unit.maxHp)));
-                        ctx.fillStyle = 'rgba(15, 23, 42, 0.8)';
-                        drawRoundedRect(ctx, -barW / 2 - 1, barY - 1, barW + 2, barH + 2, 3);
-                        ctx.fill();
-
-                        ctx.fillStyle = unit.side === 'ally' ? '#22c55e' : '#ef4444';
-                        if (hpRatio > 0) {
-                            drawRoundedRect(ctx, -barW / 2, barY, barW * hpRatio, barH, 2.5);
-                            ctx.fill();
-                        }
-
-                        if (unit.shield > 0) {
-                            const shieldRatio = Math.min(
-                                1,
-                                unit.shield / Math.max(1, unit.maxHp * 0.5)
-                            );
-                            ctx.fillStyle = '#38bdf8';
-                            drawRoundedRect(ctx, -barW / 2, barY - 3, barW * shieldRatio, 2.5, 1.5);
-                            ctx.fill();
-                        }
-
-                        drawStatusDots(ctx, unit.statuses, 0, barY - 6);
-
-                        if (unit.alive && unit.activeSkillName) {
-                            ctx.font = 'bold 9.5px sans-serif';
-                            const labelW = Math.min(
-                                118,
-                                ctx.measureText(unit.activeSkillName).width + 12
-                            );
-                            ctx.fillStyle =
-                                unit.side === 'ally'
-                                    ? 'rgba(79, 70, 229, 0.92)'
-                                    : 'rgba(190, 18, 60, 0.92)';
-                            drawRoundedRect(ctx, -labelW / 2, barY - 22, labelW, 14, 7);
-                            ctx.fill();
-                            ctx.fillStyle = '#ffffff';
-                            ctx.textAlign = 'center';
-                            ctx.textBaseline = 'middle';
-                            ctx.fillText(unit.activeSkillName, 0, barY - 15);
-                        }
-
-                        ctx.font = 'bold 9.5px sans-serif';
-                        ctx.textAlign = 'center';
-                        ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
-                        const nameW = Math.min(96, ctx.measureText(unit.name).width + 10);
-                        drawRoundedRect(ctx, -nameW / 2, 8, nameW, 13, 6);
-                        ctx.fill();
-                        ctx.fillStyle = unit.side === 'ally' ? '#e0e7ff' : '#fecdd3';
-                        ctx.textBaseline = 'middle';
-                        ctx.fillText(unit.name, 0, 14.5);
-
-                        ctx.restore();
                     }
 
                     for (const fx of frame.effects) {
-                        drawVfxEvent(ctx, fx);
+                        drawVfxEvent(ctx, fx, vfxProgress);
                     }
 
                     popupsRef.current = popupsRef.current.filter(
@@ -839,6 +531,10 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
     const activeUnits = hudFrame?.units ?? battleResponse.frames[0]?.units ?? [];
     const allyUnits = activeUnits.filter((u) => u.side === 'ally');
     const enemyUnits = activeUnits.filter((u) => u.side === 'enemy');
+    const leadEnemyLevel = enemyUnits.reduce(
+        (mx, u) => Math.max(mx, typeof u.level === 'number' && u.level > 0 ? u.level : 1),
+        0
+    );
 
     const materialEntries = Object.entries(battleResponse.rewards.materials) as Array<
         [AzitMaterialId, number]
@@ -869,6 +565,11 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                     <h2 className="text-xs sm:text-sm font-black text-white truncate">
                         🏰 {battleResponse.floor}층 {floorSummary?.name ?? '수호전'}
                     </h2>
+                    {leadEnemyLevel > 0 && (
+                        <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-rose-500/40 text-amber-300 font-mono text-[10px] font-black shrink-0">
+                            적 Lv.{leadEnemyLevel}
+                        </span>
+                    )}
                     {floorSummary?.isBoss && (
                         <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black shrink-0">
                             {floorSummary.floorType === 'major_boss' ? '👑 대보스' : '⚔️ 보스'}
@@ -1166,11 +867,23 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                                             <span className="font-black text-slate-100 truncate">
                                                 {u.emoji} {u.name}
                                             </span>
-                                            {!u.alive && (
-                                                <span className="text-[9px] font-black text-rose-400 shrink-0">
-                                                    KO
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                <span className="px-1 rounded bg-slate-900 text-indigo-200 font-mono text-[9px] font-black">
+                                                    Lv.{u.level || 1}
                                                 </span>
-                                            )}
+                                                <span
+                                                    className={`px-1 rounded text-[8.5px] font-black ${
+                                                        getMercRoleBadge(u.combatRole ?? u.code).bgClass
+                                                    } ${getMercRoleBadge(u.combatRole ?? u.code).textClass}`}
+                                                >
+                                                    {getMercRoleBadge(u.combatRole ?? u.code).label}
+                                                </span>
+                                                {!u.alive && (
+                                                    <span className="text-[9px] font-black text-rose-400">
+                                                        KO
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
                                         <svg
                                             viewBox="0 0 100 6"
@@ -1249,13 +962,18 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                                     >
                                         <div className="flex items-center justify-between gap-1 min-w-0">
                                             <span className="font-black text-rose-100 truncate">
-                                                {u.emoji} {u.name}
+                                                {u.isBoss ? '👑 ' : ''}{u.emoji} {u.name}
                                             </span>
-                                            {!u.alive && (
-                                                <span className="text-[9px] font-black text-slate-400 shrink-0">
-                                                    처치
+                                            <div className="flex items-center gap-1 shrink-0">
+                                                <span className="px-1 rounded bg-slate-900 text-amber-300 font-mono text-[9px] font-black">
+                                                    Lv.{u.level || 1}
                                                 </span>
-                                            )}
+                                                {!u.alive && (
+                                                    <span className="text-[9px] font-black text-slate-400">
+                                                        처치
+                                                    </span>
+                                                )}
+                                            </div>
                                         </div>
                                         <svg
                                             viewBox="0 0 100 6"
@@ -1271,11 +989,27 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                                                 fill="#ef4444"
                                             />
                                         </svg>
-                                        {u.activeSkillName && (
-                                            <div className="mt-1">
-                                                <span className="px-1 rounded bg-rose-600 text-white text-[9px] font-black truncate inline-block max-w-full">
-                                                    {u.activeSkillName}
-                                                </span>
+                                        {(u.activeSkillName || u.statuses.length > 0) && (
+                                            <div className="flex flex-wrap items-center gap-1 mt-1 min-w-0">
+                                                {u.activeSkillName && (
+                                                    <span className="px-1 rounded bg-rose-600 text-white text-[9px] font-black truncate max-w-full">
+                                                        {u.activeSkillName}
+                                                    </span>
+                                                )}
+                                                {u.statuses.slice(0, 2).map((st) => {
+                                                    const meta = STATUS_BADGE_META[st];
+                                                    return (
+                                                        <span
+                                                            key={st}
+                                                            className={`px-1 rounded border text-[8.5px] font-bold ${
+                                                                meta?.cls ??
+                                                                'bg-slate-700/50 text-slate-200 border-slate-500/50'
+                                                            }`}
+                                                        >
+                                                            {meta?.label ?? String(st)}
+                                                        </span>
+                                                    );
+                                                })}
                                             </div>
                                         )}
                                     </div>
@@ -1287,6 +1021,9 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
 
                 {/* Live Battle Log */}
                 <div className="lg:col-span-4 rounded-xl bg-slate-950/90 border border-slate-800 p-2 max-h-24 overflow-y-auto space-y-0.5 text-[10px] text-slate-300 font-medium min-w-0">
+                    <div className="text-[9.5px] font-black text-indigo-300 pb-0.5 border-b border-slate-800/90">
+                        📜 전투 로그 · 쿨타임 스킬
+                    </div>
                     {battleResponse.battleLog.length === 0 ? (
                         <div className="text-slate-500 font-bold">전투 기록이 없습니다.</div>
                     ) : (
