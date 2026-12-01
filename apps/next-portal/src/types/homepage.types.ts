@@ -88,6 +88,7 @@ export const ALL_MOBILE_TAB_ITEMS: MobileTabItem[] = [
     { id: 'home', label: '홈', icon: 'fas fa-home', path: '/', color: '#2563eb' },
     { id: 'mypage', label: '마이페이지', icon: 'fas fa-user', path: '/mypage', color: '#6366f1' },
     { id: 'news', label: '뉴스', icon: 'fas fa-newspaper', path: '/news', color: '#0ea5e9' },
+    { id: 'shopping', label: '쇼핑', icon: 'fas fa-bag-shopping', path: '/shopping', color: '#e11d48' },
     { id: 'lifestyle', label: '생활도구', icon: 'fas fa-screwdriver-wrench', path: '/lifestyle', color: '#16a34a' },
     { id: 'finance', label: '금융', icon: 'fas fa-won-sign', path: '/finance', color: '#f97316' },
     { id: 'game', label: '게임', icon: 'fas fa-gamepad', path: '/game', color: '#a855f7' },

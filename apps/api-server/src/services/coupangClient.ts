@@ -38,11 +38,44 @@ interface CoupangRawProduct {
     reviewCount?: number;
 }
 
-interface CoupangDeepLinkItem {
+export interface CoupangDeepLinkItem {
     originalUrl: string;
     shortenUrl: string;
     landingUrl: string;
 }
+
+export type CoupangErrorCode =
+    | 'COUPANG_NOT_CONFIGURED'
+    | 'COUPANG_RATE_LIMITED'
+    | 'COUPANG_UPSTREAM_TIMEOUT'
+    | 'COUPANG_UPSTREAM_ERROR'
+    | 'COUPANG_BUSINESS_ERROR';
+
+export class CoupangApiError extends Error {
+    public readonly code: CoupangErrorCode;
+    public readonly httpStatus: 502 | 503;
+    public readonly upstreamStatus?: number;
+    public readonly rCode?: string;
+
+    constructor(
+        code: CoupangErrorCode,
+        message: string,
+        httpStatus: 502 | 503,
+        options?: { upstreamStatus?: number; rCode?: string; cause?: unknown }
+    ) {
+        super(message);
+        this.name = 'CoupangApiError';
+        this.code = code;
+        this.httpStatus = httpStatus;
+        this.upstreamStatus = options?.upstreamStatus;
+        this.rCode = options?.rCode;
+        if (options?.cause !== undefined) {
+            this.cause = options.cause;
+        }
+    }
+}
+
+const COUPANG_REQUEST_TIMEOUT_MS = 8000;
 
 export class CoupangPartnersClient {
     private accessKey: string;
@@ -109,7 +142,11 @@ export class CoupangPartnersClient {
         body?: Record<string, unknown>
     ): Promise<T> {
         if (!this.isConfigured()) {
-            throw new Error('Coupang API keys are not configured.');
+            throw new CoupangApiError(
+                'COUPANG_NOT_CONFIGURED',
+                '쿠팡 파트너스 API 키가 설정되어 있지 않습니다.',
+                503
+            );
         }
 
         const queryEntries = Object.entries(params)
@@ -129,44 +166,145 @@ export class CoupangPartnersClient {
         const fetchOptions: RequestInit = {
             method,
             headers,
+            signal: AbortSignal.timeout(COUPANG_REQUEST_TIMEOUT_MS),
         };
 
         if (body && method === 'POST') {
             fetchOptions.body = JSON.stringify(body);
         }
 
-        const response = await fetch(url, fetchOptions);
-        if (!response.ok) {
-            const errText = await response.text();
-            throw new Error(`Coupang API Error (${response.status}): ${errText}`);
+        let response: Response;
+        try {
+            response = await fetch(url, fetchOptions);
+        } catch (err) {
+            if (err instanceof Error && (err.name === 'TimeoutError' || err.name === 'AbortError')) {
+                throw new CoupangApiError(
+                    'COUPANG_UPSTREAM_TIMEOUT',
+                    '쿠팡 API 응답 시간이 초과되었습니다.',
+                    502,
+                    { cause: err }
+                );
+            }
+            throw new CoupangApiError(
+                'COUPANG_UPSTREAM_ERROR',
+                '쿠팡 API 네트워크 연결에 실패했습니다.',
+                502,
+                { cause: err }
+            );
         }
 
-        const json = (await response.json()) as CoupangApiResponse<T>;
+        if (!response.ok) {
+            const errText = await response.text().catch(() => '');
+            if (response.status === 429) {
+                throw new CoupangApiError(
+                    'COUPANG_RATE_LIMITED',
+                    '쿠팡 API 요청 한도를 초과했습니다. 잠시 후 다시 시도해 주세요.',
+                    503,
+                    { upstreamStatus: 429 }
+                );
+            }
+            throw new CoupangApiError(
+                'COUPANG_UPSTREAM_ERROR',
+                `쿠팡 API 오류 (${response.status}): ${errText.slice(0, 200)}`,
+                502,
+                { upstreamStatus: response.status }
+            );
+        }
+
+        let parsed: unknown;
+        try {
+            parsed = await response.json();
+        } catch (parseErr) {
+            throw new CoupangApiError(
+                'COUPANG_UPSTREAM_ERROR',
+                '쿠팡 API 응답 JSON 파싱에 실패했습니다.',
+                502,
+                { upstreamStatus: response.status, cause: parseErr }
+            );
+        }
+
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            throw new CoupangApiError(
+                'COUPANG_UPSTREAM_ERROR',
+                '쿠팡 API 응답 형식이 올바르지 않습니다.',
+                502,
+                { upstreamStatus: response.status }
+            );
+        }
+
+        const json = parsed as CoupangApiResponse<T>;
+
         if (json.rCode !== '0' && json.rCode !== 'SUCCESS') {
-            throw new Error(`Coupang Business Error [${json.rCode}]: ${json.rMessage}`);
+            if (json.rCode === '429') {
+                throw new CoupangApiError(
+                    'COUPANG_RATE_LIMITED',
+                    `쿠팡 API 요청 한도를 초과했습니다 [${json.rCode}]: ${json.rMessage}`,
+                    503,
+                    { upstreamStatus: 429, rCode: json.rCode }
+                );
+            }
+            throw new CoupangApiError(
+                'COUPANG_BUSINESS_ERROR',
+                `쿠팡 비즈니스 오류 [${json.rCode}]: ${json.rMessage}`,
+                502,
+                { rCode: json.rCode }
+            );
         }
 
         return json.data;
     }
 
-    private mapProduct(item: CoupangRawProduct, fallbackCategory?: string): CoupangProduct {
-        const productId = Number(item.productId) || 0;
-        const productPrice = typeof item.productPrice === 'number' ? item.productPrice : Number(item.productPrice) || 0;
+    private isPlainObject(value: unknown): value is Record<string, unknown> {
+        return typeof value === 'object' && value !== null && !Array.isArray(value);
+    }
+
+    private mapProduct(raw: unknown, fallbackCategory?: string): CoupangProduct | null {
+        if (!this.isPlainObject(raw)) {
+            return null;
+        }
+        const item = raw as CoupangRawProduct;
+        const productId = Number(item.productId);
+        if (!Number.isFinite(productId) || productId <= 0) {
+            return null;
+        }
+        const productName = typeof item.productName === 'string' ? item.productName.trim() : '';
+        if (!productName) {
+            return null;
+        }
+
+        const rawPrice =
+            typeof item.productPrice === 'number' ? item.productPrice : Number(item.productPrice);
+        const productPrice = Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0;
         const originalPrice =
-            typeof item.originalPrice === 'number' && item.originalPrice > 0 ? item.originalPrice : undefined;
+            typeof item.originalPrice === 'number' &&
+            Number.isFinite(item.originalPrice) &&
+            item.originalPrice > 0
+                ? item.originalPrice
+                : undefined;
         const discountRate =
-            typeof item.discountRate === 'number' && item.discountRate > 0 ? item.discountRate : undefined;
+            typeof item.discountRate === 'number' &&
+            Number.isFinite(item.discountRate) &&
+            item.discountRate > 0
+                ? item.discountRate
+                : undefined;
         const categoryName =
             typeof item.categoryName === 'string' && item.categoryName.trim()
                 ? item.categoryName.trim()
                 : fallbackCategory;
-        const rating = typeof item.rating === 'number' && item.rating > 0 ? item.rating : undefined;
+        const rating =
+            typeof item.rating === 'number' && Number.isFinite(item.rating) && item.rating > 0
+                ? item.rating
+                : undefined;
         const reviewCount =
-            typeof item.reviewCount === 'number' && item.reviewCount >= 0 ? item.reviewCount : undefined;
+            typeof item.reviewCount === 'number' &&
+            Number.isFinite(item.reviewCount) &&
+            item.reviewCount >= 0
+                ? item.reviewCount
+                : undefined;
 
         return {
             productId,
-            productName: typeof item.productName === 'string' ? item.productName : '',
+            productName,
             productPrice,
             originalPrice,
             discountRate,
@@ -178,6 +316,17 @@ export class CoupangPartnersClient {
             rating,
             reviewCount,
         };
+    }
+
+    private mapProductsArray(items: unknown[], fallbackCategory?: string): CoupangProduct[] {
+        const mapped: CoupangProduct[] = [];
+        for (const item of items) {
+            const product = this.mapProduct(item, fallbackCategory);
+            if (product) {
+                mapped.push(product);
+            }
+        }
+        return mapped;
     }
 
     /**
@@ -197,10 +346,10 @@ export class CoupangPartnersClient {
             params.subId = effectiveSubId;
         }
 
-        const res = await this.request<{ productData?: CoupangRawProduct[] }>('GET', path, params);
-        if (!res || !Array.isArray(res.productData)) return [];
+        const res = await this.request<{ productData?: unknown[] }>('GET', path, params);
+        if (!this.isPlainObject(res) || !Array.isArray(res.productData)) return [];
 
-        return res.productData.map((item) => this.mapProduct(item));
+        return this.mapProductsArray(res.productData);
     }
 
     /**
@@ -214,10 +363,10 @@ export class CoupangPartnersClient {
             params.subId = effectiveSubId;
         }
 
-        const res = await this.request<CoupangRawProduct[]>('GET', path, params);
+        const res = await this.request<unknown[]>('GET', path, params);
         if (!Array.isArray(res)) return [];
 
-        return res.map((item) => this.mapProduct(item, '골드박스 특가'));
+        return this.mapProductsArray(res, '골드박스 특가');
     }
 
     /**
@@ -234,10 +383,10 @@ export class CoupangPartnersClient {
             params.subId = effectiveSubId;
         }
 
-        const res = await this.request<CoupangRawProduct[]>('GET', path, params);
+        const res = await this.request<unknown[]>('GET', path, params);
         if (!Array.isArray(res)) return [];
 
-        return res.map((item) => this.mapProduct(item));
+        return this.mapProductsArray(res);
     }
 
     /**
@@ -253,8 +402,23 @@ export class CoupangPartnersClient {
             body.subId = effectiveSubId;
         }
 
-        const res = await this.request<CoupangDeepLinkItem[]>('POST', path, {}, body);
-        return Array.isArray(res) ? res : [];
+        const res = await this.request<unknown[]>('POST', path, {}, body);
+        if (!Array.isArray(res)) return [];
+
+        const items: CoupangDeepLinkItem[] = [];
+        for (const entry of res) {
+            if (!this.isPlainObject(entry)) continue;
+            const originalUrl = typeof entry.originalUrl === 'string' ? entry.originalUrl.trim() : '';
+            const shortenUrl = typeof entry.shortenUrl === 'string' ? entry.shortenUrl.trim() : '';
+            const landingUrl = typeof entry.landingUrl === 'string' ? entry.landingUrl.trim() : '';
+            if (!originalUrl || !shortenUrl) continue;
+            items.push({
+                originalUrl,
+                shortenUrl,
+                landingUrl: landingUrl || shortenUrl,
+            });
+        }
+        return items;
     }
 }
 

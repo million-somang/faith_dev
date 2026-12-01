@@ -37,6 +37,14 @@ const PORTAL_SHORTCUTS: ShortcutItem[] = [
     badge: 'LIVE',
   },
   {
+    label: '쇼핑',
+    href: '/shopping',
+    icon: 'fa-bag-shopping',
+    iconBg: 'bg-rose-50 border-rose-100 group-hover:bg-rose-100',
+    iconColor: 'text-rose-600',
+    badge: '특가',
+  },
+  {
     label: '생활도구',
     href: '/lifestyle',
     icon: 'fa-toolbox',
@@ -478,7 +486,7 @@ export const HomePortalTopBar: React.FC = () => {
       {/* 네이버형 1줄 퀵 바로가기 아이콘 바 */}
       <nav
         aria-label="주요 서비스 바로가기"
-        className="mt-4 flex lg:grid lg:grid-cols-8 gap-2 overflow-x-auto lg:overflow-visible snap-x hide-scrollbar pb-0.5"
+        className="mt-4 flex lg:grid lg:grid-cols-9 gap-2 overflow-x-auto lg:overflow-visible snap-x hide-scrollbar pb-0.5"
       >
         {PORTAL_SHORTCUTS.map((item) => (
           <Link

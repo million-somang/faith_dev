@@ -9,6 +9,7 @@ export const FULL_MENU_ITEMS = [
   { label: '홈', icon: 'fa-home', bg: 'bg-blue-50', color: 'text-blue-600', path: '/' },
   { label: '마이페이지', icon: 'fa-user', bg: 'bg-indigo-50', color: 'text-indigo-600', path: '/mypage' },
   { label: '뉴스', icon: 'fa-newspaper', bg: 'bg-sky-50', color: 'text-sky-600', path: '/news' },
+  { label: '쇼핑', icon: 'fa-bag-shopping', bg: 'bg-rose-50', color: 'text-rose-600', path: '/shopping' },
   { label: '생활도구', icon: 'fa-screwdriver-wrench', bg: 'bg-green-50', color: 'text-green-600', path: '/lifestyle' },
   { label: '금융', icon: 'fa-won-sign', bg: 'bg-orange-50', color: 'text-orange-600', path: '/finance' },
   { label: '게임', icon: 'fa-gamepad', bg: 'bg-purple-50', color: 'text-purple-600', path: '/game' },
@@ -80,12 +81,14 @@ export const PortalNavbar: React.FC = () => {
 
   const modeColor = activeMode === 'lounge' ? 'text-fuchsia-600' : 'text-violet-600';
   const modeBg = activeMode === 'lounge' ? 'hover:bg-fuchsia-50 hover:text-fuchsia-600' : 'hover:bg-violet-50 hover:text-violet-600';
+  const isRouteActive = (href: string) =>
+    (pathname || '') === href || (pathname || '').startsWith(`${href}/`);
 
   return (
     <header className="sticky top-0 z-50 bg-white/95 backdrop-blur-md border-b border-gray-100 shadow-[0_1px_8px_rgba(15,30,80,0.06)]">
-      <div className="max-w-6xl mx-auto px-3 sm:px-4 flex justify-between items-center h-14">
+      <div className="max-w-6xl mx-auto px-3 sm:px-4 flex justify-between items-center gap-2 h-14">
         {/* 좌측: 로고 (모바일 좌측 정렬, 햄버거 메뉴 제거) 및 데스크탑 네비게이션 */}
-        <div className="flex items-center gap-2 sm:gap-6 min-w-0">
+        <div className="flex items-center gap-2 md:gap-2.5 lg:gap-6 min-w-0 flex-1">
           <Link
             href="/"
             className="flex items-center gap-2 hover:opacity-90 transition-opacity flex-shrink-0"
@@ -103,40 +106,65 @@ export const PortalNavbar: React.FC = () => {
 
           {/* 데스크탑 네비게이션 메뉴 */}
           {activeMode === 'general' && (
-            <nav className="hidden md:flex items-center gap-1 text-sm font-bold text-gray-600">
+            <nav className="hidden md:flex items-center gap-0.5 lg:gap-1 min-w-0 overflow-x-auto hide-scrollbar text-[13px] lg:text-sm font-bold text-gray-600">
               <Link
                 href="/news"
-                className={`px-2.5 lg:px-3 py-1.5 rounded-lg ${modeBg} transition-colors`}
+                className={`px-1.5 lg:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${
+                  isRouteActive('/news') ? 'bg-violet-50 text-violet-600' : modeBg
+                }`}
               >
                 뉴스
               </Link>
               <Link
+                href="/shopping"
+                className={`px-1.5 lg:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors font-extrabold inline-flex items-center gap-1 ${
+                  isRouteActive('/shopping')
+                    ? 'bg-rose-50 text-rose-600'
+                    : 'text-rose-600 hover:bg-rose-50'
+                }`}
+              >
+                <i className="fas fa-bag-shopping text-[11px]" aria-hidden="true" />
+                <span>쇼핑</span>
+              </Link>
+              <Link
                 href="/lifestyle"
-                className={`px-2.5 lg:px-3 py-1.5 rounded-lg ${modeBg} transition-colors`}
+                className={`px-1.5 lg:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${
+                  isRouteActive('/lifestyle') ? 'bg-violet-50 text-violet-600' : modeBg
+                }`}
               >
                 생활도구
               </Link>
               <Link
                 href="/finance"
-                className={`px-2.5 lg:px-3 py-1.5 rounded-lg ${modeBg} transition-colors`}
+                className={`px-1.5 lg:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${
+                  isRouteActive('/finance') ? 'bg-violet-50 text-violet-600' : modeBg
+                }`}
               >
                 금융
               </Link>
               <Link
                 href="/game"
-                className={`px-2.5 lg:px-3 py-1.5 rounded-lg ${modeBg} transition-colors`}
+                className={`px-1.5 lg:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${
+                  isRouteActive('/game') ? 'bg-violet-50 text-violet-600' : modeBg
+                }`}
               >
                 게임
               </Link>
               <Link
                 href="/entertainment"
-                className={`px-2.5 lg:px-3 py-1.5 rounded-lg ${modeBg} transition-colors`}
+                className={`px-1.5 lg:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${
+                  isRouteActive('/entertainment') ? 'bg-violet-50 text-violet-600' : modeBg
+                }`}
               >
                 재미
               </Link>
               <Link
                 href="/guides"
-                className={`px-2.5 lg:px-3 py-1.5 rounded-lg ${modeBg} transition-colors text-teal-700 font-extrabold`}
+                className={`px-1.5 lg:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors font-extrabold ${
+                  isRouteActive('/guides')
+                    ? 'bg-teal-50 text-teal-700'
+                    : `${modeBg} text-teal-700`
+                }`}
               >
                 지식 가이드
               </Link>
@@ -200,7 +228,7 @@ export const PortalNavbar: React.FC = () => {
               </Link>
               <Link
                 href="/signup"
-                className="hidden md:inline-block text-xs font-bold px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-xs"
+                className="hidden lg:inline-block text-xs font-bold px-3 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-xs"
               >
                 회원가입
               </Link>

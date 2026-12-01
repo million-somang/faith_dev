@@ -66,6 +66,7 @@ function buildCoreSitemap(): string {
     const nowIso = new Date().toISOString();
     const entries: UrlEntry[] = [
         { loc: `${BASE_URL}/`, lastmod: nowIso, changefreq: 'daily', priority: '1.0' },
+        { loc: `${BASE_URL}/shopping`, lastmod: nowIso, changefreq: 'daily', priority: '0.95' },
         { loc: `${BASE_URL}/guides`, lastmod: nowIso, changefreq: 'weekly', priority: '1.0' },
         { loc: `${BASE_URL}/lifestyle`, lastmod: nowIso, changefreq: 'weekly', priority: '0.95' },
         { loc: `${BASE_URL}/game`, lastmod: nowIso, changefreq: 'weekly', priority: '0.95' },

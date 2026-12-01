@@ -18,7 +18,7 @@ import {
     type UpdateProductInput,
 } from '../types/shopping-admin.types.js';
 
-interface SettingsRow {
+export interface SettingsRow {
     access_key?: string | null;
     secret_key?: string | null;
     default_sub_id?: string | null;
@@ -26,6 +26,14 @@ interface SettingsRow {
     last_test_status?: string | null;
     last_test_message?: string | null;
     updated_at?: string | null;
+}
+
+export interface ResolvedCoupangCredentials {
+    accessKey: string;
+    secretKey: string;
+    defaultSubId: string;
+    source: 'db' | 'env' | 'none';
+    row: SettingsRow | null;
 }
 
 interface ProductRow {
@@ -117,11 +125,28 @@ function mapProductRow(row: ProductRow): ShoppingProductRecord {
 
 export class ShoppingAdminService {
     private static initPromise: Promise<void> | null = null;
+    private static onMutationCallbacks: Array<() => void> = [];
+
+    public static registerCacheInvalidator(cb: () => void): void {
+        if (!this.onMutationCallbacks.includes(cb)) {
+            this.onMutationCallbacks.push(cb);
+        }
+    }
+
+    private static notifyCacheInvalidation(): void {
+        for (const cb of this.onMutationCallbacks) {
+            try {
+                cb();
+            } catch {
+                /* ignore listener errors */
+            }
+        }
+    }
 
     /**
      * 모듈 최상위 기동 블로킹 없이 최초 요청 시 1회 테이블 생성
      */
-    private static async ensureTables(): Promise<void> {
+    public static async ensureTables(): Promise<void> {
         if (!this.initPromise) {
             this.initPromise = (async () => {
                 await pool.query(`
@@ -189,13 +214,7 @@ export class ShoppingAdminService {
         return res.rows[0] as SettingsRow;
     }
 
-    private static async resolveCredentials(): Promise<{
-        accessKey: string;
-        secretKey: string;
-        defaultSubId: string;
-        source: 'db' | 'env' | 'none';
-        row: SettingsRow | null;
-    }> {
+    public static async resolveCredentials(): Promise<ResolvedCoupangCredentials> {
         const row = await this.getSettingsRow();
         const dbAccess = (row?.access_key || '').trim();
         const dbSecret = (row?.secret_key || '').trim();
@@ -287,6 +306,7 @@ export class ShoppingAdminService {
             ]
         );
 
+        this.notifyCacheInvalidation();
         return this.getSettingsSummary();
     }
 
@@ -523,6 +543,9 @@ export class ShoppingAdminService {
             importedCount += 1;
         }
 
+        if (importedCount > 0) {
+            this.notifyCacheInvalidation();
+        }
         return { importedCount };
     }
 
@@ -613,6 +636,7 @@ export class ShoppingAdminService {
             `SELECT * FROM shopping_products WHERE coupang_product_id = $1`,
             [coupangProductId]
         );
+        this.notifyCacheInvalidation();
         return mapProductRow(createdRes.rows[0] as ProductRow);
     }
 
@@ -780,6 +804,7 @@ export class ShoppingAdminService {
             ]
         );
 
+        this.notifyCacheInvalidation();
         return this.getProductById(id);
     }
 
@@ -793,6 +818,7 @@ export class ShoppingAdminService {
              WHERE id = $2 AND COALESCE(is_deleted, 0) = 0`,
             [status, id]
         );
+        this.notifyCacheInvalidation();
         return this.getProductById(id);
     }
 
@@ -812,6 +838,7 @@ export class ShoppingAdminService {
              WHERE id = $1`,
             [id]
         );
+        this.notifyCacheInvalidation();
         return true;
     }
 }

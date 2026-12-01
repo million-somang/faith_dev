@@ -32,6 +32,17 @@ export const PORTAL_MENU_CATALOG: LauncherCatalogItem[] = [
         iconColor: 'sky',
     },
     {
+        catalogKey: 'portal:shopping',
+        source: 'portal',
+        name: '쇼핑 · 특가',
+        description: '쿠팡 골드박스·로켓배송 추천 상품 큐레이션',
+        categoryLabel: '포털 메뉴',
+        url: '/shopping',
+        iconType: 'fa',
+        iconValue: 'fas fa-bag-shopping',
+        iconColor: 'rose',
+    },
+    {
         catalogKey: 'portal:finance',
         source: 'portal',
         name: '금융 · 증시',

@@ -1,643 +1,1083 @@
-import { coupangClient, type CoupangProduct } from './coupangClient.js';
+import { pool } from '@faithportal/database';
+import {
+    CoupangApiError,
+    createCoupangClient,
+    type CoupangProduct,
+} from './coupangClient.js';
+import {
+    ShoppingAdminService,
+    type ResolvedCoupangCredentials,
+} from './shopping-admin.service.js';
+import {
+    ALLOWED_MALL_CATEGORIES,
+    COUPANG_OFFICIAL_CATEGORIES,
+    MALL_CATEGORIES,
+    type DisplaySectionId,
+    type MallCategoryId,
+} from '../types/shopping-admin.types.js';
+import type {
+    PublicShoppingCategory,
+    ShoppingClickInput,
+    ShoppingClickResult,
+    ShoppingDeepLinkDTO,
+    ShoppingListResult,
+    ShoppingProductDTO,
+    ShoppingProductsQuery,
+    ShoppingProductsResult,
+    ShoppingResponseMeta,
+    ShoppingSortOption,
+} from '../types/shopping.types.js';
 
-export interface ShoppingCategory {
+interface DbShoppingProductRow {
     id: number;
-    code: string;
-    name: string;
-    icon: string;
-    bannerColor: string;
-    isFeatured?: boolean;
+    coupang_product_id: string;
+    source_type: string;
+    coupang_category_id: number | null;
+    coupang_category_name: string | null;
+    mall_category: string;
+    display_section: string;
+    product_name: string;
+    product_price: number;
+    original_price: number | null;
+    discount_rate: number | null;
+    product_image: string | null;
+    product_url: string;
+    original_url: string | null;
+    is_rocket: number;
+    is_free_shipping: number;
+    rating: number | null;
+    review_count: number | null;
+    curation_point: string | null;
+    badge_tag: string | null;
+    is_pinned: number;
+    sort_order: number;
+    status: string;
+    click_count: number;
 }
 
-export const SHOPPING_CATEGORIES: ShoppingCategory[] = [
-    { id: 2000, code: 'curation', name: '✨ 신박 꿀템 & 아이디어', icon: 'fas fa-wand-magic-sparkles', bannerColor: 'from-purple-600 to-pink-600', isFeatured: true },
-    { id: 0, code: 'all', name: '전체 핫딜', icon: 'fas fa-fire', bannerColor: 'from-rose-500 to-red-600' },
-    { id: 1010, code: 'digital', name: '가전 · 디지털', icon: 'fas fa-laptop', bannerColor: 'from-blue-600 to-indigo-600' },
-    { id: 1001, code: 'food', name: '식품 · 생필품', icon: 'fas fa-utensils', bannerColor: 'from-emerald-500 to-teal-600' },
-    { id: 1020, code: 'fashion', name: '패션 · 잡화', icon: 'fas fa-tshirt', bannerColor: 'from-purple-500 to-pink-600' },
-    { id: 1030, code: 'beauty', name: '뷰티 · 스킨케어', icon: 'fas fa-spa', bannerColor: 'from-pink-500 to-rose-500' },
-    { id: 1040, code: 'home', name: '홈 · 인테리어', icon: 'fas fa-couch', bannerColor: 'from-amber-500 to-orange-600' },
-    { id: 1050, code: 'kitchen', name: '주방 꿀템', icon: 'fas fa-blender', bannerColor: 'from-orange-500 to-amber-600' },
-    { id: 1060, code: 'sports', name: '스포츠 · 레저', icon: 'fas fa-running', bannerColor: 'from-cyan-600 to-blue-700' },
-    { id: 1070, code: 'pets', name: '반려동물용품', icon: 'fas fa-paw', bannerColor: 'from-yellow-500 to-amber-600' },
-];
-
-// 정밀 Mock 상품 데이터베이스 (신박템 큐레이션 + 실속 핫딜)
-const MOCK_PRODUCTS: (CoupangProduct & { categoryId: number; tag?: string })[] = [
-    // ==========================================
-    // 0. ✨ 신박 꿀템 & 기발한 아이디어 상품 (2000)
-    // ==========================================
-    {
-        productId: 20001,
-        productName: '공중부양 3D 달 무드등 16색 리모컨 터치 조명 (자기부상 무선 충전)',
-        productPrice: 49800,
-        originalPrice: 79000,
-        discountRate: 37,
-        productImage: 'https://images.unsplash.com/photo-1532767153582-b1a0e5145009?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-levitating-moon',
-        categoryName: '신박 꿀템',
-        categoryId: 2000,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 3420,
-        tag: '화제의신박템',
-        isViral: true,
-        curationPoint: '자석으로 공중에 둥둥 떠서 360도 회전하는 마법 같은 무드등'
-    },
-    {
-        productId: 20002,
-        productName: '스마트 3in1 머그컵 워머 & 고속 무선충전기 세트 (온도 3단계 조절/방수)',
-        productPrice: 28900,
-        originalPrice: 42000,
-        discountRate: 31,
-        productImage: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-mug-warmer',
-        categoryName: '신박 꿀템',
-        categoryId: 2000,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.8,
-        reviewCount: 1890,
-        tag: '데스크꿀템',
-        isViral: true,
-        curationPoint: '커피는 하루 종일 따뜻하게 유지하고, 폰은 올려두면 고속 무선충전!'
-    },
-    {
-        productId: 20003,
-        productName: '원터치 무선 미니 진공포장기 & 비닐 자동 열선 밀봉기 (충전식 자취필수템)',
-        productPrice: 19800,
-        originalPrice: 29900,
-        discountRate: 34,
-        productImage: 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-sealer',
-        categoryName: '신박 꿀템',
-        categoryId: 2000,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 5210,
-        tag: '자취필수템',
-        isViral: true,
-        curationPoint: '먹다 남은 과자봉지나 식자재를 1초 만에 공장 출고 상태로 완벽 밀봉'
-    },
-    {
-        productId: 20004,
-        productName: '레트로 픽셀 아트 블루투스 스피커 & 감성 알람시계 (Ditoo Pro 디자인)',
-        productPrice: 79000,
-        originalPrice: 119000,
-        discountRate: 34,
-        productImage: 'https://images.unsplash.com/photo-1545454675-3531b543be5d?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-pixel-speaker',
-        categoryName: '신박 꿀템',
-        categoryId: 2000,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 5.0,
-        reviewCount: 2840,
-        tag: 'SNS대란템',
-        isViral: true,
-        curationPoint: '귀여운 픽셀 애니메이션 화면과 기계식 키보드 타건감의 명품 스피커'
-    },
-    {
-        productId: 20005,
-        productName: '초음파 다목적 미니 세척기 (안경 / 반지·귀걸이 / 면도기 3분 딥클렌징)',
-        productPrice: 24900,
-        originalPrice: 38000,
-        discountRate: 34,
-        productImage: 'https://images.unsplash.com/photo-1572635196237-14b3f281503f?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-ultrasonic-cleaner',
-        categoryName: '신박 꿀템',
-        categoryId: 2000,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.8,
-        reviewCount: 4670,
-        tag: '삶의질상승',
-        isViral: true,
-        curationPoint: '물만 붓고 버튼 누르면 안경원처럼 미세 틈새 때까지 3분 만에 싹 제거'
-    },
-    {
-        productId: 20006,
-        productName: 'AI 안면인식 자동 추적 360도 회전 스마트폰 거치대 삼각대 (앱 설치 불필요)',
-        productPrice: 31900,
-        originalPrice: 45000,
-        discountRate: 29,
-        productImage: 'https://images.unsplash.com/photo-1583394838336-acd977736f90?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-ai-tracker',
-        categoryName: '신박 꿀템',
-        categoryId: 2000,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 1780,
-        tag: '크리에이터꿀템',
-        isViral: true,
-        curationPoint: '내가 움직이는 방향을 카메라가 자동으로 인식해 부드럽게 360도 따라옴'
-    },
-    {
-        productId: 20007,
-        productName: '차량용 3단 확장 컵홀더 & 360도 회전 간이 식사 트레이 테이블',
-        productPrice: 22800,
-        originalPrice: 34000,
-        discountRate: 33,
-        productImage: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-car-tray',
-        categoryName: '신박 꿀템',
-        categoryId: 2000,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.7,
-        reviewCount: 3120,
-        tag: '차량필수템',
-        isViral: true,
-        curationPoint: '컵홀더 하나로 대용량 텀블러 2개 거치와 차 안 식사 테이블까지 완성'
-    },
-
-    // ==========================================
-    // 1. 가전 · 디지털 (1010)
-    // ==========================================
-    {
-        productId: 10101,
-        productName: '삼성전자 갤럭시북4 프로 16인치 인텔 코어 울트라7 (32GB SSD 1TB) 문스톤그레이',
-        productPrice: 1890000,
-        originalPrice: 2290000,
-        discountRate: 17,
-        productImage: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-galaxybook',
-        categoryName: '가전 · 디지털',
-        categoryId: 1010,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 1420,
-        tag: '베스트셀러'
-    },
-    {
-        productId: 10102,
-        productName: 'Apple 2024 맥북 에어 13 M3 칩셋 (8코어 CPU / 10코어 GPU) 미드나이트 512GB',
-        productPrice: 1590000,
-        originalPrice: 1790000,
-        discountRate: 11,
-        productImage: 'https://images.unsplash.com/photo-1611186871348-b1ce696e52c9?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-macbookair',
-        categoryName: '가전 · 디지털',
-        categoryId: 1010,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 5.0,
-        reviewCount: 3840,
-        tag: '로켓와우'
-    },
-    {
-        productId: 10103,
-        productName: '소니 WH-1000XM5 프리미엄 무선 노이즈 캔슬링 블루투스 헤드폰 블랙',
-        productPrice: 398000,
-        originalPrice: 479000,
-        discountRate: 17,
-        productImage: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-sonywh1000',
-        categoryName: '가전 · 디지털',
-        categoryId: 1010,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.8,
-        reviewCount: 2210,
-        tag: '핫딜'
-    },
-    {
-        productId: 10104,
-        productName: 'LG전자 울트라기어 27인치 QHD 나노IPS 165Hz 게이밍 모니터 27GP850',
-        productPrice: 429000,
-        originalPrice: 519000,
-        discountRate: 17,
-        productImage: 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-lgmonitor',
-        categoryName: '가전 · 디지털',
-        categoryId: 1010,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 890,
-    },
-
-    // ==========================================
-    // 2. 식품 · 생필품 (1001)
-    // ==========================================
-    {
-        productId: 10011,
-        productName: '곰곰 무농약 신선 샐러드 채소 믹스 패밀리팩 1kg (로켓프레시)',
-        productPrice: 9900,
-        originalPrice: 12900,
-        discountRate: 23,
-        productImage: 'https://images.unsplash.com/photo-1540420773420-3366772f4999?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-salad',
-        categoryName: '식품 · 생필품',
-        categoryId: 1001,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.7,
-        reviewCount: 9540,
-        tag: '로켓프레시'
-    },
-    {
-        productId: 10012,
-        productName: '삼다수 먹는샘물 2L x 12병 (가정배송 특가팩)',
-        productPrice: 11800,
-        originalPrice: 14500,
-        discountRate: 18,
-        productImage: 'https://images.unsplash.com/photo-1548839140-29a749e1bc4e?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-water',
-        categoryName: '식품 · 생필품',
-        categoryId: 1001,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 42100,
-        tag: '베스트셀러'
-    },
-    {
-        productId: 10013,
-        productName: '네스프레소 호환 스타벅스 커피 캡슐 버라이어티 팩 80개입',
-        productPrice: 48900,
-        originalPrice: 58000,
-        discountRate: 15,
-        productImage: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-starbucks',
-        categoryName: '식품 · 생필품',
-        categoryId: 1001,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.8,
-        reviewCount: 5670,
-    },
-
-    // ==========================================
-    // 3. 패션 · 잡화 (1020)
-    // ==========================================
-    {
-        productId: 10201,
-        productName: '나이키 에어포스 1 07 올화이트 로우 스니커즈 (정품 보증 패키지)',
-        productPrice: 129000,
-        originalPrice: 139000,
-        discountRate: 7,
-        productImage: 'https://images.unsplash.com/photo-1595950653106-6c9ebd614d3a?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-airforce',
-        categoryName: '패션 · 잡화',
-        categoryId: 1020,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 7800,
-        tag: '인기상품'
-    },
-    {
-        productId: 10202,
-        productName: '샘소나이트 레드 프리미엄 비즈니스 노트북 백팩 (15.6인치 수납/방수)',
-        productPrice: 119000,
-        originalPrice: 168000,
-        discountRate: 29,
-        productImage: 'https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-samsonite',
-        categoryName: '패션 · 잡화',
-        categoryId: 1020,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.7,
-        reviewCount: 1450,
-    },
-
-    // ==========================================
-    // 4. 뷰티 · 스킨케어 (1030)
-    // ==========================================
-    {
-        productId: 10301,
-        productName: '설화수 자음2종 세트 (기초 스킨케어 정품 세트 + 선물용 쇼핑백)',
-        productPrice: 89000,
-        originalPrice: 130000,
-        discountRate: 31,
-        productImage: 'https://images.unsplash.com/photo-1571781926291-c477ebfd024b?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-sulwhasoo',
-        categoryName: '뷰티 · 스킨케어',
-        categoryId: 1030,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 11200,
-        tag: '선물추천'
-    },
-    {
-        productId: 10302,
-        productName: '다이슨 에어랩 멀티 스타일러 앤 드라이어 컴플리트 롱 (니켈/코퍼)',
-        productPrice: 659000,
-        originalPrice: 749000,
-        discountRate: 12,
-        productImage: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-dysonairwrap',
-        categoryName: '뷰티 · 스킨케어',
-        categoryId: 1030,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 6890,
-        tag: '프리미엄'
-    },
-
-    // ==========================================
-    // 5. 홈 · 인테리어 (1040)
-    // ==========================================
-    {
-        productId: 10401,
-        productName: '시디즈 T50 에어 메쉬 프리미엄 사무용 메쉬 의자 (요추 지지대 장착)',
-        productPrice: 349000,
-        originalPrice: 420000,
-        discountRate: 16,
-        productImage: 'https://images.unsplash.com/photo-1580481077197-2a40733a1e2f?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-sidiz',
-        categoryName: '홈 · 인테리어',
-        categoryId: 1040,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.8,
-        reviewCount: 4200,
-    },
-    {
-        productId: 10402,
-        productName: '필립스 휴 스마트 조명 LED 스트립 4세대 베이스팩 (2M 블루투스 연동)',
-        productPrice: 89000,
-        originalPrice: 119000,
-        discountRate: 25,
-        productImage: 'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-philipshue',
-        categoryName: '홈 · 인테리어',
-        categoryId: 1040,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.7,
-        reviewCount: 980,
-    },
-
-    // ==========================================
-    // 6. 주방 꿀템 (1050)
-    // ==========================================
-    {
-        productId: 10501,
-        productName: '닌자 블렌더 듀오 자동 스무디 믹서기 푸드 프로세서 풀세트',
-        productPrice: 179000,
-        originalPrice: 239000,
-        discountRate: 25,
-        productImage: 'https://images.unsplash.com/photo-1570222094114-d054a817e56b?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-ninja',
-        categoryName: '주방 꿀템',
-        categoryId: 1050,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.8,
-        reviewCount: 2300,
-        tag: '골드박스'
-    },
-    {
-        productId: 10502,
-        productName: '테팔 인덕션 프라이팬 28cm + 궁중팬 28cm 2종 세트 (티타늄 6X 코팅)',
-        productPrice: 62900,
-        originalPrice: 89000,
-        discountRate: 29,
-        productImage: 'https://images.unsplash.com/photo-1546868871-7041f2a55e12?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-tefal',
-        categoryName: '주방 꿀템',
-        categoryId: 1050,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 5400,
-    },
-
-    // ==========================================
-    // 7. 스포츠 · 레저 (1060)
-    // ==========================================
-    {
-        productId: 10601,
-        productName: '가민 포러너 265 GPS 프리미엄 스마트 러닝워치 블랙 (AMOLED 디스플레이)',
-        productPrice: 589000,
-        originalPrice: 649000,
-        discountRate: 9,
-        productImage: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-garmin',
-        categoryName: '스포츠 · 레저',
-        categoryId: 1060,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 1200,
-    },
-
-    // ==========================================
-    // 8. 반려동물용품 (1070)
-    // ==========================================
-    {
-        productId: 10701,
-        productName: '로얄캐닌 인도어 성묘용 건식 사료 10kg (체중 조절 및 헤어볼 케어)',
-        productPrice: 84900,
-        originalPrice: 105000,
-        discountRate: 19,
-        productImage: 'https://images.unsplash.com/photo-1583511655857-d19b40a7a54e?w=600&auto=format&fit=crop&q=80',
-        productUrl: 'https://link.coupang.com/a/sample-royalcanin',
-        categoryName: '반려동물용품',
-        categoryId: 1070,
-        isRocket: true,
-        isFreeShipping: true,
-        rating: 4.9,
-        reviewCount: 16500,
-        tag: '대용량특가'
-    }
-];
-
-// 메모리 캐시 (15분 유지)
 interface CacheEntry<T> {
     data: T;
     expiresAt: number;
+    staleUntil: number;
 }
-const memoryCache = new Map<string, CacheEntry<any>>();
 
-function getFromCache<T>(key: string): T | null {
-    const item = memoryCache.get(key);
-    if (!item) return null;
-    if (Date.now() > item.expiresAt) {
-        memoryCache.delete(key);
-        return null;
+const MAX_CACHE_ENTRIES = 200;
+const MAX_LIVE_FETCH_LIMIT = 40;
+const memoryCache = new Map<string, CacheEntry<unknown>>();
+
+function getFromCache<T>(key: string): { data: T; isStale: boolean } | null {
+    const entry = memoryCache.get(key);
+    if (!entry) return null;
+
+    const now = Date.now();
+    if (now <= entry.expiresAt) {
+        return { data: entry.data as T, isStale: false };
     }
-    return item.data;
+    if (now <= entry.staleUntil) {
+        return { data: entry.data as T, isStale: true };
+    }
+
+    memoryCache.delete(key);
+    return null;
 }
 
-function setToCache<T>(key: string, data: T, ttlMinutes = 15): void {
+function setToCache<T>(key: string, data: T, ttlMinutes = 15, staleGraceMinutes = 60): void {
+    if (memoryCache.size >= MAX_CACHE_ENTRIES && !memoryCache.has(key)) {
+        const oldestKey = memoryCache.keys().next().value;
+        if (oldestKey !== undefined) {
+            memoryCache.delete(oldestKey);
+        }
+    }
+    const now = Date.now();
     memoryCache.set(key, {
         data,
-        expiresAt: Date.now() + ttlMinutes * 60 * 1000,
+        expiresAt: now + ttlMinutes * 60_000,
+        staleUntil: now + (ttlMinutes + staleGraceMinutes) * 60_000,
     });
 }
 
+export function invalidateShoppingCache(): void {
+    memoryCache.clear();
+}
+
+export const PUBLIC_SHOPPING_CATEGORIES: PublicShoppingCategory[] = [
+    { id: 'curation', name: '신박 꿀템', icon: 'fas fa-wand-magic-sparkles', coupangCategoryId: 1016 },
+    { id: 'all', name: '전체 핫딜', icon: 'fas fa-fire', coupangCategoryId: 0 },
+    { id: 'digital', name: '가전 · 디지털', icon: 'fas fa-laptop', coupangCategoryId: 1016 },
+    { id: 'food', name: '식품 · 건강', icon: 'fas fa-utensils', coupangCategoryId: 1012 },
+    { id: 'living', name: '생활 · 주방', icon: 'fas fa-blender', coupangCategoryId: 1014 },
+    { id: 'fashion', name: '패션 · 잡화', icon: 'fas fa-tshirt', coupangCategoryId: 1001 },
+    { id: 'beauty', name: '뷰티 · 케어', icon: 'fas fa-spa', coupangCategoryId: 1010 },
+    { id: 'home', name: '홈 · 인테리어', icon: 'fas fa-couch', coupangCategoryId: 1015 },
+    { id: 'sports', name: '스포츠 · 레저', icon: 'fas fa-running', coupangCategoryId: 1017 },
+    { id: 'pets', name: '반려동물', icon: 'fas fa-paw', coupangCategoryId: 1029 },
+    { id: 'etc', name: '기타', icon: 'fas fa-box', coupangCategoryId: 1019 },
+];
+
+const MALL_CATEGORY_LABEL_MAP: Record<string, string> = Object.fromEntries(
+    MALL_CATEGORIES.map((c) => [c.id, c.label.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim()])
+);
+
+const MALL_CATEGORY_TO_OFFICIAL_ID: Record<MallCategoryId, number> = {
+    curation: 1016,
+    digital: 1016,
+    food: 1012,
+    living: 1014,
+    fashion: 1001,
+    beauty: 1010,
+    home: 1015,
+    sports: 1017,
+    pets: 1029,
+    etc: 1019,
+};
+
+const OFFICIAL_CATEGORY_MAP = new Map<number, { id: number; name: string; defaultMallCategory: MallCategoryId }>(
+    COUPANG_OFFICIAL_CATEGORIES.map((cat) => [cat.id, cat])
+);
+
+function normalizeCategoryToken(raw: string): string {
+    return raw.toLowerCase().replace(/[\s·/_-]+/g, '').trim();
+}
+
+const CATEGORY_NAME_TO_MALL = new Map<string, MallCategoryId>();
+for (const cat of COUPANG_OFFICIAL_CATEGORIES) {
+    CATEGORY_NAME_TO_MALL.set(normalizeCategoryToken(cat.name), cat.defaultMallCategory);
+}
+for (const cat of MALL_CATEGORIES) {
+    const clean = cat.label.replace(/^[^\p{L}\p{N}]+\s*/u, '').trim();
+    CATEGORY_NAME_TO_MALL.set(normalizeCategoryToken(clean), cat.id);
+}
+CATEGORY_NAME_TO_MALL.set(normalizeCategoryToken('로켓프레시'), 'food');
+CATEGORY_NAME_TO_MALL.set(normalizeCategoryToken('패션'), 'fashion');
+CATEGORY_NAME_TO_MALL.set(normalizeCategoryToken('뷰티'), 'beauty');
+CATEGORY_NAME_TO_MALL.set(normalizeCategoryToken('반려동물'), 'pets');
+CATEGORY_NAME_TO_MALL.set(normalizeCategoryToken('가전'), 'digital');
+
+function inferMallCategoryFromCategoryName(categoryName: string | undefined): MallCategoryId | null {
+    if (!categoryName || !categoryName.trim()) return null;
+    const token = normalizeCategoryToken(categoryName);
+    if (!token) return null;
+    const exact = CATEGORY_NAME_TO_MALL.get(token);
+    if (exact) return exact;
+    for (const [knownToken, mallCat] of CATEGORY_NAME_TO_MALL.entries()) {
+        if (knownToken.length >= 2 && (token.includes(knownToken) || knownToken.includes(token))) {
+            return mallCat;
+        }
+    }
+    return null;
+}
+
+function clampDiscountRate(rawDiscount: number | null | undefined, price: number, originalPrice: number | null): number {
+    let rate = 0;
+    if (typeof rawDiscount === 'number' && Number.isFinite(rawDiscount) && rawDiscount > 0) {
+        rate = Math.round(rawDiscount);
+    } else if (originalPrice !== null && originalPrice > price && originalPrice > 0) {
+        rate = Math.round(((originalPrice - price) / originalPrice) * 100);
+    }
+    return Math.min(99, Math.max(0, rate));
+}
+
+function sanitizeRating(rawRating: unknown): number | null {
+    if (rawRating === null || rawRating === undefined || rawRating === '') return null;
+    const num = typeof rawRating === 'number' ? rawRating : Number(rawRating);
+    if (!Number.isFinite(num) || num <= 0) {
+        return null;
+    }
+    return Math.min(5, Math.round(num * 10) / 10);
+}
+
+function escapeLikePattern(raw: string): string {
+    return raw.replace(/[\\%_]/g, '\\$&');
+}
+
+function mapDbRowToDto(row: DbShoppingProductRow, rank: number): ShoppingProductDTO {
+    const productPrice = Math.max(0, Math.round(Number(row.product_price) || 0));
+    const originalPrice =
+        row.original_price !== null && Number(row.original_price) > 0
+            ? Math.round(Number(row.original_price))
+            : null;
+    const mallCategory = String(row.mall_category || 'etc');
+
+    return {
+        id: Number(row.id),
+        productId: String(row.coupang_product_id),
+        productName: String(row.product_name),
+        productPrice,
+        originalPrice,
+        discountRate: clampDiscountRate(row.discount_rate, productPrice, originalPrice),
+        productImage: String(row.product_image || ''),
+        productUrl: String(row.product_url),
+        categoryName: String(
+            row.coupang_category_name || MALL_CATEGORY_LABEL_MAP[mallCategory] || '기타'
+        ),
+        mallCategory,
+        displaySection: String(row.display_section || 'general'),
+        isRocket: Boolean(row.is_rocket),
+        isFreeShipping: Boolean(row.is_free_shipping),
+        rating: sanitizeRating(row.rating),
+        reviewCount: Math.max(0, Math.round(Number(row.review_count) || 0)),
+        curationPoint: row.curation_point && row.curation_point.trim() ? row.curation_point.trim() : null,
+        badgeTag: row.badge_tag && row.badge_tag.trim() ? row.badge_tag.trim() : null,
+        isPinned: Boolean(row.is_pinned),
+        rank,
+    };
+}
+
+function mapCoupangProductToDto(
+    item: CoupangProduct,
+    resolvedMallCategory: MallCategoryId | string,
+    resolvedSection: DisplaySectionId | string,
+    fallbackCategoryName: string,
+    rank: number
+): ShoppingProductDTO {
+    const productPrice = Math.max(0, Math.round(Number(item.productPrice) || 0));
+    const originalPrice =
+        typeof item.originalPrice === 'number' && Number.isFinite(item.originalPrice) && item.originalPrice > 0
+            ? Math.round(item.originalPrice)
+            : null;
+
+    return {
+        id: null,
+        productId: String(item.productId),
+        productName: item.productName,
+        productPrice,
+        originalPrice,
+        discountRate: clampDiscountRate(item.discountRate, productPrice, originalPrice),
+        productImage: item.productImage || '',
+        productUrl: item.productUrl || '',
+        categoryName: item.categoryName || fallbackCategoryName,
+        mallCategory: resolvedMallCategory,
+        displaySection: resolvedSection,
+        isRocket: Boolean(item.isRocket),
+        isFreeShipping: Boolean(item.isFreeShipping),
+        rating: sanitizeRating(item.rating),
+        reviewCount: typeof item.reviewCount === 'number' && Number.isFinite(item.reviewCount) && item.reviewCount >= 0 ? Math.round(item.reviewCount) : 0,
+        curationPoint: item.curationPoint && item.curationPoint.trim() ? item.curationPoint.trim() : null,
+        badgeTag: resolvedSection === 'goldbox' ? '골드박스' : null,
+        isPinned: false,
+        rank,
+    };
+}
+
+function dedupeAndRankProducts(items: ShoppingProductDTO[], startRank = 1): ShoppingProductDTO[] {
+    const seen = new Set<string>();
+    const result: ShoppingProductDTO[] = [];
+    for (const item of items) {
+        if (!item.productId || seen.has(item.productId)) {
+            continue;
+        }
+        seen.add(item.productId);
+        result.push({
+            ...item,
+            rank: startRank + result.length,
+        });
+    }
+    return result;
+}
+
+function getCredentialCacheTag(creds: ResolvedCoupangCredentials): string {
+    const keyTail = creds.accessKey ? creds.accessKey.slice(-6) : 'none';
+    return `${creds.source}:${keyTail}:${creds.defaultSubId}`;
+}
+
+function extractErrorReason(err: unknown): string {
+    if (err instanceof CoupangApiError) {
+        return err.code;
+    }
+    if (err instanceof Error && err.name) {
+        return err.name;
+    }
+    return 'COUPANG_UPSTREAM_ERROR';
+}
+
+interface NormalizedCategoryFilter {
+    mode: 'all' | 'curation' | 'mall' | 'official';
+    mallCategory: MallCategoryId | 'all';
+    officialCatId: number;
+    categoryLabel: string;
+}
+
 export class ShoppingService {
-    /**
-     * 카테고리 목록 조회
-     */
-    public getCategories(): ShoppingCategory[] {
-        return SHOPPING_CATEGORIES;
+    public getCategories(): PublicShoppingCategory[] {
+        return PUBLIC_SHOPPING_CATEGORIES;
+    }
+
+    public isValidOfficialCategoryId(categoryId: number): boolean {
+        return categoryId === 0 || OFFICIAL_CATEGORY_MAP.has(categoryId);
+    }
+
+    public isValidCategory(rawCategory: string): boolean {
+        const trimmed = rawCategory.trim();
+        if (!trimmed || trimmed === 'all' || trimmed === '0') {
+            return true;
+        }
+        if (ALLOWED_MALL_CATEGORIES.has(trimmed as MallCategoryId)) {
+            return true;
+        }
+        if (/^\d+$/.test(trimmed)) {
+            return OFFICIAL_CATEGORY_MAP.has(Number(trimmed));
+        }
+        return false;
+    }
+
+    private normalizeCategoryFilter(rawCategory: string): NormalizedCategoryFilter {
+        const trimmed = rawCategory.trim();
+        if (!trimmed || trimmed === 'all' || trimmed === '0') {
+            return {
+                mode: 'all',
+                mallCategory: 'all',
+                officialCatId: 1016,
+                categoryLabel: '전체 핫딜',
+            };
+        }
+        if (trimmed === 'curation') {
+            return {
+                mode: 'curation',
+                mallCategory: 'curation',
+                officialCatId: 1016,
+                categoryLabel: '신박 꿀템',
+            };
+        }
+        if (ALLOWED_MALL_CATEGORIES.has(trimmed as MallCategoryId)) {
+            const mallCat = trimmed as MallCategoryId;
+            return {
+                mode: 'mall',
+                mallCategory: mallCat,
+                officialCatId: MALL_CATEGORY_TO_OFFICIAL_ID[mallCat],
+                categoryLabel: MALL_CATEGORY_LABEL_MAP[mallCat] || '기타',
+            };
+        }
+        const numericId = Number(trimmed);
+        const official = OFFICIAL_CATEGORY_MAP.get(numericId);
+        if (official) {
+            return {
+                mode: 'official',
+                mallCategory: official.defaultMallCategory,
+                officialCatId: official.id,
+                categoryLabel: official.name,
+            };
+        }
+        return {
+            mode: 'all',
+            mallCategory: 'all',
+            officialCatId: 1016,
+            categoryLabel: '전체 핫딜',
+        };
     }
 
     /**
-     * 상단 화제의 신박템 & 아이디어 상품 4선 조회
+     * 상단 화제의 신박템 & 아이디어 상품 조회 (DB 우선 + Live 보충)
      */
-    public async getViralCuratedProducts(limit = 4): Promise<CoupangProduct[]> {
-        const cacheKey = `viral_products_${limit}`;
-        const cached = getFromCache<CoupangProduct[]>(cacheKey);
-        if (cached) return cached;
+    public async getViralCuratedProducts(limit = 4): Promise<ShoppingListResult> {
+        const safeLimit = Number.isSafeInteger(limit) && limit >= 1 ? Math.min(limit, 12) : 4;
+        await ShoppingAdminService.ensureTables();
+        const creds = await ShoppingAdminService.resolveCredentials();
+        const isConfigured = Boolean(creds.accessKey && creds.secretKey);
+        const cacheKey = `viral:${safeLimit}:${getCredentialCacheTag(creds)}`;
 
-        const viralItems = MOCK_PRODUCTS.filter(p => p.isViral || p.categoryId === 2000).slice(0, limit);
-        setToCache(cacheKey, viralItems, 30);
-        return viralItems;
+        const cached = getFromCache<ShoppingListResult>(cacheKey);
+        if (cached && !cached.isStale) {
+            return {
+                items: cached.data.items,
+                meta: {
+                    ...cached.data.meta,
+                    source: 'cache',
+                    cached: true,
+                },
+            };
+        }
+
+        const primaryRes = await pool.query(
+            `SELECT * FROM shopping_products
+             WHERE status = 'active' AND COALESCE(is_deleted, 0) = 0
+               AND (display_section = 'viral' OR mall_category = 'curation')
+             ORDER BY is_pinned DESC, sort_order ASC, click_count DESC, id DESC
+             LIMIT $1`,
+            [safeLimit]
+        );
+        let dbItems = (primaryRes.rows as DbShoppingProductRow[]).map((row, idx) =>
+            mapDbRowToDto(row, idx + 1)
+        );
+
+        if (dbItems.length < safeLimit) {
+            const featuredRes = await pool.query(
+                `SELECT * FROM shopping_products
+                 WHERE status = 'active' AND COALESCE(is_deleted, 0) = 0
+                   AND display_section = 'featured'
+                 ORDER BY is_pinned DESC, sort_order ASC, click_count DESC, id DESC
+                 LIMIT $1`,
+                [safeLimit]
+            );
+            const featuredItems = (featuredRes.rows as DbShoppingProductRow[]).map((row, idx) =>
+                mapDbRowToDto(row, idx + 1)
+            );
+            dbItems = dedupeAndRankProducts([...dbItems, ...featuredItems]).slice(0, safeLimit);
+        }
+
+        if (dbItems.length >= safeLimit) {
+            const result: ShoppingListResult = {
+                items: dbItems,
+                meta: {
+                    source: 'db',
+                    isConfigured,
+                    isLiveApi: false,
+                    cached: false,
+                    total: dbItems.length,
+                },
+            };
+            setToCache(cacheKey, result, 15);
+            return result;
+        }
+
+        if (isConfigured) {
+            try {
+                const client = createCoupangClient(creds.accessKey, creds.secretKey, creds.defaultSubId);
+                const liveRaw = await client.getBestCategories(1016, Math.max(safeLimit, 8), creds.defaultSubId);
+                const liveDtos = liveRaw.map((item, idx) =>
+                    mapCoupangProductToDto(item, 'curation', 'viral', '신박 꿀템', idx + 1)
+                );
+                const merged = dedupeAndRankProducts([...dbItems, ...liveDtos]).slice(0, safeLimit);
+                const source = dbItems.length > 0 ? 'hybrid' : 'coupang_api';
+                const result: ShoppingListResult = {
+                    items: merged,
+                    meta: {
+                        source,
+                        isConfigured: true,
+                        isLiveApi: true,
+                        cached: false,
+                        total: merged.length,
+                    },
+                };
+                setToCache(cacheKey, result, 15);
+                return result;
+            } catch (err) {
+                const reason = extractErrorReason(err);
+                if (dbItems.length > 0) {
+                    return {
+                        items: dbItems,
+                        meta: {
+                            source: 'db',
+                            isConfigured: true,
+                            isLiveApi: false,
+                            cached: false,
+                            total: dbItems.length,
+                            reason,
+                        },
+                    };
+                }
+                if (cached && cached.isStale) {
+                    return {
+                        items: cached.data.items,
+                        meta: {
+                            ...cached.data.meta,
+                            source: 'cache',
+                            cached: true,
+                            reason,
+                        },
+                    };
+                }
+                throw err;
+            }
+        }
+
+        if (dbItems.length > 0) {
+            const result: ShoppingListResult = {
+                items: dbItems,
+                meta: {
+                    source: 'db',
+                    isConfigured: false,
+                    isLiveApi: false,
+                    cached: false,
+                    total: dbItems.length,
+                },
+            };
+            setToCache(cacheKey, result, 15);
+            return result;
+        }
+
+        return {
+            items: [],
+            meta: {
+                source: 'empty',
+                isConfigured: false,
+                isLiveApi: false,
+                cached: false,
+                total: 0,
+                reason: 'COUPANG_NOT_CONFIGURED',
+            },
+        };
     }
 
     /**
      * 오늘의 골드박스 타임세일 상품 조회
      */
-    public async getGoldBoxProducts(): Promise<CoupangProduct[]> {
-        const cacheKey = 'goldbox_products';
-        const cached = getFromCache<CoupangProduct[]>(cacheKey);
-        if (cached) return cached;
+    public async getGoldBoxProducts(limit = 20): Promise<ShoppingListResult> {
+        const safeLimit = Number.isSafeInteger(limit) && limit >= 1 ? Math.min(limit, MAX_LIVE_FETCH_LIMIT) : 20;
+        await ShoppingAdminService.ensureTables();
+        const creds = await ShoppingAdminService.resolveCredentials();
+        const isConfigured = Boolean(creds.accessKey && creds.secretKey);
+        const cacheKey = `goldbox:${safeLimit}:${getCredentialCacheTag(creds)}`;
 
-        // 실제 API 키가 있으면 호출
-        if (coupangClient.isConfigured()) {
+        const cached = getFromCache<ShoppingListResult>(cacheKey);
+        if (cached && !cached.isStale) {
+            return {
+                items: cached.data.items,
+                meta: {
+                    ...cached.data.meta,
+                    source: 'cache',
+                    cached: true,
+                },
+            };
+        }
+
+        const dbRes = await pool.query(
+            `SELECT * FROM shopping_products
+             WHERE status = 'active' AND COALESCE(is_deleted, 0) = 0
+               AND display_section = 'goldbox'
+             ORDER BY is_pinned DESC, sort_order ASC, click_count DESC, id DESC
+             LIMIT $1`,
+            [safeLimit]
+        );
+        const dbItems = (dbRes.rows as DbShoppingProductRow[]).map((row, idx) =>
+            mapDbRowToDto(row, idx + 1)
+        );
+
+        if (isConfigured) {
             try {
-                const liveData = await coupangClient.getGoldBoxProducts();
-                if (liveData && liveData.length > 0) {
-                    setToCache(cacheKey, liveData, 30);
-                    return liveData;
-                }
+                const client = createCoupangClient(creds.accessKey, creds.secretKey, creds.defaultSubId);
+                const liveRaw = await client.getGoldBoxProducts(creds.defaultSubId);
+                const liveDtos = liveRaw.map((item, idx) =>
+                    mapCoupangProductToDto(item, 'etc', 'goldbox', '골드박스 특가', idx + 1)
+                );
+                const merged = dedupeAndRankProducts([...dbItems, ...liveDtos]).slice(0, safeLimit);
+                const source = dbItems.length > 0 ? 'hybrid' : 'coupang_api';
+                const result: ShoppingListResult = {
+                    items: merged,
+                    meta: {
+                        source,
+                        isConfigured: true,
+                        isLiveApi: true,
+                        cached: false,
+                        total: merged.length,
+                    },
+                };
+                setToCache(cacheKey, result, 15);
+                return result;
             } catch (err) {
-                console.warn('[ShoppingService] Coupang GoldBox API Error, fallback to mock:', err);
+                const reason = extractErrorReason(err);
+                if (dbItems.length > 0) {
+                    return {
+                        items: dbItems,
+                        meta: {
+                            source: 'db',
+                            isConfigured: true,
+                            isLiveApi: false,
+                            cached: false,
+                            total: dbItems.length,
+                            reason,
+                        },
+                    };
+                }
+                if (cached && cached.isStale) {
+                    return {
+                        items: cached.data.items,
+                        meta: {
+                            ...cached.data.meta,
+                            source: 'cache',
+                            cached: true,
+                            reason,
+                        },
+                    };
+                }
+                throw err;
             }
         }
 
-        // Mock 데이터 중 할인율 높은 상품 4종 추출
-        const mockGold = MOCK_PRODUCTS.filter(p => (p.discountRate || 0) >= 20 && p.categoryId !== 2000).slice(0, 4);
-        setToCache(cacheKey, mockGold, 15);
-        return mockGold;
+        if (dbItems.length > 0) {
+            const result: ShoppingListResult = {
+                items: dbItems,
+                meta: {
+                    source: 'db',
+                    isConfigured: false,
+                    isLiveApi: false,
+                    cached: false,
+                    total: dbItems.length,
+                },
+            };
+            setToCache(cacheKey, result, 15);
+            return result;
+        }
+
+        return {
+            items: [],
+            meta: {
+                source: 'empty',
+                isConfigured: false,
+                isLiveApi: false,
+                cached: false,
+                total: 0,
+                reason: 'COUPANG_NOT_CONFIGURED',
+            },
+        };
     }
 
     /**
-     * 상품 목록 검색 및 필터링
+     * 카테고리별 베스트 랭킹 상품 조회
      */
-    public async getProducts(options: {
-        keyword?: string;
-        category?: string | number;
-        sort?: 'ranking' | 'discount' | 'price_asc' | 'price_desc' | 'rating';
-        page?: number;
-        limit?: number;
-    }): Promise<{ products: CoupangProduct[]; total: number; page: number; limit: number }> {
-        const { keyword = '', category = 'curation', sort = 'ranking', page = 1, limit = 20 } = options;
+    public async getBestProducts(categoryId = 0, limit = 8): Promise<ShoppingListResult> {
+        const safeLimit = Number.isSafeInteger(limit) && limit >= 1 ? Math.min(limit, MAX_LIVE_FETCH_LIMIT) : 8;
+        await ShoppingAdminService.ensureTables();
+        const creds = await ShoppingAdminService.resolveCredentials();
+        const isConfigured = Boolean(creds.accessKey && creds.secretKey);
+        const cacheKey = `best:${categoryId}:${safeLimit}:${getCredentialCacheTag(creds)}`;
 
-        const cacheKey = `products_${keyword}_${category}_${sort}_${page}_${limit}`;
-        const cached = getFromCache<{ products: CoupangProduct[]; total: number; page: number; limit: number }>(cacheKey);
-        if (cached) return cached;
+        const cached = getFromCache<ShoppingListResult>(cacheKey);
+        if (cached && !cached.isStale) {
+            return {
+                items: cached.data.items,
+                meta: {
+                    ...cached.data.meta,
+                    source: 'cache',
+                    cached: true,
+                },
+            };
+        }
 
-        // 실제 API 키가 설정되어 있고 특정 키워드 검색 시
-        if (coupangClient.isConfigured() && keyword) {
+        const official = categoryId === 0 ? undefined : OFFICIAL_CATEGORY_MAP.get(categoryId);
+        const officialCatId = official ? official.id : 1016;
+        const mallCategory = official ? official.defaultMallCategory : 'digital';
+        const fallbackLabel = official ? official.name : '베스트 상품';
+
+        const dbRes =
+            categoryId === 0
+                ? await pool.query(
+                      `SELECT * FROM shopping_products
+                       WHERE status = 'active' AND COALESCE(is_deleted, 0) = 0
+                       ORDER BY is_pinned DESC, sort_order ASC, click_count DESC, id DESC
+                       LIMIT $1`,
+                      [safeLimit]
+                  )
+                : await pool.query(
+                      `SELECT * FROM shopping_products
+                       WHERE status = 'active' AND COALESCE(is_deleted, 0) = 0
+                         AND (coupang_category_id = $1 OR mall_category = $2)
+                       ORDER BY is_pinned DESC, sort_order ASC, click_count DESC, id DESC
+                       LIMIT $3`,
+                      [officialCatId, mallCategory, safeLimit]
+                  );
+
+        const dbItems = (dbRes.rows as DbShoppingProductRow[]).map((row, idx) =>
+            mapDbRowToDto(row, idx + 1)
+        );
+
+        if (isConfigured) {
             try {
-                const liveProducts = await coupangClient.searchProducts(keyword, limit);
-                if (liveProducts && liveProducts.length > 0) {
-                    const result = {
-                        products: liveProducts,
-                        total: liveProducts.length,
-                        page,
-                        limit,
-                    };
-                    setToCache(cacheKey, result, 10);
-                    return result;
-                }
+                const client = createCoupangClient(creds.accessKey, creds.secretKey, creds.defaultSubId);
+                const liveRaw = await client.getBestCategories(
+                    officialCatId,
+                    Math.max(safeLimit, 20),
+                    creds.defaultSubId
+                );
+                const liveDtos = liveRaw.map((item, idx) =>
+                    mapCoupangProductToDto(item, mallCategory, 'general', fallbackLabel, idx + 1)
+                );
+                const merged = dedupeAndRankProducts([...dbItems, ...liveDtos]).slice(0, safeLimit);
+                const source = dbItems.length > 0 ? 'hybrid' : 'coupang_api';
+                const result: ShoppingListResult = {
+                    items: merged,
+                    meta: {
+                        source,
+                        isConfigured: true,
+                        isLiveApi: true,
+                        cached: false,
+                        total: merged.length,
+                    },
+                };
+                setToCache(cacheKey, result, 15);
+                return result;
             } catch (err) {
-                console.warn('[ShoppingService] Coupang Search API Error, fallback to mock:', err);
+                const reason = extractErrorReason(err);
+                if (dbItems.length > 0) {
+                    return {
+                        items: dbItems,
+                        meta: {
+                            source: 'db',
+                            isConfigured: true,
+                            isLiveApi: false,
+                            cached: false,
+                            total: dbItems.length,
+                            reason,
+                        },
+                    };
+                }
+                if (cached && cached.isStale) {
+                    return {
+                        items: cached.data.items,
+                        meta: {
+                            ...cached.data.meta,
+                            source: 'cache',
+                            cached: true,
+                            reason,
+                        },
+                    };
+                }
+                throw err;
             }
         }
 
-        // Mock 데이터 필터링 엔진
-        let list = [...MOCK_PRODUCTS];
-
-        // 1. 카테고리 필터링
-        if (category === 'curation' || category === 2000 || category === '2000') {
-            list = list.filter(p => p.categoryId === 2000 || p.isViral);
-        } else if (category && category !== 'all' && category !== '0') {
-            const catId = Number(category);
-            list = list.filter(p => p.categoryId === catId);
+        if (dbItems.length > 0) {
+            const result: ShoppingListResult = {
+                items: dbItems,
+                meta: {
+                    source: 'db',
+                    isConfigured: false,
+                    isLiveApi: false,
+                    cached: false,
+                    total: dbItems.length,
+                },
+            };
+            setToCache(cacheKey, result, 15);
+            return result;
         }
 
-        // 2. 키워드 필터링
-        if (keyword.trim()) {
-            const q = keyword.trim().toLowerCase();
-            list = list.filter(p => 
-                p.productName.toLowerCase().includes(q) || 
-                (p.categoryName && p.categoryName.toLowerCase().includes(q)) ||
-                (p.curationPoint && p.curationPoint.toLowerCase().includes(q))
+        return {
+            items: [],
+            meta: {
+                source: 'empty',
+                isConfigured: false,
+                isLiveApi: false,
+                cached: false,
+                total: 0,
+                reason: 'COUPANG_NOT_CONFIGURED',
+            },
+        };
+    }
+
+    /**
+     * 상품 목록 검색, 카테고리/로켓 필터링, 정렬 및 페이지네이션
+     */
+    public async getProducts(query: ShoppingProductsQuery): Promise<ShoppingProductsResult> {
+        await ShoppingAdminService.ensureTables();
+        const creds = await ShoppingAdminService.resolveCredentials();
+        const isConfigured = Boolean(creds.accessKey && creds.secretKey);
+        const keyword = query.keyword.trim();
+        const normalizedCategory = this.normalizeCategoryFilter(query.category);
+        const credTag = getCredentialCacheTag(creds);
+        const cacheKey = `products:${keyword}:${query.category}:${query.sort}:${query.rocketOnly ? 1 : 0}:${query.page}:${query.limit}:${credTag}`;
+
+        const cached = getFromCache<ShoppingProductsResult>(cacheKey);
+        if (cached && !cached.isStale) {
+            return {
+                items: cached.data.items,
+                meta: {
+                    ...cached.data.meta,
+                    source: 'cache',
+                    cached: true,
+                },
+            };
+        }
+
+        const conditions: string[] = [`status = 'active'`, `COALESCE(is_deleted, 0) = 0`];
+        const params: Array<string | number> = [];
+
+        if (normalizedCategory.mode === 'curation') {
+            conditions.push(`(mall_category = 'curation' OR display_section IN ('viral', 'featured'))`);
+        } else if (normalizedCategory.mode === 'mall') {
+            params.push(normalizedCategory.mallCategory);
+            conditions.push(`mall_category = $${params.length}`);
+        } else if (normalizedCategory.mode === 'official') {
+            params.push(normalizedCategory.officialCatId);
+            const catIdIdx = params.length;
+            params.push(normalizedCategory.mallCategory);
+            const mallIdx = params.length;
+            conditions.push(`(coupang_category_id = $${catIdIdx} OR mall_category = $${mallIdx})`);
+        }
+
+        if (query.rocketOnly) {
+            conditions.push(`is_rocket = 1`);
+        }
+
+        if (keyword) {
+            const escaped = `%${escapeLikePattern(keyword.toLowerCase())}%`;
+            params.push(escaped);
+            const idx1 = params.length;
+            params.push(escaped);
+            const idx2 = params.length;
+            params.push(escaped);
+            const idx3 = params.length;
+            conditions.push(
+                `(LOWER(product_name) LIKE $${idx1} ESCAPE '\\' OR LOWER(COALESCE(curation_point, '')) LIKE $${idx2} ESCAPE '\\' OR LOWER(COALESCE(badge_tag, '')) LIKE $${idx3} ESCAPE '\\')`
             );
         }
 
-        // 3. 정렬
-        if (sort === 'discount') {
-            list.sort((a, b) => (b.discountRate || 0) - (a.discountRate || 0));
-        } else if (sort === 'price_asc') {
-            list.sort((a, b) => a.productPrice - b.productPrice);
-        } else if (sort === 'price_desc') {
-            list.sort((a, b) => b.productPrice - a.productPrice);
-        } else if (sort === 'rating') {
-            list.sort((a, b) => (b.rating || 0) - (a.rating || 0) || (b.reviewCount || 0) - (a.reviewCount || 0));
-        } else {
-            // ranking (기본 추천순)
-            list.sort((a, b) => (b.reviewCount || 0) - (a.reviewCount || 0));
-        }
+        const dbOrderBy = this.getDbOrderByClause(query.sort);
+        const safePage = Number.isSafeInteger(query.page) && query.page >= 1 ? query.page : 1;
+        const safeLimit = Number.isSafeInteger(query.limit) && query.limit >= 1 ? Math.min(query.limit, MAX_LIVE_FETCH_LIMIT) : 20;
+        const rawRequestedLimit = safePage * safeLimit;
+        const dbFetchLimit =
+            Number.isFinite(rawRequestedLimit) && rawRequestedLimit <= Number.MAX_SAFE_INTEGER
+                ? Math.min(100_000, Math.max(1000, rawRequestedLimit))
+                : 100_000;
+        params.push(dbFetchLimit);
+        const limitIdx = params.length;
 
-        // 4. 페이지네이션
-        const total = list.length;
-        const startIndex = (page - 1) * limit;
-        const pagedProducts = list.slice(startIndex, startIndex + limit);
+        const dbRes = await pool.query(
+            `SELECT * FROM shopping_products
+             WHERE ${conditions.join(' AND ')}
+             ORDER BY ${dbOrderBy}
+             LIMIT $${limitIdx}`,
+            params
+        );
+        const dbItems = (dbRes.rows as DbShoppingProductRow[]).map((row, idx) =>
+            mapDbRowToDto(row, idx + 1)
+        );
 
-        const result = {
-            products: pagedProducts,
-            total,
-            page,
-            limit,
-        };
+        let liveItems: ShoppingProductDTO[] = [];
+        let usedLiveApi = false;
+        let liveErrorReason: string | undefined;
 
-        setToCache(cacheKey, result, 10);
-        return result;
-    }
+        const shouldFetchLive =
+            isConfigured && (keyword.length > 0 || dbItems.length < MAX_LIVE_FETCH_LIMIT);
 
-    /**
-     * 카테고리별 베스트 랭킹 상품
-     */
-    public async getBestProducts(categoryId: number, limit = 8): Promise<CoupangProduct[]> {
-        const cacheKey = `best_${categoryId}_${limit}`;
-        const cached = getFromCache<CoupangProduct[]>(cacheKey);
-        if (cached) return cached;
+        if (shouldFetchLive) {
+            const rawLiveKey = keyword
+                ? `raw:search:${keyword}:${credTag}`
+                : `raw:best:${normalizedCategory.officialCatId}:${credTag}`;
+            const cachedRawLive = getFromCache<CoupangProduct[]>(rawLiveKey);
 
-        if (coupangClient.isConfigured()) {
             try {
-                const liveData = await coupangClient.getBestCategories(categoryId, limit);
-                if (liveData && liveData.length > 0) {
-                    setToCache(cacheKey, liveData, 30);
-                    return liveData;
+                let rawProducts: CoupangProduct[];
+                if (cachedRawLive && !cachedRawLive.isStale) {
+                    rawProducts = cachedRawLive.data;
+                } else {
+                    const client = createCoupangClient(creds.accessKey, creds.secretKey, creds.defaultSubId);
+                    rawProducts = keyword
+                        ? await client.searchProducts(keyword, MAX_LIVE_FETCH_LIMIT, creds.defaultSubId)
+                        : await client.getBestCategories(normalizedCategory.officialCatId, MAX_LIVE_FETCH_LIMIT, creds.defaultSubId);
+                    setToCache(rawLiveKey, rawProducts, keyword ? 10 : 15);
                 }
+
+                const targetMallCategory =
+                    normalizedCategory.mallCategory === 'all' ? 'etc' : normalizedCategory.mallCategory;
+                const targetSection = normalizedCategory.mode === 'curation' ? 'viral' : 'general';
+
+                const mappedLiveItems: ShoppingProductDTO[] = [];
+                for (let idx = 0; idx < rawProducts.length; idx += 1) {
+                    const item = rawProducts[idx]!;
+                    const inferredCategory = keyword
+                        ? inferMallCategoryFromCategoryName(item.categoryName)
+                        : null;
+                    if (
+                        keyword &&
+                        (normalizedCategory.mode === 'mall' || normalizedCategory.mode === 'official') &&
+                        inferredCategory !== null &&
+                        inferredCategory !== normalizedCategory.mallCategory
+                    ) {
+                        continue;
+                    }
+                    const resolvedMallCategory =
+                        normalizedCategory.mode === 'curation'
+                            ? 'curation'
+                            : inferredCategory ?? targetMallCategory;
+                    mappedLiveItems.push(
+                        mapCoupangProductToDto(
+                            item,
+                            resolvedMallCategory,
+                            targetSection,
+                            normalizedCategory.categoryLabel,
+                            idx + 1
+                        )
+                    );
+                }
+                liveItems = mappedLiveItems;
+                usedLiveApi = true;
             } catch (err) {
-                console.warn('[ShoppingService] Coupang Best API Error, fallback to mock:', err);
+                liveErrorReason = extractErrorReason(err);
+                if (dbItems.length === 0) {
+                    if (cached && cached.isStale) {
+                        return {
+                            items: cached.data.items,
+                            meta: {
+                                ...cached.data.meta,
+                                source: 'cache',
+                                cached: true,
+                                reason: liveErrorReason,
+                            },
+                        };
+                    }
+                    throw err;
+                }
             }
         }
 
-        const filtered = categoryId === 0 
-            ? MOCK_PRODUCTS 
-            : MOCK_PRODUCTS.filter(p => p.categoryId === categoryId);
-        
-        const sorted = [...filtered].sort((a, b) => (b.rating || 0) - (a.rating || 0)).slice(0, limit);
-        setToCache(cacheKey, sorted, 15);
-        return sorted;
+        let merged = dedupeAndRankProducts([...dbItems, ...liveItems]);
+        if (query.rocketOnly) {
+            merged = merged.filter((item) => item.isRocket);
+        }
+
+        merged = this.sortProducts(merged, query.sort);
+
+        const total = merged.length;
+        const start = (query.page - 1) * query.limit;
+        const paged = merged.slice(start, start + query.limit).map((item, idx) => ({
+            ...item,
+            rank: start + idx + 1,
+        }));
+        const hasMore = start + paged.length < total;
+
+        let source: ShoppingResponseMeta['source'];
+        let reason: string | undefined = liveErrorReason;
+        if (total === 0 && !isConfigured && !usedLiveApi) {
+            source = 'empty';
+            reason = 'COUPANG_NOT_CONFIGURED';
+        } else if (usedLiveApi && dbItems.length > 0) {
+            source = 'hybrid';
+        } else if (usedLiveApi) {
+            source = 'coupang_api';
+        } else if (dbItems.length > 0) {
+            source = 'db';
+        } else {
+            source = 'empty';
+        }
+
+        const result: ShoppingProductsResult = {
+            items: paged,
+            meta: {
+                source,
+                isConfigured,
+                isLiveApi: usedLiveApi,
+                cached: false,
+                total,
+                page: query.page,
+                limit: query.limit,
+                hasMore,
+                ...(reason ? { reason } : {}),
+            },
+        };
+
+        if (!liveErrorReason && (source !== 'empty' || isConfigured)) {
+            setToCache(cacheKey, result, 10);
+        }
+
+        return result;
+    }
+
+    private getDbOrderByClause(sort: ShoppingSortOption): string {
+        if (sort === 'price_asc') {
+            return 'product_price ASC, id DESC';
+        }
+        if (sort === 'price_desc') {
+            return 'product_price DESC, id DESC';
+        }
+        if (sort === 'discount') {
+            return `CASE
+                WHEN discount_rate IS NOT NULL AND discount_rate > 0 THEN discount_rate
+                WHEN original_price IS NOT NULL AND original_price > product_price AND original_price > 0
+                    THEN ROUND(((original_price - product_price) * 100.0) / original_price)
+                ELSE 0
+            END DESC, product_price ASC, id DESC`;
+        }
+        if (sort === 'rating') {
+            return 'COALESCE(rating, 0) DESC, COALESCE(review_count, 0) DESC, id DESC';
+        }
+        return 'is_pinned DESC, sort_order ASC, click_count DESC, id DESC';
+    }
+
+    private sortProducts(items: ShoppingProductDTO[], sort: ShoppingSortOption): ShoppingProductDTO[] {
+        const copy = [...items];
+        if (sort === 'discount') {
+            copy.sort((a, b) => b.discountRate - a.discountRate || a.productPrice - b.productPrice);
+            return copy;
+        }
+        if (sort === 'price_asc') {
+            copy.sort((a, b) => a.productPrice - b.productPrice);
+            return copy;
+        }
+        if (sort === 'price_desc') {
+            copy.sort((a, b) => b.productPrice - a.productPrice);
+            return copy;
+        }
+        if (sort === 'rating') {
+            copy.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0) || b.reviewCount - a.reviewCount);
+            return copy;
+        }
+        // 'ranking': keep pinned DB items first, then preserve DB order or higher reviewCount
+        copy.sort((a, b) => {
+            if (a.isPinned !== b.isPinned) {
+                return a.isPinned ? -1 : 1;
+            }
+            if (a.id !== null && b.id === null) return -1;
+            if (a.id === null && b.id !== null) return 1;
+            if (a.id !== null && b.id !== null) {
+                return a.rank - b.rank;
+            }
+            return b.reviewCount - a.reviewCount || a.rank - b.rank;
+        });
+        return copy;
+    }
+
+    /**
+     * 상품 클릭 수 추적 (Soft Delete / hidden 상품 제외)
+     */
+    public async recordClick(input: ShoppingClickInput): Promise<ShoppingClickResult> {
+        await ShoppingAdminService.ensureTables();
+
+        if (input.id !== undefined && input.productId) {
+            const res = await pool.query(
+                `UPDATE shopping_products
+                 SET click_count = COALESCE(click_count, 0) + 1,
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE id = $1 AND coupang_product_id = $2
+                   AND status = 'active' AND COALESCE(is_deleted, 0) = 0`,
+                [input.id, input.productId]
+            );
+            return { recorded: res.rowCount > 0 };
+        }
+
+        if (input.id !== undefined) {
+            const res = await pool.query(
+                `UPDATE shopping_products
+                 SET click_count = COALESCE(click_count, 0) + 1,
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE id = $1 AND status = 'active' AND COALESCE(is_deleted, 0) = 0`,
+                [input.id]
+            );
+            return { recorded: res.rowCount > 0 };
+        }
+
+        if (input.productId) {
+            const res = await pool.query(
+                `UPDATE shopping_products
+                 SET click_count = COALESCE(click_count, 0) + 1,
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE coupang_product_id = $1 AND status = 'active' AND COALESCE(is_deleted, 0) = 0`,
+                [input.productId]
+            );
+            return { recorded: res.rowCount > 0 };
+        }
+
+        return { recorded: false };
+    }
+
+    /**
+     * 쿠팡 파트너스 딥링크 생성 (실제 설정 필수, 미설정 시 503)
+     */
+    public async createDeepLink(urls: string[], subId?: string): Promise<ShoppingDeepLinkDTO[]> {
+        const creds = await ShoppingAdminService.resolveCredentials();
+        if (!creds.accessKey || !creds.secretKey) {
+            throw new CoupangApiError(
+                'COUPANG_NOT_CONFIGURED',
+                '쿠팡 파트너스 API 키가 설정되지 않아 딥링크를 생성할 수 없습니다.',
+                503
+            );
+        }
+
+        const effectiveSubId = (subId || creds.defaultSubId || '').trim();
+        const client = createCoupangClient(creds.accessKey, creds.secretKey, effectiveSubId);
+        return client.createDeepLink(urls, effectiveSubId);
     }
 }
 
 export const shoppingService = new ShoppingService();
+
+ShoppingAdminService.registerCacheInvalidator(invalidateShoppingCache);

@@ -166,6 +166,11 @@ export const PortalFooter: React.FC = () => {
               <h4 className="font-bold text-gray-900 mb-3 text-sm">주요 서비스</h4>
               <ul className="space-y-2 text-xs sm:text-sm text-gray-500">
                 <li>
+                  <Link href="/shopping" className="hover:text-blue-600 font-semibold text-rose-600 transition-colors">
+                    쿠팡 특가 쇼핑몰
+                  </Link>
+                </li>
+                <li>
                   <Link href="/guides" className="hover:text-blue-600 font-semibold text-slate-800 transition-colors">
                     지식 가이드 & 칼럼
                   </Link>
