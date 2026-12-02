@@ -232,6 +232,16 @@ const miniApps = [
     'base64-converter', 'svg-converter', 'webp-converter', 'news', 'saju', 'novel', 'severance-calc', 'interest-calc', 'vera-pop', 'customs-calc', 'omok', 'ocr', 'janggi', 'baseball', 'vacation-planner', 'flight', 'image-resizer', 'billiards', 'submarine', 'qr-generator', 'todo-list'
 ];
 
+// SEO 격리: 미니앱/온라인게임 정적 서빙은 색인 제외 (Next.js /tools/*, /game/*만 색인)
+app.use('/app/*', async (c, next) => {
+    await next();
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+});
+app.use('/onlinegame/*', async (c, next) => {
+    await next();
+    c.header('X-Robots-Tag', 'noindex, nofollow');
+});
+
 miniApps.forEach(appName => {
     const basePath = `/app/${appName}`;
     const distPath = `./apps/app-${appName}/dist`;
@@ -244,16 +254,29 @@ miniApps.forEach(appName => {
     }));
 });
 
-// 아케이드 에뮬레이터 (comboy, sfc)
+// 아케이드 에뮬레이터 (comboy, sfc) - 비로그인(크롤러 포함) 접근 시 404 차단
 ['comboy', 'sfc'].forEach(appName => {
     const basePath = `/app/${appName}`;
     const distPath = `./apps/app-${appName}/dist`;
-    
+
+    const requireEmulatorSession = async (c: any, next: any) => {
+        const user = await checkSession(c);
+        if (!user) {
+            c.header('X-Robots-Tag', 'noindex, nofollow');
+            return c.text('Not Found', 404);
+        }
+        await next();
+    };
+
+    app.use(basePath, requireEmulatorSession);
+    app.use(`${basePath}/*`, requireEmulatorSession);
+
+    app.get(basePath, serveStatic({ path: `${distPath}/index.html` }));
+    app.get(`${basePath}/`, serveStatic({ path: `${distPath}/index.html` }));
     app.use(`${basePath}/*`, serveStatic({ 
         root: distPath,
         rewriteRequestPath: (path) => path.replace(new RegExp(`^${basePath}`), '')
     }));
-    app.get(basePath, serveStatic({ path: `${distPath}/index.html` }));
 });
 
 // 실시간 온라인게임 (/onlinegame/:gameName)

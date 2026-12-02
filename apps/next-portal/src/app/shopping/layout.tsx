@@ -5,6 +5,10 @@ export const metadata: Metadata = {
   title: '쇼핑 · 쿠팡 골드박스 & 로켓배송 특가 큐레이션 | VERA',
   description:
     'VERA 쇼핑몰에서 쿠팡 골드박스 한정 특가, 로켓배송 인기 상품, 생활·디지털·가전 추천 상품을 한눈에 검색하고 쿠팡에서 바로 확인하세요.',
+  robots: {
+    index: false,
+    follow: false,
+  },
   keywords: [
     '쿠팡특가',
     '골드박스',

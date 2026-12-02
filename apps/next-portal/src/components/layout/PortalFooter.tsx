@@ -117,7 +117,7 @@ export const PortalFooter: React.FC = () => {
               <div>
                 <h3 className="font-bold text-gray-900 text-base sm:text-lg">VERA 홈 화면 앱 설치</h3>
                 <p className="text-xs sm:text-sm text-gray-600">
-                  바탕화면에 아이콘을 추가하고 실시간 뉴스, 스마트 도구, 미니게임을 더 빠르고 편리하게 즐기세요.
+                  바탕화면에 아이콘을 추가하고 스마트 생활도구, 금융 계산기, 미니게임을 더 빠르고 편리하게 이용하세요.
                 </p>
               </div>
             </div>
@@ -166,18 +166,8 @@ export const PortalFooter: React.FC = () => {
               <h4 className="font-bold text-gray-900 mb-3 text-sm">주요 서비스</h4>
               <ul className="space-y-2 text-xs sm:text-sm text-gray-500">
                 <li>
-                  <Link href="/shopping" className="hover:text-blue-600 font-semibold text-rose-600 transition-colors">
-                    쿠팡 특가 쇼핑몰
-                  </Link>
-                </li>
-                <li>
                   <Link href="/guides" className="hover:text-blue-600 font-semibold text-slate-800 transition-colors">
-                    지식 가이드 & 칼럼
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/entertainment/saju" className="hover:text-blue-600 transition-colors">
-                    무료 만세력 & 사주풀이
+                    지식 가이드 &amp; 칼럼
                   </Link>
                 </li>
                 <li>
@@ -186,23 +176,18 @@ export const PortalFooter: React.FC = () => {
                   </Link>
                 </li>
                 <li>
+                  <Link href="/finance/util" className="hover:text-blue-600 transition-colors">
+                    배당·DSR 금융계산기
+                  </Link>
+                </li>
+                <li>
                   <Link href="/game" className="hover:text-blue-600 transition-colors">
                     무설치 미니게임
                   </Link>
                 </li>
                 <li>
-                  <Link href="/entertainment/travel" className="hover:text-blue-600 transition-colors">
-                    전국 & 해외 여행 가이드
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/entertainment/novel" className="hover:text-blue-600 transition-colors">
-                    웹소설 연재관
-                  </Link>
-                </li>
-                <li>
-                  <Link href="/finance/util" className="hover:text-blue-600 transition-colors">
-                    배당·DSR 금융계산기
+                  <Link href="/entertainment/saju" className="hover:text-blue-600 transition-colors">
+                    무료 만세력 &amp; 사주풀이
                   </Link>
                 </li>
               </ul>
@@ -330,8 +315,8 @@ export const PortalFooter: React.FC = () => {
 
           <div className="text-left sm:text-right text-xs text-gray-400 space-y-0.5">
             <p>© 2026 VERA (베라). All rights reserved.</p>
-            <p>운영: VERA Management Team · 문의: contact@veranex.app (sukman@naver.com)</p>
-            <p>고객지원: 평일 09:00 ~ 18:00 · Google AdSense DART 쿠키 및 검색 필수사항(Search Essentials) 준수</p>
+            <p>운영: VERA Team · 문의: contact@veranex.app</p>
+            <p>고객지원: 평일 09:00 ~ 18:00 (주말·공휴일 휴무)</p>
           </div>
         </div>
       </div>

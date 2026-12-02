@@ -5,6 +5,35 @@ const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   async headers() {
+    const noindexHeader = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
+    const noindexSources = [
+      '/news',
+      '/news/:path*',
+      '/shopping',
+      '/shopping/:path*',
+      '/entertainment/travel',
+      '/entertainment/travel/:path*',
+      '/entertainment/novel',
+      '/entertainment/novel/:path*',
+      '/novel',
+      '/novel/:path*',
+      '/lounge',
+      '/lounge/:path*',
+      '/minihome',
+      '/minihome/:path*',
+      '/mypage',
+      '/mypage/:path*',
+      '/login',
+      '/signup',
+      '/finance',
+      '/finance/stocks',
+      '/finance/stock/:path*',
+      '/finance/exchange',
+      '/finance/banking',
+      '/game/comboy',
+      '/game/sfc',
+    ];
+
     return [
       {
         source: '/:path*',
@@ -15,6 +44,10 @@ const nextConfig = {
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=(self)' },
         ],
       },
+      ...noindexSources.map((source) => ({
+        source,
+        headers: noindexHeader,
+      })),
     ];
   },
   images: {
@@ -82,6 +115,11 @@ const nextConfig = {
       {
         source: '/game/tetris',
         destination: '/game/vera-pop',
+        permanent: true,
+      },
+      {
+        source: '/entertainment',
+        destination: '/entertainment/saju',
         permanent: true,
       },
     ];

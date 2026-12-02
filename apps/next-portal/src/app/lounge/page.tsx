@@ -32,16 +32,9 @@ export default function LoungePage() {
     // 1. 활성화 탭 관리 (PC 좌측 메뉴 / 모바일용 탭 전환)
     const [activeTab, setActiveTab] = useState<'home' | 'search' | 'write' | 'notifications' | 'profile'>('home');
 
-    // 2. 검색 쿼리 및 트렌드
+    // 2. 검색 쿼리 (가짜 트렌드 데이터 제거 - rule.md #9 준수)
     const [searchQuery, setSearchQuery] = useState('');
-    const [trends] = useState([
-        { tag: '2048고득점도전', count: '14.2K', type: 'game' },
-        { tag: '점심커피사다리', count: '11.8K', type: 'utility' },
-        { tag: '오늘의사주대길', count: '9.4K', type: 'saju' },
-        { tag: '엔비디아', count: '8.1K', type: 'stock' },
-        { tag: '스도쿠3분컷', count: '6.5K', type: 'game' },
-        { tag: '비트코인', count: '5.9K', type: 'stock' }
-    ]);
+    const trends: Array<{ tag: string; count: string; type: string }> = [];
 
     // 더미/비로그인 기본값 판별 헬퍼
     const isFallbackName = (val?: string | null) => {
@@ -1063,6 +1056,9 @@ export default function LoungePage() {
 
                                 <div className="p-5 bg-white border border-slate-200/80 rounded-2xl shadow-sm">
                                     <h3 className="text-xs font-black text-slate-800 border-b border-slate-100 pb-2 mb-3">🔥 실시간 트렌드 주제</h3>
+                                    {trends.length === 0 ? (
+                                        <p className="text-xs text-slate-400 py-3 text-center">집계된 실시간 트렌드 주제가 아직 없습니다.</p>
+                                    ) : (
                                     <div className="flex flex-col gap-2.5">
                                         {trends.map((t, idx) => (
                                             <div 
@@ -1086,6 +1082,7 @@ export default function LoungePage() {
                                             </div>
                                         ))}
                                     </div>
+                                    )}
                                 </div>
                             </div>
                         )}
@@ -1344,6 +1341,9 @@ export default function LoungePage() {
                         {/* 실시간 핫 트렌드 */}
                         <div className="p-4 bg-white border border-slate-200/80 rounded-2xl shadow-sm">
                             <h3 className="text-xs font-black text-slate-800 border-b border-slate-100 pb-2 mb-3">🔥 실시간 트렌드</h3>
+                            {trends.length === 0 ? (
+                                <p className="text-xs text-slate-400 py-2">실시간 트렌드 집계 대기 중입니다.</p>
+                            ) : (
                             <div className="flex flex-col gap-2.5">
                                 {trends.map((t, idx) => (
                                     <div 
@@ -1361,6 +1361,7 @@ export default function LoungePage() {
                                     </div>
                                 ))}
                             </div>
+                            )}
                         </div>
 
                         {/* 금주의 게임 챌린지 핫랭킹 */}

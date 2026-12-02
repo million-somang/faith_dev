@@ -5,6 +5,10 @@ export const metadata: Metadata = {
   title: '실시간 뉴스 & AI 팩트 브리핑 - 분야별 주요 속보 및 생활 영향 분석',
   description:
     '정치, 경제, IT/과학, 증시, 스포츠, 엔터테인먼트 등 언론사 주요 속보의 핵심 팩트를 추출하고 실생활 영향 분석 및 연계 도구를 제공하는 VERA 뉴스 브리핑 데스크입니다.',
+  robots: {
+    index: false,
+    follow: false,
+  },
   keywords: [
     '실시간뉴스',
     '뉴스브리핑',

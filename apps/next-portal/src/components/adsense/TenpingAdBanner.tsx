@@ -8,6 +8,8 @@ interface TenpingAdBannerProps {
     adDisplayType?: string;
 }
 
+const IS_TENPING_ENABLED = process.env.NEXT_PUBLIC_ADSENSE_ENABLED === 'true';
+
 export function TenpingAdBanner({
     className = '',
     adClient = '1sPlEGM1OPa%2fqKrfOfiJFkwaIKsrMIKWxlIDMXXpYhtE%2b%2fp%2b3GD6ia1%2fr90Upi7N',
@@ -16,6 +18,7 @@ export function TenpingAdBanner({
     const containerRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
+        if (!IS_TENPING_ENABLED) return;
         const container = containerRef.current;
         if (!container) return;
 
@@ -37,6 +40,8 @@ export function TenpingAdBanner({
             container.innerHTML = '';
         };
     }, [adClient, adDisplayType]);
+
+    if (!IS_TENPING_ENABLED) return null;
 
     return (
         <div className={`w-full flex flex-col items-center justify-center ${className}`}>

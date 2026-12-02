@@ -8,12 +8,15 @@ interface AdSlotProps {
   className?: string;
 }
 
+const IS_ADSENSE_ENABLED = process.env.NEXT_PUBLIC_ADSENSE_ENABLED === 'true';
+
 export function AdSlot({
-  slotId = '0000000000',
+  slotId = '',
   format = 'auto',
   className = '',
 }: AdSlotProps) {
   useEffect(() => {
+    if (!IS_ADSENSE_ENABLED || !slotId || /^0+$/.test(slotId)) return;
     try {
       if (typeof window !== 'undefined') {
         const adsbygoogle = (window as any).adsbygoogle || [];
@@ -22,7 +25,12 @@ export function AdSlot({
     } catch (e) {
       // AdSense 로드 에러 무시
     }
-  }, []);
+  }, [slotId]);
+
+  // 심사 기간 또는 유효한 슬롯 ID 미설정 시 빈 ADVERTISEMENT 박스를 렌더하지 않음
+  if (!IS_ADSENSE_ENABLED || !slotId || /^0+$/.test(slotId)) {
+    return null;
+  }
 
   // Zero-CLS를 위해 최소 높이를 반드시 예약
   const minHeightClass = format === 'rectangle' ? 'min-h-[280px]' : 'min-h-[100px]';

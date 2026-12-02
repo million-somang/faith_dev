@@ -1,34 +1,29 @@
 import React from 'react';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { HomePortalTopBar } from '@/components/homepage/HomePortalTopBar';
-import { LoungeBanner, LoungeTickerPost } from '@/components/homepage/LoungeBanner';
-import { LiveNewsSection, HomeNewsItem } from '@/components/homepage/LiveNewsSection';
-import { SidebarHotNewsWidget, HotNewsItem } from '@/components/homepage/SidebarHotNewsWidget';
 import { LifestyleToolsShowcase } from '@/components/homepage/LifestyleToolsShowcase';
 import { GameArcadeShowcase } from '@/components/homepage/GameArcadeShowcase';
 import { GuidesShowcase } from '@/components/homepage/GuidesShowcase';
 import { SecondaryServicesStrip } from '@/components/homepage/SecondaryServicesStrip';
 import { WeatherWidget } from '@/components/homepage/WeatherWidget';
-import { StockWidget } from '@/components/homepage/StockWidget';
-import { BannerSlot } from '@/components/BannerSlot';
-
-const API_SERVER_URL = process.env.API_SERVER_URL || 'http://127.0.0.1:4200';
+import { GUIDES_DATA } from '@/data/guidesData';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export const metadata: Metadata = {
-  title: 'VERA (베라) - 실시간 뉴스 · 스마트 생활도구 · 무료 미니게임 통합 포털',
+  title: 'VERA (베라) - 스마트 생활·금융 도구 · 무료 미니게임 · 지식 가이드 포털',
   description:
-    'VERA(베라)에서 실시간 팩트 브리핑 뉴스, 퇴직금·DSR·스마트 투두 등 16종 스마트 생활도구, 베라 플라이트·장기·당구·스도쿠 무료 미니게임과 25편 전문 지식 가이드를 한곳에서 만나보세요.',
+    'VERA(베라)에서 퇴직금·DSR·배당세·관부가세·스마트 투두 등 16종 무료 생활·금융 도구, 베라 플라이트·장기·당구·스도쿠 무료 미니게임, 정통 사주와 심층 지식 가이드를 한곳에서 만나보세요.',
   keywords: [
     'VERA',
     '베라',
     '베라포털',
-    '실시간뉴스',
     '스마트생활도구',
     '퇴직금계산기',
     'DSR계산기',
+    '배당소득세계산기',
     '스마트투두',
     'QR코드생성기',
     '만나이계산기',
@@ -46,9 +41,9 @@ export const metadata: Metadata = {
     canonical: 'https://veranex.app',
   },
   openGraph: {
-    title: 'VERA (베라) - 실시간 뉴스 · 스마트 생활도구 · 무료 미니게임 통합 포털',
+    title: 'VERA (베라) - 스마트 생활·금융 도구 · 무료 미니게임 · 지식 가이드',
     description:
-      '실시간 팩트 브리핑 뉴스, 16종 스마트 계산기·생활도구, 무설치 무료 미니게임과 25편의 전문 지식 가이드를 한곳에서.',
+      '16종 스마트 계산기·생활도구, 무설치 무료 미니게임, 정통 사주 만세력과 전문 지식 가이드를 한곳에서.',
     url: 'https://veranex.app',
     type: 'website',
     locale: 'ko_KR',
@@ -58,114 +53,21 @@ export const metadata: Metadata = {
         url: '/og-default.png',
         width: 1200,
         height: 630,
-        alt: 'VERA (베라) 통합 라이프 포털',
+        alt: 'VERA (베라) 스마트 도구 및 지식 가이드 포털',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'VERA (베라) - 실시간 뉴스 · 스마트 생활도구 · 무료 미니게임 통합 포털',
+    title: 'VERA (베라) - 스마트 생활·금융 도구 · 무료 미니게임 · 지식 가이드',
     description:
-      '실시간 팩트 브리핑 뉴스, 16종 스마트 계산기·생활도구, 무설치 무료 미니게임과 25편의 전문 지식 가이드를 한곳에서.',
+      '16종 스마트 계산기·생활도구, 무설치 무료 미니게임과 전문 지식 가이드를 한곳에서.',
     images: ['/og-default.png'],
   },
 };
 
-function normalizeThumbnail(url?: string): string | undefined {
-  if (!url) return url;
-  return String(url).replace(/^http:\/\//i, 'https://');
-}
-
-async function fetchWithTimeout(url: string, timeoutMs = 4000): Promise<Response> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    return await fetch(url, {
-      cache: 'no-store',
-      signal: controller.signal,
-    });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-async function fetchHomeInitialNews(): Promise<HomeNewsItem[]> {
-  try {
-    const res = await fetchWithTimeout(`${API_SERVER_URL}/api/news?limit=12`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (data?.success) {
-      return (data.newsletters || data.news || []).slice(0, 12).map((item: HomeNewsItem) => ({
-        ...item,
-        thumbnail: normalizeThumbnail(item.thumbnail),
-      }));
-    }
-    return [];
-  } catch {
-    return [];
-  }
-}
-
-async function fetchHomeHotNews(): Promise<HotNewsItem[]> {
-  try {
-    const res = await fetchWithTimeout(`${API_SERVER_URL}/api/news/hot?limit=6`);
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (data?.success && Array.isArray(data.news)) {
-      return data.news.slice(0, 6).map((item: HotNewsItem) => ({
-        ...item,
-        thumbnail: normalizeThumbnail(item.thumbnail),
-      }));
-    }
-    return [];
-  } catch {
-    return [];
-  }
-}
-
-async function fetchHomeLatestLoungePost(): Promise<{
-  post: LoungeTickerPost | null;
-  fetched: boolean;
-}> {
-  try {
-    const res = await fetchWithTimeout(`${API_SERVER_URL}/api/lounge/posts?limit=1`);
-    if (!res.ok) return { post: null, fetched: false };
-    const data = await res.json();
-    if (data?.success && Array.isArray(data.posts)) {
-      const first = data.posts[0];
-      if (first && first.content) {
-        return {
-          post: {
-            id: first.id,
-            author_name: first.author_name,
-            content: String(first.content),
-            likes: Number(first.likes) || 0,
-            comments_count: Number(first.comments_count) || 0,
-          },
-          fetched: true,
-        };
-      }
-      return { post: null, fetched: true };
-    }
-    return { post: null, fetched: false };
-  } catch {
-    return { post: null, fetched: false };
-  }
-}
-
-export default async function HomePage() {
-  const [newsResult, hotNewsResult, loungeResult] = await Promise.allSettled([
-    fetchHomeInitialNews(),
-    fetchHomeHotNews(),
-    fetchHomeLatestLoungePost(),
-  ]);
-
-  const initialNews = newsResult.status === 'fulfilled' ? newsResult.value : [];
-  const initialHotNews = hotNewsResult.status === 'fulfilled' ? hotNewsResult.value : [];
-  const loungePayload =
-    loungeResult.status === 'fulfilled'
-      ? loungeResult.value
-      : { post: null, fetched: false };
+export default function HomePage() {
+  const topGuides = GUIDES_DATA.slice(0, 5);
 
   const homeJsonLd = {
     '@context': 'https://schema.org',
@@ -175,9 +77,9 @@ export default async function HomePage() {
         '@id': 'https://veranex.app/#website',
         url: 'https://veranex.app',
         name: 'VERA (베라)',
-        alternateName: ['VERA 포털', '베라 라이프 포털', 'veranex.app'],
+        alternateName: ['VERA 포털', '베라 포털', 'veranex.app'],
         description:
-          '실시간 팩트 브리핑 뉴스, 16종 스마트 생활·금융 계산기, 무료 미니게임, 25편 전문 지식 가이드 및 정통 사주 만세력을 제공하는 통합 라이프 포털',
+          `16종 스마트 생활·금융 계산기, 무료 HTML5 미니게임, ${GUIDES_DATA.length}편 심층 지식 가이드 및 정통 사주 만세력을 제공하는 통합 웹 포털`,
         inLanguage: 'ko-KR',
         potentialAction: {
           '@type': 'SearchAction',
@@ -210,66 +112,114 @@ export default async function HomePage() {
         dangerouslySetInnerHTML={{ __html: JSON.stringify(homeJsonLd) }}
       />
 
-      {/* 1. 네이버형 최상단 허브: 단일 H1 + 실시간 통합 검색바 + 8대 퀵 바로가기 */}
+      {/* 1. 최상단 허브: 단일 H1 + 오리지널 통합 검색바 + 퀵 바로가기 */}
       <HomePortalTopBar />
 
-      {/* 2. VERA 라운지 실제 최신글 슬림 1줄 티커 */}
-      <LoungeBanner
-        initialPost={loungePayload.post}
-        hasInitialData={loungePayload.fetched}
-      />
-
-      {/* 3. 메인 2컬럼 Bento 그리드 (좌측 8열: 배너·뉴스·생활도구·게임 / 우측 4열: 날씨·증시·HOT뉴스·사이드바 배너) */}
+      {/* 2. 메인 2컬럼 Bento 그리드 (좌측 8열: 생활도구 · 게임 · 지식가이드 / 우측 4열: 날씨 · 사주/금융도구 · 추천 가이드) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mb-8">
         {/* Left Column (8열) */}
         <div className="lg:col-span-8 flex flex-col gap-5 sm:gap-6 min-w-0">
-          {/* 상단 쿠팡 파트너스 배너 (ADVERTISEMENT 라벨 + Zero-CLS 고정 최소 높이) */}
-          <BannerSlot
-            slotKey="home_main_top"
-            label="ADVERTISEMENT"
-            wrapperClassName="w-full min-h-[108px] bg-white border border-slate-200/80 rounded-2xl px-3 py-2.5 flex flex-col items-center justify-center overflow-hidden shadow-2xs"
-          />
-
-          {/* [모바일 전용] 초소형 날씨·증시 1줄 마이크로 칩 (데이터는 모듈 캐시로 1회만 호출) */}
+          {/* [모바일 전용] 초소형 날씨 마이크로 칩 */}
           <div className="lg:hidden flex flex-row items-center gap-1.5 overflow-x-auto hide-scrollbar py-0.5">
             <WeatherWidget displayMode="mobile" />
-            <StockWidget displayMode="mobile" />
           </div>
 
-          {/* 핵심 1: 실시간 뉴스 데스크 */}
-          <LiveNewsSection initialNews={initialNews} />
-
-          {/* 핵심 2: 스마트 생활도구 쇼케이스 */}
+          {/* 핵심 1: 스마트 생활도구 쇼케이스 */}
           <LifestyleToolsShowcase />
 
-          {/* 핵심 3: VERA 게임 아케이드 존 & 미니 랭킹 */}
+          {/* 핵심 2: VERA 게임 아케이드 존 & 미니 랭킹 */}
           <GameArcadeShowcase />
+
+          {/* 핵심 3: 심층 지식 가이드 & 전문 칼럼 */}
+          <GuidesShowcase />
         </div>
 
         {/* Right Column (4열): 데스크탑 사이드바 */}
-        <aside className="lg:col-span-4 flex flex-col gap-5 min-w-0" aria-label="포털 실시간 위젯">
-          {/* 데스크탑 날씨 · 증시 카드 (기존 디자인 100% 유지, 중복 API 호출 제거) */}
+        <aside className="lg:col-span-4 flex flex-col gap-5 min-w-0" aria-label="포털 주요 도구 및 추천 가이드">
+          {/* 데스크탑 날씨 카드 */}
           <div className="hidden lg:flex flex-col gap-4">
             <WeatherWidget displayMode="desktop" />
-            <StockWidget displayMode="desktop" />
           </div>
 
-          {/* 실시간 HOT 뉴스 TOP 5 */}
-          <SidebarHotNewsWidget initialHotNews={initialHotNews} />
+          {/* 스마트 금융 계산기 & 정통 사주 바로가기 */}
+          <section className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm space-y-3">
+            <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
+              <i className="fas fa-bolt text-amber-500"></i>
+              <span>핵심 시뮬레이터 바로가기</span>
+            </h2>
+            <Link
+              href="/finance/util"
+              className="flex items-center gap-3 p-3.5 rounded-2xl bg-emerald-50/70 hover:bg-emerald-50 border border-emerald-200/80 transition-colors"
+            >
+              <span className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                <i className="fas fa-calculator"></i>
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                  배당세 · 스트레스 DSR · 퇴직금
+                </p>
+                <p className="text-[11px] text-slate-600 truncate">
+                  2026 세법 및 대출 한도 즉시 시뮬레이션
+                </p>
+              </div>
+            </Link>
+            <Link
+              href="/entertainment/saju"
+              className="flex items-center gap-3 p-3.5 rounded-2xl bg-violet-50/70 hover:bg-violet-50 border border-violet-200/80 transition-colors"
+            >
+              <span className="w-10 h-10 rounded-xl bg-violet-600 text-white flex items-center justify-center shrink-0">
+                <i className="fas fa-yin-yang"></i>
+              </span>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                  정통 만세력 · 무료 사주풀이
+                </p>
+                <p className="text-[11px] text-slate-600 truncate">
+                  사주 8자 오행 균형 및 대운 흐름 분석
+                </p>
+              </div>
+            </Link>
+          </section>
 
-          {/* 사이드바 쿠팡 파트너스 배너 (ADVERTISEMENT 라벨 + Zero-CLS 고정 최소 높이) */}
-          <BannerSlot
-            slotKey="home_sidebar"
-            fallbackSlotKey="home_main_top"
-            label="ADVERTISEMENT"
-            wrapperClassName="w-full min-h-[120px] bg-white border border-slate-200/80 rounded-3xl p-4 flex flex-col items-center justify-center overflow-hidden shadow-sm my-1"
-          />
+          {/* 인기 심층 지식 가이드 TOP 5 */}
+          <section className="bg-white rounded-3xl p-5 border border-slate-200/90 shadow-sm">
+            <div className="flex items-center justify-between mb-3">
+              <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
+                <i className="fas fa-book-open-reader text-teal-600"></i>
+                <span>필독 지식 가이드 TOP 5</span>
+              </h2>
+              <Link href="/guides" className="text-xs font-bold text-teal-700 hover:underline">
+                전체보기
+              </Link>
+            </div>
+            <ul className="divide-y divide-slate-100">
+              {topGuides.map((guide, idx) => (
+                <li key={guide.slug} className="py-2.5 first:pt-0 last:pb-0">
+                  <Link
+                    href={`/guides/${guide.slug}`}
+                    className="group flex items-start gap-2.5"
+                  >
+                    <span className="w-5 h-5 rounded-md bg-slate-100 text-slate-700 font-black text-[11px] flex items-center justify-center shrink-0 mt-0.5 group-hover:bg-teal-600 group-hover:text-white transition-colors">
+                      {idx + 1}
+                    </span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-800 group-hover:text-teal-700 line-clamp-2 leading-snug">
+                        {guide.title}
+                      </p>
+                      <span className="text-[10px] text-slate-400 font-medium">
+                        {guide.categoryLabel} · {guide.readTime}
+                      </span>
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
         </aside>
       </div>
 
-      {/* 4. 하단 슬림 정리: 지식 가이드 컴팩트 4편 + 부가 서비스 바로가기 스트립 */}
+      {/* 3. 하단 서비스 바로가기 스트립 */}
       <div className="space-y-6">
-        <GuidesShowcase compact />
         <SecondaryServicesStrip />
       </div>
     </main>

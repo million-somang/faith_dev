@@ -348,15 +348,15 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
-                      집필진 소개 · Author Profile
+                      작성 및 검수 · Editorial Team
                     </span>
                     <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100/70 text-emerald-800 border border-emerald-300">
-                      <i className="fas fa-check-circle text-emerald-600"></i> 공인 필진
+                      <i className="fas fa-check-circle text-emerald-600"></i> VERA 편집팀
                     </span>
                   </div>
                   <h3 className="text-lg font-black text-slate-900 mt-0.5">{article.author}</h3>
                   <p className="text-xs font-bold text-slate-600">
-                    {article.authorRole || '수석 전문 연구원'}
+                    {article.authorRole || 'VERA 콘텐츠 편집팀'}
                   </p>
                 </div>
               </div>

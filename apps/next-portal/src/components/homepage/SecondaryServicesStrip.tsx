@@ -20,22 +20,6 @@ const SECONDARY_SERVICES: SecondaryServiceItem[] = [
     accentText: 'text-violet-600',
   },
   {
-    label: '전국 · 해외 여행',
-    desc: '테마별 명소 & 코스 가이드',
-    href: '/entertainment/travel',
-    icon: 'fa-plane-departure',
-    accentBg: 'bg-sky-50 border-sky-100',
-    accentText: 'text-sky-600',
-  },
-  {
-    label: '웹소설 연재관',
-    desc: '판타지 · 무협 무료 열람',
-    href: '/entertainment/novel',
-    icon: 'fa-book-open',
-    accentBg: 'bg-rose-50 border-rose-100',
-    accentText: 'text-rose-600',
-  },
-  {
     label: '배당 · DSR 금융',
     desc: '대출한도 & 배당 시뮬레이터',
     href: '/finance/util',
@@ -44,12 +28,20 @@ const SECONDARY_SERVICES: SecondaryServiceItem[] = [
     accentText: 'text-emerald-600',
   },
   {
-    label: '실시간 라운지',
-    desc: '이슈 토론 & 생활 커뮤니티',
-    href: '/lounge',
-    icon: 'fa-comments',
-    accentBg: 'bg-fuchsia-50 border-fuchsia-100',
-    accentText: 'text-fuchsia-600',
+    label: '심층 지식 가이드',
+    desc: '금융·생활·게임 전략 아티클',
+    href: '/guides',
+    icon: 'fa-book-open-reader',
+    accentBg: 'bg-teal-50 border-teal-100',
+    accentText: 'text-teal-600',
+  },
+  {
+    label: '편집 · 팩트체크 정책',
+    desc: '콘텐츠 제작 및 검수 기준',
+    href: '/editorial-policy',
+    icon: 'fa-shield-check',
+    accentBg: 'bg-sky-50 border-sky-100',
+    accentText: 'text-sky-600',
   },
 ];
 
@@ -62,12 +54,12 @@ export const SecondaryServicesStrip: React.FC = () => {
       <div className="flex items-center justify-between mb-3 px-1">
         <h2 className="text-sm font-black text-slate-900 flex items-center gap-2">
           <i className="fas fa-compass text-indigo-500"></i>
-          <span>함께 즐기는 VERA 서비스</span>
+          <span>함께 이용하는 VERA 서비스</span>
         </h2>
-        <span className="text-[11px] font-semibold text-slate-400">사주 · 여행 · 웹소설 · 금융 · 라운지</span>
+        <span className="text-[11px] font-semibold text-slate-400">사주 · 금융 · 지식가이드 · 편집정책</span>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {SECONDARY_SERVICES.map((item) => (
           <Link
             key={item.href}

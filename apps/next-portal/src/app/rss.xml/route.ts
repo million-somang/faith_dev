@@ -46,24 +46,6 @@ export async function GET() {
       author: 'VERA 금융팀',
       pubDate: buildDate,
     },
-    {
-      title: '전국 & 해외 감성 여행 가이드 - 인터랙티브 대한민국 여행 지도 · 코스 큐레이션',
-      link: `${baseUrl}/entertainment/travel`,
-      description:
-        '인터랙티브 대한민국 행정구역 지도로 한눈에 찾는 전국 명소, 맛집, 힐링·캠핑 코스와 일본·유럽·미주 해외 여행지 큐레이션 가이드를 만나보세요.',
-      category: '여행 큐레이션',
-      author: 'VERA 여행 큐레이션팀',
-      pubDate: buildDate,
-    },
-    {
-      title: '베라 웹소설 연재관 - 자가 출판 & 자유 연재 플랫폼',
-      link: `${baseUrl}/entertainment/novel`,
-      description:
-        '판타지, 무협, 로맨스, 현대판타지 등 다양한 장르의 웹소설을 무료로 감상하고 작가로서 직접 작품을 연재해보세요.',
-      category: '웹소설 & 창작',
-      author: 'VERA 콘텐츠팀',
-      pubDate: buildDate,
-    },
   ];
 
   for (const hub of hubItems) {
@@ -78,7 +60,7 @@ export async function GET() {
     </item>`);
   }
 
-  // 2. 14종 스마트 도구 (/tools/[slug])
+  // 2. ${TOOLS_DATA.length}종 스마트 도구 (/tools/[slug])
   for (const tool of TOOLS_DATA) {
     const link = `${baseUrl}/tools/${tool.slug}`;
     const cleanTitle = (tool.title || tool.name).replace(/\s*\|\s*VERA$/i, '');

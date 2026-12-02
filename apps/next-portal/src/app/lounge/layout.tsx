@@ -5,6 +5,10 @@ export const metadata: Metadata = {
   title: 'VERA 라운지 - 실시간 핫토픽 토론 & 커뮤니티 피드',
   description:
     '경제, 증시, 코인, IT, 일상 이슈에 대해 실시간으로 의견을 나누고 투표하는 VERA 오픈 커뮤니티 라운지입니다.',
+  robots: {
+    index: false,
+    follow: false,
+  },
   keywords: ['베라라운지', '실시간토론', '이슈커뮤니티', '주식토론', '코인토론', 'VERA'],
   alternates: {
     canonical: 'https://veranex.app/lounge',

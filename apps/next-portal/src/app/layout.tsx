@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
 import React from "react";
 import { PortalNavbar } from "@/components/layout/PortalNavbar";
@@ -27,11 +28,11 @@ export const metadata: Metadata = {
     title: "VERA",
   },
   title: {
-    default: "VERA (베라) - 실시간 지식가이드 · 미니게임 · 생활도구 통합 라이프 포털",
+    default: "VERA (베라) - 스마트 생활·금융 도구 · 무료 미니게임 · 지식 가이드 포털",
     template: "%s | VERA",
   },
-  description: "VERA에서 검증된 지식 가이드 25편, 무료 미니게임(베라 플라이트, 스도쿠, 2048, 지뢰찾기, 오목, 장기, 프리셀), 유용한 생활 계산기 및 금융 정보를 한곳에서 만나보세요.",
-  keywords: ["VERA", "베라", "지식가이드", "미니게임", "베라플라이트", "스도쿠", "2048", "지뢰찾기", "프리셀", "오목", "장기", "만나이계산기", "평수변환기", "금융시세", "포털"],
+  description: "VERA에서 검증된 지식 가이드, 무설치 무료 웹 미니게임(베라 플라이트, 스도쿠, 2048, 지뢰찾기, 오목, 장기, 당구, 프리셀), 16종 스마트 생활·금융 계산기와 정통 만세력 사주 도구를 한곳에서 만나보세요.",
+  keywords: ["VERA", "베라", "지식가이드", "생활도구", "퇴직금계산기", "DSR계산기", "배당세계산기", "만나이계산기", "평수변환기", "미니게임", "스도쿠", "2048", "오목", "장기", "정통사주"],
   authors: [{ name: "VERA" }],
   robots: {
     index: true,
@@ -50,16 +51,15 @@ export const metadata: Metadata = {
   alternates: {
     types: {
       "application/rss+xml": [
-        { url: "https://veranex.app/rss.xml", title: "VERA 통합 RSS 피드" },
-        { url: "https://veranex.app/rss-travel.xml", title: "VERA 여행 · 지식 가이드 RSS 피드" },
+        { url: "https://veranex.app/rss.xml", title: "VERA 지식 가이드 · 도구 RSS 피드" },
       ],
     },
   },
   openGraph: {
     type: "website",
     siteName: "VERA (베라)",
-    title: "VERA - 대한민국 통합 라이프 포털",
-    description: "검증된 지식 가이드, 인기 미니게임, 스마트 생활도구를 한곳에서 편하게 이용하세요.",
+    title: "VERA - 스마트 생활·금융 도구 · 무료 게임 · 지식 가이드",
+    description: "검증된 심층 지식 가이드, 무설치 미니게임, 스마트 생활·금융 계산기를 한곳에서 편하게 이용하세요.",
     url: "https://veranex.app/",
     locale: "ko_KR",
     images: [
@@ -67,14 +67,14 @@ export const metadata: Metadata = {
         url: "/og-default.png",
         width: 1200,
         height: 630,
-        alt: "VERA (베라) 통합 라이프 포털",
+        alt: "VERA (베라) 스마트 도구 및 지식 가이드 포털",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "VERA - 지식 가이드, 미니게임, 생활도구 포털",
-    description: "검증된 지식 가이드, 미니게임, 생활도구를 한곳에서.",
+    title: "VERA - 지식 가이드, 스마트 도구, 미니게임 포털",
+    description: "검증된 지식 가이드, 스마트 계산기, 무료 미니게임을 한곳에서.",
     images: ["/og-default.png"],
   },
 };
@@ -95,6 +95,16 @@ export default function RootLayout({
         />
       </head>
       <body className="bg-[#f5f6f7] min-h-screen text-gray-900 antialiased selection:bg-blue-100 selection:text-blue-900 flex flex-col">
+        <Script
+          src="https://www.googletagmanager.com/gtag/js?id=G-J62JHHDLRY"
+          strategy="afterInteractive"
+        />
+        <Script id="vera-ga4-init" strategy="afterInteractive">
+          {`window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+gtag('js', new Date());
+gtag('config', 'G-J62JHHDLRY');`}
+        </Script>
         <AuthProvider>
           <UserPreferenceProvider>
             <DrivePlayerProvider>

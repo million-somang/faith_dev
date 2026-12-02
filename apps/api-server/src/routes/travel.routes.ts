@@ -845,7 +845,7 @@ const handleCreateTravel = async (c: any) => {
             await adjustTravelCount(finalProvince, finalCity, 1);
             invalidateTravelCache();
             SeoService.invalidateSitemapCache();
-            if (newId && content.trim().length >= 800) {
+            if (newId && content.trim().length >= 800 && process.env.ENABLE_TRAVEL_INDEXNOW === 'true') {
                 await SeoService.upsertTravelSitemapEntry(Number(newId), finalPublishedAt);
                 SeoService.queueIndexNowUrl(`https://veranex.app/entertainment/travel/${newId}`);
             }

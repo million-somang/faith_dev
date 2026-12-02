@@ -39,27 +39,11 @@ async function fetchIndexMeta(): Promise<SitemapIndexMeta> {
 }
 
 export async function GET() {
-    const meta = await fetchIndexMeta();
     const nowIso = new Date().toISOString();
-    const travelPageCount = Math.max(0, Number(meta.travelPageCount ?? 0));
-    const travelLastMod = meta.travelLastMod || nowIso;
-    const recentNewsLastMod = meta.recentNewsLastMod || nowIso;
 
     const entries: Array<{ loc: string; lastmod: string }> = [
         { loc: `${BASE_URL}/sitemaps/core.xml`, lastmod: nowIso },
     ];
-
-    for (let page = 1; page <= travelPageCount; page += 1) {
-        entries.push({
-            loc: `${BASE_URL}/sitemaps/travel-${page}.xml`,
-            lastmod: travelLastMod,
-        });
-    }
-
-    entries.push({
-        loc: `${BASE_URL}/sitemaps/news-recent.xml`,
-        lastmod: recentNewsLastMod,
-    });
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

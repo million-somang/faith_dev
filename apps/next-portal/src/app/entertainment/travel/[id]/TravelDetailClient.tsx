@@ -191,7 +191,7 @@ export default function TravelDetailClient({
                             <a
                                 href={url}
                                 target="_blank"
-                                rel="noopener noreferrer"
+                                rel="noopener noreferrer nofollow ugc"
                                 className="text-sm font-bold text-slate-800 hover:text-teal-700 hover:underline leading-snug break-words transition-colors"
                             >
                                 {title}
@@ -206,7 +206,7 @@ export default function TravelDetailClient({
                         <a
                             href={url}
                             target="_blank"
-                            rel="noopener noreferrer"
+                            rel="noopener noreferrer nofollow ugc"
                             className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-black shrink-0 transition-colors shadow-xs"
                         >
                             <span>블로그 보기</span>

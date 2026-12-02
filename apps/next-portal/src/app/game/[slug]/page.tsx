@@ -1,5 +1,6 @@
 import React from 'react';
 import { notFound } from 'next/navigation';
+import { cookies } from 'next/headers';
 import type { Metadata } from 'next';
 import { GAMES_DATA } from '@/data/gamesData';
 import { getGameSeoData } from '@/data/gamesSeoData';
@@ -12,13 +13,22 @@ interface GamePageProps {
   };
 }
 
+const RESTRICTED_EMULATOR_SLUGS = new Set(['comboy', 'sfc']);
+
 export async function generateStaticParams() {
-  const slugs = Array.from(new Set([...Object.keys(GAMES_DATA), ...Object.keys(GAME_CONFIGS)]));
+  const slugs = Array.from(new Set([...Object.keys(GAMES_DATA), ...Object.keys(GAME_CONFIGS)])).filter(
+    (slug) => !RESTRICTED_EMULATOR_SLUGS.has(slug)
+  );
   return slugs.map((slug) => ({ slug }));
 }
 
 export async function generateMetadata({ params }: GamePageProps): Promise<Metadata> {
   const slug = params.slug;
+  if (RESTRICTED_EMULATOR_SLUGS.has(slug)) {
+    return {
+      robots: { index: false, follow: false },
+    };
+  }
   const config = GAME_CONFIGS[slug];
   const seoData = getGameSeoData(slug);
   const legacyGame = GAMES_DATA[slug];
@@ -60,6 +70,12 @@ export async function generateMetadata({ params }: GamePageProps): Promise<Metad
 
 export default function GamePage({ params }: GamePageProps) {
   const slug = params.slug;
+  if (RESTRICTED_EMULATOR_SLUGS.has(slug)) {
+    const sessionToken = cookies().get('session_id')?.value;
+    if (!sessionToken) {
+      notFound();
+    }
+  }
   const config = GAME_CONFIGS[slug];
   const legacyGame = GAMES_DATA[slug];
 

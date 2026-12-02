@@ -20,6 +20,10 @@ export const metadata: Metadata = {
   alternates: {
     canonical: 'https://veranex.app/finance/util',
   },
+  robots: {
+    index: true,
+    follow: true,
+  },
   openGraph: {
     title: '스마트 금융 시뮬레이터 - 배당주 세금 · 스트레스 DSR · 퇴직금 계산기 | VERA',
     description:

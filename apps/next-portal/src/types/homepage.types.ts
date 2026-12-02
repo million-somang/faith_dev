@@ -53,15 +53,15 @@ export interface HomepageConfig {
 export const MAX_MOBILE_TABS = 5;
 
 export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
-    quickMenuItems: ['news', 'guides', 'utility', 'game', 'finance', 'lounge'],
-    quickMenuOrder: ['news', 'guides', 'utility', 'game', 'finance', 'lounge', 'entertainment'],
-    mobileTabs: ['home', 'mypage', 'news', 'lifestyle', 'guides'],
+    quickMenuItems: ['guides', 'utility', 'game', 'finance', 'saju'],
+    quickMenuOrder: ['utility', 'finance', 'game', 'saju', 'guides'],
+    mobileTabs: ['home', 'mypage', 'lifestyle', 'finance', 'guides'],
     preferences: {
-        mainInterest: 'news',
+        mainInterest: 'utility',
         newsCategories: ['politics', 'economy'],
         showStockWidget: false,
-        showWeatherWidget: false,
-        showTrendWidget: true,
+        showWeatherWidget: true,
+        showTrendWidget: false,
         favoriteGames: ['sudoku', '2048', 'minesweeper'],
         ageGroup: 'middle',
     },
@@ -74,27 +74,22 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
 };
 
 export const ALL_QUICK_MENU_ITEMS: QuickMenuItem[] = [
-    { id: 'news', label: '뉴스', icon: 'fa-newspaper', href: '/news', color: 'text-blue-600', bg: 'bg-blue-50' },
-    { id: 'guides', label: '가이드', icon: 'fa-book-open-reader', href: '/guides', color: 'text-teal-600', bg: 'bg-teal-50' },
-    { id: 'utility', label: '유틸리티', icon: 'fa-tools', href: '/lifestyle', color: 'text-green-600', bg: 'bg-green-50' },
+    { id: 'guides', label: '지식 가이드', icon: 'fa-book-open-reader', href: '/guides', color: 'text-teal-600', bg: 'bg-teal-50' },
+    { id: 'utility', label: '생활도구', icon: 'fa-tools', href: '/lifestyle', color: 'text-green-600', bg: 'bg-green-50' },
+    { id: 'finance', label: '금융도구', icon: 'fa-won-sign', href: '/finance/util', color: 'text-orange-600', bg: 'bg-orange-50' },
     { id: 'game', label: '게임', icon: 'fa-gamepad', href: '/game', color: 'text-purple-600', bg: 'bg-purple-50' },
-    { id: 'finance', label: '금융', icon: 'fa-won-sign', href: '/finance', color: 'text-orange-600', bg: 'bg-orange-50' },
-    { id: 'lounge', label: '라운지', icon: 'fa-comments', href: '/lounge', color: 'text-violet-600', bg: 'bg-violet-50' },
-    { id: 'entertainment', label: '엔터', icon: 'fa-film', href: '/entertainment', color: 'text-red-600', bg: 'bg-red-50' },
+    { id: 'saju', label: '사주', icon: 'fa-yin-yang', href: '/entertainment/saju', color: 'text-rose-600', bg: 'bg-rose-50' },
 ];
 
-// 모바일 하단 탭 전체 목록 (가로 스크롤 네비게이션)
+// 모바일 하단 탭 전체 목록 (PortalNavbar와 1:1 완전 동기화)
 export const ALL_MOBILE_TAB_ITEMS: MobileTabItem[] = [
     { id: 'home', label: '홈', icon: 'fas fa-home', path: '/', color: '#2563eb' },
     { id: 'mypage', label: '마이페이지', icon: 'fas fa-user', path: '/mypage', color: '#6366f1' },
-    { id: 'news', label: '뉴스', icon: 'fas fa-newspaper', path: '/news', color: '#0ea5e9' },
-    { id: 'shopping', label: '쇼핑', icon: 'fas fa-bag-shopping', path: '/shopping', color: '#e11d48' },
     { id: 'lifestyle', label: '생활도구', icon: 'fas fa-screwdriver-wrench', path: '/lifestyle', color: '#16a34a' },
-    { id: 'finance', label: '금융', icon: 'fas fa-won-sign', path: '/finance', color: '#f97316' },
+    { id: 'finance', label: '금융도구', icon: 'fas fa-won-sign', path: '/finance/util', color: '#f97316' },
     { id: 'game', label: '게임', icon: 'fas fa-gamepad', path: '/game', color: '#a855f7' },
-    { id: 'entertainment', label: '재미', icon: 'fas fa-masks-theater', path: '/entertainment', color: '#e11d48' },
-    { id: 'lounge', label: '라운지', icon: 'fas fa-comments', path: '/lounge', color: '#8b5cf6' },
-    { id: 'guides', label: '지식가이드', icon: 'fas fa-book-open-reader', path: '/guides', color: '#0d9488' },
+    { id: 'saju', label: '사주', icon: 'fas fa-yin-yang', path: '/entertainment/saju', color: '#e11d48' },
+    { id: 'guides', label: '지식 가이드', icon: 'fas fa-book-open-reader', path: '/guides', color: '#0d9488' },
 ];
 
 // API 응답 타입

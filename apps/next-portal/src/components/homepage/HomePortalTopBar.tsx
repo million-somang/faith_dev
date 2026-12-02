@@ -3,20 +3,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { decodeHtmlEntities } from '@faithportal/core-utils';
 import { TOOLS_DATA, ToolDetailItem } from '@/data/toolsData';
 import { GAMES_DATA, GameItem } from '@/data/gamesData';
 import { GUIDES_DATA } from '@/data/guidesData';
 import { useAppLauncher } from '@/hooks/useAppLauncher';
 import { recordAppUsage } from '@/hooks/useFrequentApps';
-
-interface SearchNewsItem {
-  id: number;
-  news_id?: number;
-  title: string;
-  category?: string;
-  source?: string;
-}
 
 interface ShortcutItem {
   label: string;
@@ -29,27 +20,19 @@ interface ShortcutItem {
 
 const PORTAL_SHORTCUTS: ShortcutItem[] = [
   {
-    label: '뉴스',
-    href: '/news',
-    icon: 'fa-newspaper',
-    iconBg: 'bg-blue-50 border-blue-100 group-hover:bg-blue-100',
-    iconColor: 'text-blue-600',
-    badge: 'LIVE',
-  },
-  {
-    label: '쇼핑',
-    href: '/shopping',
-    icon: 'fa-bag-shopping',
-    iconBg: 'bg-rose-50 border-rose-100 group-hover:bg-rose-100',
-    iconColor: 'text-rose-600',
-    badge: '특가',
-  },
-  {
     label: '생활도구',
     href: '/lifestyle',
     icon: 'fa-toolbox',
     iconBg: 'bg-teal-50 border-teal-100 group-hover:bg-teal-100',
     iconColor: 'text-teal-600',
+    badge: '16+',
+  },
+  {
+    label: '금융도구',
+    href: '/finance/util',
+    icon: 'fa-calculator',
+    iconBg: 'bg-emerald-50 border-emerald-100 group-hover:bg-emerald-100',
+    iconColor: 'text-emerald-600',
   },
   {
     label: '무료게임',
@@ -60,13 +43,6 @@ const PORTAL_SHORTCUTS: ShortcutItem[] = [
     badge: '11+',
   },
   {
-    label: '금융·증시',
-    href: '/finance',
-    icon: 'fa-chart-line',
-    iconBg: 'bg-emerald-50 border-emerald-100 group-hover:bg-emerald-100',
-    iconColor: 'text-emerald-600',
-  },
-  {
     label: '정통사주',
     href: '/entertainment/saju',
     icon: 'fa-yin-yang',
@@ -74,36 +50,23 @@ const PORTAL_SHORTCUTS: ShortcutItem[] = [
     iconColor: 'text-violet-600',
   },
   {
-    label: '여행정보',
-    href: '/entertainment/travel',
-    icon: 'fa-plane-departure',
-    iconBg: 'bg-sky-50 border-sky-100 group-hover:bg-sky-100',
-    iconColor: 'text-sky-600',
-  },
-  {
-    label: '웹소설',
-    href: '/entertainment/novel',
-    icon: 'fa-book-open',
-    iconBg: 'bg-rose-50 border-rose-100 group-hover:bg-rose-100',
-    iconColor: 'text-rose-600',
-  },
-  {
-    label: '라운지',
-    href: '/lounge',
-    icon: 'fa-comments',
-    iconBg: 'bg-fuchsia-50 border-fuchsia-100 group-hover:bg-fuchsia-100',
-    iconColor: 'text-fuchsia-600',
+    label: '지식 가이드',
+    href: '/guides',
+    icon: 'fa-book-open-reader',
+    iconBg: 'bg-amber-50 border-amber-100 group-hover:bg-amber-100',
+    iconColor: 'text-amber-600',
+    badge: 'NEW',
   },
 ];
 
 const QUICK_SEARCH_CHIPS = ['퇴직금', '평수', '스도쿠', '베라장기', '배당주'];
-const ALL_GAMES: GameItem[] = Object.values(GAMES_DATA);
+const ALL_GAMES: GameItem[] = Object.values(GAMES_DATA).filter(
+  (g) => g.slug !== 'comboy' && g.slug !== 'sfc'
+);
 
 export const HomePortalTopBar: React.FC = () => {
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
-  const [newsResults, setNewsResults] = useState<SearchNewsItem[]>([]);
-  const [newsLoading, setNewsLoading] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
   const { launchApp } = useAppLauncher();
@@ -143,45 +106,6 @@ export const HomePortalTopBar: React.FC = () => {
         g.tags.some((tag) => tag.toLowerCase().includes(normalized))
     ).slice(0, 4);
   }, [normalized]);
-
-  useEffect(() => {
-    if (!trimmed || trimmed.length < 2) {
-      setNewsResults([]);
-      setNewsLoading(false);
-      return;
-    }
-
-    const controller = new AbortController();
-    setNewsLoading(true);
-    const timer = setTimeout(() => {
-      fetch(`/api/news/search?q=${encodeURIComponent(trimmed)}&limit=4`, {
-        signal: controller.signal,
-      })
-        .then((res) => res.json())
-        .then((data) => {
-          if (data?.success && Array.isArray(data.news)) {
-            setNewsResults(data.news.slice(0, 4));
-          } else {
-            setNewsResults([]);
-          }
-        })
-        .catch((err) => {
-          if (err?.name !== 'AbortError') {
-            setNewsResults([]);
-          }
-        })
-        .finally(() => {
-          if (!controller.signal.aborted) {
-            setNewsLoading(false);
-          }
-        });
-    }, 250);
-
-    return () => {
-      clearTimeout(timer);
-      controller.abort();
-    };
-  }, [trimmed]);
 
   useEffect(() => {
     const handleOutsideClick = (e: MouseEvent) => {
@@ -228,8 +152,7 @@ export const HomePortalTopBar: React.FC = () => {
   const hasAnyResult =
     matchedTools.length > 0 ||
     matchedGames.length > 0 ||
-    matchedGuides.length > 0 ||
-    newsResults.length > 0;
+    matchedGuides.length > 0;
 
   return (
     <section
@@ -244,7 +167,7 @@ export const HomePortalTopBar: React.FC = () => {
             VERA PORTAL
           </span>
           <h1 className="text-sm sm:text-base font-extrabold text-slate-900 tracking-tight truncate">
-            VERA — 실시간 뉴스 · 스마트 생활도구 · 무료 미니게임 포털
+            VERA — 스마트 생활·금융 도구 · 무료 미니게임 · 지식 가이드 포털
           </h1>
         </div>
         <div className="hidden md:flex items-center gap-1.5 shrink-0">
@@ -282,7 +205,7 @@ export const HomePortalTopBar: React.FC = () => {
               setQuery(e.target.value);
               setIsOpen(true);
             }}
-            placeholder="뉴스, 생활도구(퇴직금·평수), 게임(스도쿠·장기), 지식 가이드 통합 검색..."
+            placeholder="생활도구(퇴직금·평수), 게임(스도쿠·장기), 지식 가이드 통합 검색..."
             aria-label="VERA 통합 검색"
             className="flex-1 min-w-0 bg-transparent border-none outline-none text-sm sm:text-[15px] text-slate-900 placeholder:text-slate-400 font-medium"
           />
@@ -291,7 +214,6 @@ export const HomePortalTopBar: React.FC = () => {
               type="button"
               onClick={() => {
                 setQuery('');
-                setNewsResults([]);
               }}
               aria-label="검색어 지우기"
               className="text-slate-400 hover:text-slate-600 px-2 cursor-pointer"
@@ -312,13 +234,13 @@ export const HomePortalTopBar: React.FC = () => {
         {/* 실시간 통합 검색 드롭다운 */}
         {isOpen && trimmed.length > 0 && (
           <div className="absolute left-0 right-0 top-full mt-2 z-50 bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden max-h-[70vh] overflow-y-auto">
-            {!hasAnyResult && !newsLoading ? (
+            {!hasAnyResult ? (
               <div className="p-6 text-center">
                 <p className="text-sm font-bold text-slate-700 mb-1">
                   &ldquo;{trimmed}&rdquo;에 대한 바로가기 결과가 없습니다.
                 </p>
                 <p className="text-xs text-slate-400 mb-3">
-                  Enter 키를 누르시면 25편 지식 가이드 전체 아카이브에서 검색합니다.
+                  Enter 키를 누르시면 지식 가이드 전체 아카이브에서 검색합니다.
                 </p>
                 <Link
                   href={`/guides?q=${encodeURIComponent(trimmed)}`}
@@ -419,39 +341,6 @@ export const HomePortalTopBar: React.FC = () => {
                   </div>
                 )}
 
-                {(newsLoading || newsResults.length > 0) && (
-                  <div className="p-3 sm:p-4">
-                    <div className="text-[11px] font-extrabold text-blue-700 uppercase tracking-wide mb-2 flex items-center justify-between">
-                      <span className="flex items-center gap-1.5">
-                        <i className="fas fa-newspaper"></i>
-                        <span>실시간 뉴스 검색</span>
-                      </span>
-                      {newsLoading && (
-                        <span className="text-[10px] font-medium text-slate-400">조회 중...</span>
-                      )}
-                    </div>
-                    <div className="space-y-1">
-                      {newsResults.map((item) => (
-                        <Link
-                          key={item.id}
-                          href={`/news/${item.news_id || item.id}`}
-                          onClick={() => setIsOpen(false)}
-                          className="flex items-center justify-between gap-2 p-2 rounded-xl hover:bg-slate-50 transition-colors"
-                        >
-                          <span className="text-xs sm:text-sm font-semibold text-slate-800 truncate">
-                            {decodeHtmlEntities(item.title)}
-                          </span>
-                          {item.source && (
-                            <span className="text-[11px] text-slate-400 shrink-0">
-                              {decodeHtmlEntities(item.source)}
-                            </span>
-                          )}
-                        </Link>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
                 {matchedGuides.length > 0 && (
                   <div className="p-3 sm:p-4">
                     <div className="text-[11px] font-extrabold text-emerald-700 uppercase tracking-wide mb-2 flex items-center gap-1.5">
@@ -483,10 +372,10 @@ export const HomePortalTopBar: React.FC = () => {
         )}
       </div>
 
-      {/* 네이버형 1줄 퀵 바로가기 아이콘 바 */}
+      {/* 1줄 퀵 바로가기 아이콘 바 */}
       <nav
         aria-label="주요 서비스 바로가기"
-        className="mt-4 flex lg:grid lg:grid-cols-9 gap-2 overflow-x-auto lg:overflow-visible snap-x hide-scrollbar pb-0.5"
+        className="mt-4 flex lg:grid lg:grid-cols-5 gap-2 overflow-x-auto lg:overflow-visible snap-x hide-scrollbar pb-0.5"
       >
         {PORTAL_SHORTCUTS.map((item) => (
           <Link

@@ -22,6 +22,8 @@ const DEFAULT_COUPANG_BANNER: Banner = {
   ad_code: null,
 };
 
+const IS_COUPANG_BANNERS_ENABLED = process.env.NEXT_PUBLIC_COUPANG_BANNERS_ENABLED === 'true';
+
 export function BannerSlot({
   slotKey,
   fallbackSlotKey,
@@ -38,12 +40,14 @@ export function BannerSlot({
   wrapperClassName?: string;
 }) {
   const [banners, setBanners] = useState<Banner[]>(() => {
+    if (!IS_COUPANG_BANNERS_ENABLED) return [];
     return slotKey === 'home_main_top' ? [DEFAULT_COUPANG_BANNER] : [];
   });
   const [idx, setIdx] = useState(0);
   const adRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!IS_COUPANG_BANNERS_ENABLED) return;
     let active = true;
 
     fetch(`/api/banners/${slotKey}`)
@@ -81,7 +85,7 @@ export function BannerSlot({
     return () => clearInterval(timer);
   }, [banners.length, rotateMs]);
 
-  if (banners.length === 0) return null;
+  if (!IS_COUPANG_BANNERS_ENABLED || banners.length === 0) return null;
 
   const banner = banners[Math.min(idx, banners.length - 1)];
 

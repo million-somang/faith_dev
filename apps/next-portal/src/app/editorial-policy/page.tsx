@@ -21,18 +21,18 @@ export default function EditorialPolicyPage() {
           편집 및 팩트체크 정책 (Editorial Policy)
         </h1>
         <p className="text-sm text-slate-500 mb-8 border-b border-slate-100 pb-4">
-          최종 개정일: 2026년 8월 20일 · VERA 콘텐츠 편집국
+          최종 개정일: 2026년 12월 2일 · VERA 편집팀
         </p>
 
         <div className="prose prose-slate max-w-none text-slate-700 space-y-8 leading-relaxed">
           <section>
             <h2 className="text-xl font-bold text-slate-900 mb-3 flex items-center gap-2">
               <span className="w-1.5 h-5 bg-teal-600 rounded-full inline-block"></span>
-              1. 콘텐츠 제작 및 윤리 원칙
+              1. 콘텐츠 제작 및 도구 검수 원칙
             </h2>
             <p>
-              VERA(베라)는 독자에게 실질적이고 유용한 지식을 전달하기 위해 모든 콘텐츠를 직접 조사·분석하여 독창적으로 집필합니다.
-              타인의 저작물을 단순 복제, 스크랩, 요약하는 행위를 엄격히 금지하며, 독자적인 시각과 깊이 있는 실무 해설을 담은 오리지널 콘텐츠만을 발행합니다.
+              VERA(베라)는 생활·금융 계산기와 브라우저 기반 웹게임, 그리고 실전 지식 가이드를 자체 설계·구현하여 제공하는 플랫폼입니다.
+              검색 노출을 목적으로 타 사이트의 글을 단순 복제하거나 자동 생성 페이지를 발행하지 않으며, 모든 공개 가이드 아티클은 실제 계산 공식과 공식 제도 기준을 바탕으로 작성합니다.
             </p>
           </section>
 
@@ -55,11 +55,11 @@ export default function EditorialPolicyPage() {
           <section>
             <h2 className="text-xl font-bold text-slate-900 mb-3 flex items-center gap-2">
               <span className="w-1.5 h-5 bg-teal-600 rounded-full inline-block"></span>
-              3. 전문 연구팀 구성 및 감수 체계
+              3. 편집팀 검수 및 계산기 산식 관리
             </h2>
             <p>
-              VERA의 모든 지식 가이드는 분야별 전담 연구팀(금융 리서치팀, 명리인문학 연구소, 테크 아키텍처팀, 두뇌전략 연구소)이 초안을 작성하고,
-              공인 시니어 에디터가 내용의 정확성, 논리적 정합성, 가독성, 최신 개정 법령 반영 여부를 최종 검수한 후 발행합니다.
+              VERA의 모든 지식 가이드와 계산 도구는 VERA 편집팀이 법령·세율·금융당국 기준 및 웹 표준 문서를 대조해 작성하며,
+              도구 내 수식과 가이드 본문의 수치가 일치하는지 정기적으로 교차 검수합니다.
             </p>
           </section>
 

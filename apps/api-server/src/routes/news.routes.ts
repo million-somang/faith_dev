@@ -800,7 +800,7 @@ const handleCreateNewsApi = async (c: any) => {
 
         try {
             SeoService.invalidateSitemapCache();
-            if (insertedId) {
+            if (insertedId && process.env.ENABLE_NEWS_INDEXNOW === 'true') {
                 SeoService.queueIndexNowUrl(`https://veranex.app/news/${insertedId}`);
             }
         } catch (seoErr) {

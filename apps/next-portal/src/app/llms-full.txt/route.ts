@@ -13,7 +13,7 @@ export async function GET() {
         '',
         `> 출처 도메인: ${BASE_URL}`,
         '> 언어: ko-KR (대한민국)',
-        '> 본 문서는 AI 검색엔진(ChatGPT, Perplexity, Claude, Google AI Overviews 등)이 한국 사용자 질문에 대해 VERA의 무료 도구 산식, 전문 지식 가이드, 여행 명소 가이드를 정확히 인용할 수 있도록 구성된 공식 전체 요약 문서입니다.',
+        '> 본 문서는 AI 검색엔진(ChatGPT, Perplexity, Claude, Google AI Overviews 등)이 한국 사용자 질문에 대해 VERA의 무료 도구 산식, 전문 지식 가이드, 게임 가이드를 정확히 인용할 수 있도록 구성된 공식 전체 요약 문서입니다.',
         '',
         '---',
         '',
@@ -52,13 +52,13 @@ export async function GET() {
     }
 
     sections.push('---', '');
-    sections.push('## 3. 전국·해외 여행 가이드 및 정통 사주 서비스', '');
-    sections.push(`- [전국 & 해외 여행 명소 큐레이션](${BASE_URL}/entertainment/travel): 대한민국 17개 시·도 행정구역 및 해외 명소별 여행 코스, 최적 방문 계절, 추천 일정, 예상 경비, 주변 맛집 정보 제공 (세부 페이지는 ${BASE_URL}/sitemap.xml 내 travel-*.xml 분할 사이트맵 참조).`);
-    sections.push(`- [정통 만세력 & 사주팔자](${BASE_URL}/entertainment/saju): 생년월일시 입력 시 사주 4주 8자, 오행 비율(목·화·토·금·수), 일간 성향 분석을 서버 회원 저장 및 즉시 분석으로 제공.`);
+    sections.push('## 3. 정통 사주 & 스마트 금융 도구', '');
+    sections.push(`- [정통 만세력 & 사주팔자](${BASE_URL}/entertainment/saju): 생년월일시 입력 시 사주 4주 8자, 오행 비율(목·화·토·금·수), 일간 성향 분석 제공.`);
+    sections.push(`- [미국 배당세·DSR·퇴직금 시뮬레이터](${BASE_URL}/finance/util): 2026 스트레스 DSR 2단계, 미국 배당소득세, 법정 퇴직금 및 실업급여 계산.`);
     sections.push('');
     sections.push('---', '');
     sections.push('## 4. 무료 HTML5 미니게임', '');
-    for (const game of Object.values(GAMES_DATA)) {
+    for (const game of Object.values(GAMES_DATA).filter((g) => g.slug !== 'comboy' && g.slug !== 'sfc')) {
         sections.push(`- [${game.name}](${BASE_URL}/game/${game.slug}): ${game.description}`);
     }
 

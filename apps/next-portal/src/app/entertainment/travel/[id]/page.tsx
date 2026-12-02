@@ -1,6 +1,14 @@
 import React from 'react';
+import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import TravelDetailClient from './TravelDetailClient';
+
+export const metadata: Metadata = {
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 const API_SERVER_URL = process.env.API_SERVER_URL || 'http://127.0.0.1:4200';
 
@@ -68,53 +76,7 @@ function buildTravelJsonLd(article: TravelArticleRecord) {
     stripHtmlAndWhitespace(article.ai_summary || article.summary || article.content).slice(0, 220) ||
     article.title;
   const imageUrl = article.thumbnail || 'https://veranex.app/logo-512.png';
-
-  const faqEntries: Array<{ '@type': 'Question'; name: string; acceptedAnswer: { '@type': 'Answer'; text: string } }> = [];
-  if (article.best_season && article.best_season.trim()) {
-    faqEntries.push({
-      '@type': 'Question',
-      name: `${placeName} 여행 최적 방문 시기는 언제인가요?`,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: `${placeName}의 추천 방문 시기는 ${article.best_season.trim()}입니다.`,
-      },
-    });
-  }
-  if ((article.duration && article.duration.trim()) || (article.estimated_cost && article.estimated_cost.trim())) {
-    const parts: string[] = [];
-    if (article.duration?.trim()) parts.push(`추천 일정은 ${article.duration.trim()}`);
-    if (article.estimated_cost?.trim()) parts.push(`예상 경비는 ${article.estimated_cost.trim()}`);
-    faqEntries.push({
-      '@type': 'Question',
-      name: `${placeName} 추천 일정과 예상 경비는 어느 정도인가요?`,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: `${parts.join(', ')}입니다.`,
-      },
-    });
-  }
   const addressLabel = (article.location_address || [article.province, article.city].filter(Boolean).join(' ')).trim();
-  if (addressLabel) {
-    faqEntries.push({
-      '@type': 'Question',
-      name: `${placeName} 위치(주소)는 어디인가요?`,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: `${placeName}의 위치는 ${addressLabel}입니다.`,
-      },
-    });
-  }
-  const cleanTips = stripHtmlAndWhitespace(article.travel_tips).slice(0, 260);
-  if (cleanTips) {
-    faqEntries.push({
-      '@type': 'Question',
-      name: `${placeName} 방문 전 참고할 여행 팁은 무엇인가요?`,
-      acceptedAnswer: {
-        '@type': 'Answer',
-        text: cleanTips,
-      },
-    });
-  }
 
   const graph: Record<string, unknown>[] = [
     {
@@ -169,13 +131,6 @@ function buildTravelJsonLd(article: TravelArticleRecord) {
       ],
     },
   ];
-
-  if (faqEntries.length > 0) {
-    graph.push({
-      '@type': 'FAQPage',
-      mainEntity: faqEntries,
-    });
-  }
 
   return {
     '@context': 'https://schema.org',

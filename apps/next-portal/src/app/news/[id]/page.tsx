@@ -197,6 +197,10 @@ export async function generateMetadata({ params }: NewsDetailPageProps): Promise
   return {
     title: `${title} - ${categoryName} 뉴스 브리핑`,
     description,
+    robots: {
+      index: false,
+      follow: false,
+    },
     keywords: [categoryName, publisher, '실시간뉴스', '팩트브리핑', 'VERA', '베라뉴스'],
     alternates: {
       canonical: pageUrl,
