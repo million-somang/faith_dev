@@ -5,8 +5,10 @@ echo "🔄 1. 최신 코드 불러오는 중 (git fetch & reset)..."
 git fetch origin
 git reset --hard origin/main
 
-echo "📦 2. 의존성 및 33개 미니앱 재빌드 중 (구버전 adsbygoogle.js 완전 제거)..."
-npm install --legacy-peer-deps
+echo "📦 2. 33개 미니앱 재빌드 중 (구버전 adsbygoogle.js 완전 제거)..."
+if [ ! -d "node_modules" ]; then
+  npm install --legacy-peer-deps
+fi
 bash scripts/build-miniapps.sh
 
 echo "🏗️ 3. Next.js 포털 프로덕션 빌드 중..."
