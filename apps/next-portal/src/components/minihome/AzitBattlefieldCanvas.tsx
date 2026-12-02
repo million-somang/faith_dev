@@ -400,6 +400,13 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
     const popupsRef = useRef<FloatingPopup[]>([]);
     const lastVfxTickRef = useRef<number>(-1);
     const popupSeqRef = useRef<number>(1);
+    const [waveHud, setWaveHud] = useState<{
+        wave: number;
+        totalWaves: number;
+        remaining: number;
+        total: number;
+    }>({ wave: 1, totalWaves: 1, remaining: 0, total: 0 });
+    const waveHudRef = useRef(waveHud);
 
     const activeExp = useMemo(() => {
         if (activeExps.length === 0) return null;
@@ -552,6 +559,23 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
             drawBattlefieldBackground(ctx, theme, timeSec);
 
             if (frame) {
+                const fw = frame.wave ?? 1;
+                const ftw = frame.totalWaves ?? 1;
+                const frem =
+                    frame.remainingEnemies ??
+                    frame.units.filter((u) => u.side === 'enemy' && u.alive).length;
+                const ftot = frame.totalEnemies ?? Math.max(frem, frame.units.filter((u) => u.side === 'enemy').length);
+                const prevHud = waveHudRef.current;
+                if (
+                    prevHud.wave !== fw ||
+                    prevHud.totalWaves !== ftw ||
+                    prevHud.remaining !== frem ||
+                    prevHud.total !== ftot
+                ) {
+                    const nextHud = { wave: fw, totalWaves: ftw, remaining: frem, total: ftot };
+                    waveHudRef.current = nextHud;
+                    setWaveHud(nextHud);
+                }
                 if (frame.tick !== lastVfxTickRef.current && frame.effects.length > 0) {
                     lastVfxTickRef.current = frame.tick;
                     for (const fx of frame.effects) {
@@ -778,6 +802,12 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                         {maxZoneMonsterLv > 0 && (
                             <span className="px-1.5 py-0.5 rounded bg-rose-950/90 border border-rose-500/40 text-amber-300 font-mono font-black shrink-0">
                                 적 Lv.{maxZoneMonsterLv}
+                            </span>
+                        )}
+                        {(waveHud.totalWaves > 1 || activeMonsters.length > 2) && (
+                            <span className="px-1.5 py-0.5 rounded bg-amber-950/90 border border-amber-500/40 text-amber-200 font-mono font-black shrink-0">
+                                WAVE {waveHud.wave}/{Math.max(1, waveHud.totalWaves)} · 적{' '}
+                                {waveHud.remaining}/{Math.max(activeMonsters.length, waveHud.total)}
                             </span>
                         )}
                         <span className="px-1.5 py-0.5 rounded bg-slate-800 text-indigo-200 font-bold shrink-0">

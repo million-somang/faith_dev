@@ -230,6 +230,7 @@ export interface AzitMonsterDef {
     role: '탱커' | '딜러' | '원거리' | '마법' | '힐러' | '보스';
     combatRole: AzitCombatRole;
     level?: number;
+    wave?: number;
     maxHp: number;
     atk: number;
     def: number;
@@ -690,6 +691,7 @@ export interface AzitCombatUnitTemplate {
     range: number;
     critPct?: number;
     isBoss?: boolean;
+    wave?: number;
     attributes?: AzitMercAttributes;
     upgradeLevel?: number;
     hitPct?: number;
@@ -777,6 +779,10 @@ export interface AzitCombatVfxEvent {
 export interface AzitCombatFrame {
     tick: number;
     timeMs: number;
+    wave?: number;
+    totalWaves?: number;
+    remainingEnemies?: number;
+    totalEnemies?: number;
     units: AzitCombatFrameUnit[];
     effects: AzitCombatVfxEvent[];
 }

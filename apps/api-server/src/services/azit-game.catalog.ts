@@ -279,6 +279,7 @@ export interface AzitMonsterDef {
     role: '탱커' | '딜러' | '원거리' | '마법' | '힐러' | '보스';
     combatRole: CombatRole;
     level: number;
+    wave?: number;
     maxHp: number;
     atk: number;
     def: number;
@@ -1736,6 +1737,28 @@ function createMonsterSkill(
     };
 }
 
+function spawnZoneSquad(
+    template: Omit<AzitMonsterDef, 'wave'>,
+    count: number,
+    wave: number,
+    scaleHp = 1,
+    scaleAtk = 1
+): AzitMonsterDef[] {
+    const labels = ['선봉', '돌격', '정예', '척후', '수호', '친위'];
+    const out: AzitMonsterDef[] = [];
+    for (let i = 0; i < count; i += 1) {
+        const suffix = count > 1 ? ` ${labels[i % labels.length]}${i >= labels.length ? i + 1 : ''}` : '';
+        out.push({
+            ...template,
+            name: `${template.name}${suffix}`,
+            wave,
+            maxHp: Math.max(20, Math.round(template.maxHp * scaleHp)),
+            atk: Math.max(5, Math.round(template.atk * scaleAtk)),
+        });
+    }
+    return out;
+}
+
 export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
     {
         zoneId: 'zone-slime',
@@ -1745,7 +1768,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 3600,
         entryCost: 15,
         minDishTier: 1,
-        recommendedPower: 110,
+        recommendedPower: 140,
         rewardPoints: 120,
         rewardAzitXp: 35,
         rewardMercXp: 60,
@@ -1757,7 +1780,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         requiredAzitLevel: 1,
         zoneTheme: 'theme-slime-marsh',
         deathRiskPct: 15,
-        description: '1시간 기초 원정 코스입니다. 슬라임 젤리와 기초 부활/강화 재료를 수집할 수 있습니다.',
+        description: '1시간 기초 원정 코스(1웨이브 4체). 슬라임 젤리와 기초 부활/강화 재료를 수집할 수 있습니다.',
         cropDropPool: ['crop-carrot', 'crop-pepper'],
         itemDrops: [
             { itemId: 'item-revival-herb', chancePct: 25, minQty: 1, maxQty: 1 },
@@ -1767,23 +1790,27 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
             { materialId: 'mat-merc-core', chancePct: 35, minQty: 1, maxQty: 1 },
         ],
         monsters: [
-            {
-                monsterId: 'mon-slime',
-                name: '초원 슬라임',
-                emoji: '🟢',
-                role: '딜러',
-                combatRole: 'enemy-melee',
-                level: 1,
-                maxHp: 135,
-                atk: 15,
-                def: 5,
-                moveSpeed: 88,
-                attackIntervalMs: 1250,
-                range: 56,
-                isBoss: false,
-                mainSkill: createMonsterSkill('mon-slime-splash', '점액 돌진', '🫧', 'main', 'damage', 'enemy_single', 7800, 130, 72, 0, '탄력 있는 몸통으로 들이받습니다.'),
-                subSkill: createMonsterSkill('mon-slime-bounce', '젤리 탄성', '🟢', 'sub', 'buff', 'self', 6400, 100, 70, 0, '방어 태세를 취합니다.', { kind: 'defUp', durationMs: 2500, value: 15 }),
-            },
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-slime',
+                    name: '초원 슬라임',
+                    emoji: '🟢',
+                    role: '딜러',
+                    combatRole: 'enemy-melee',
+                    level: 1,
+                    maxHp: 115,
+                    atk: 13,
+                    def: 5,
+                    moveSpeed: 88,
+                    attackIntervalMs: 1250,
+                    range: 56,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-slime-splash', '점액 돌진', '🫧', 'main', 'damage', 'enemy_single', 7800, 125, 72, 0, '탄력 있는 몸통으로 들이받습니다.'),
+                    subSkill: createMonsterSkill('mon-slime-bounce', '젤리 탄성', '🟢', 'sub', 'buff', 'self', 6400, 100, 70, 0, '방어 태세를 취합니다.', { kind: 'defUp', durationMs: 2500, value: 14 }),
+                },
+                3,
+                1
+            ),
             {
                 monsterId: 'mon-king-slime',
                 name: '킹 초원 슬라임',
@@ -1791,15 +1818,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 role: '탱커',
                 combatRole: 'enemy-melee',
                 level: 2,
+                wave: 1,
                 maxHp: 210,
-                atk: 19,
+                atk: 17,
                 def: 8,
                 moveSpeed: 82,
                 attackIntervalMs: 1200,
                 range: 62,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-kslime-slam', '거대 점액 강타', '👑', 'main', 'aoe_damage', 'enemy_aoe', 7500, 140, 85, 85, '주변에 묵직한 점액 파동을 퍼뜨립니다.'),
-                subSkill: createMonsterSkill('mon-kslime-gel', '점액 장막', '🫧', 'sub', 'shield', 'self', 6000, 100, 70, 0, '스스로에게 젤리 보호막을 씌웁니다.', { kind: 'shield', durationMs: 3000, value: 18 }),
+                mainSkill: createMonsterSkill('mon-kslime-slam', '거대 점액 강타', '👑', 'main', 'aoe_damage', 'enemy_aoe', 7500, 135, 85, 85, '주변에 묵직한 점액 파동을 퍼뜨립니다.'),
+                subSkill: createMonsterSkill('mon-kslime-gel', '점액 장막', '🫧', 'sub', 'shield', 'self', 6000, 100, 70, 0, '스스로에게 젤리 보호막을 씌웁니다.', { kind: 'shield', durationMs: 3000, value: 16 }),
             },
         ],
     },
@@ -1811,7 +1839,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 7200,
         entryCost: 35,
         minDishTier: 1,
-        recommendedPower: 580,
+        recommendedPower: 950,
         rewardPoints: 340,
         rewardAzitXp: 70,
         rewardMercXp: 140,
@@ -1823,7 +1851,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         requiredAzitLevel: 1,
         zoneTheme: 'theme-goblin-camp',
         deathRiskPct: 25,
-        description: '2시간 중급 원정! 고블린 약탈단을 제압하고 향신료와 전장의 투혼석을 확보하세요.',
+        description: '2시간 중급 원정(2웨이브 8체)! 고블린 약탈 군단을 격파하고 향신료와 전장의 투혼석을 확보하세요.',
         cropDropPool: ['crop-pepper', 'crop-tomato'],
         itemDrops: [
             { itemId: 'item-revival-herb', chancePct: 35, minQty: 1, maxQty: 1 },
@@ -1834,39 +1862,107 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
             { materialId: 'mat-merc-core', chancePct: 55, minQty: 1, maxQty: 2 },
         ],
         monsters: [
-            {
-                monsterId: 'mon-goblin',
-                name: '고블린 궁수',
-                emoji: '🏹',
-                role: '원거리',
-                combatRole: 'enemy-ranged',
-                level: 6,
-                maxHp: 950,
-                atk: 92,
-                def: 24,
-                moveSpeed: 105,
-                attackIntervalMs: 1020,
-                range: 215,
-                isBoss: false,
-                mainSkill: createMonsterSkill('mon-gob-poison', '독침 사격', '🏹', 'main', 'damage', 'enemy_single', 7200, 150, 225, 0, '독 묻은 화살을 쏩니다.', { kind: 'burn', durationMs: 2400, value: 38 }),
-                subSkill: createMonsterSkill('mon-gob-snipe', '급습 화살', '🎯', 'sub', 'damage', 'enemy_single', 5000, 130, 220, 0, '빠른 화살로 견제합니다.'),
-            },
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-goblin-chief',
+                    name: '고블린 약탈병',
+                    emoji: '👺',
+                    role: '딜러',
+                    combatRole: 'enemy-melee',
+                    level: 7,
+                    maxHp: 1350,
+                    atk: 112,
+                    def: 40,
+                    moveSpeed: 102,
+                    attackIntervalMs: 980,
+                    range: 64,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-gob-raid-slash', '약탈 도끼격', '🪓', 'main', 'damage', 'enemy_single', 7000, 155, 85, 0, '거친 도끼질로 내려찍습니다.'),
+                    subSkill: createMonsterSkill('mon-gob-raid-cry', '약탈 함성', '📣', 'sub', 'buff', 'self', 5800, 100, 75, 0, '공격력을 끌어올립니다.', { kind: 'atkUp', durationMs: 3000, value: 20 }),
+                },
+                2,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-goblin',
+                    name: '고블린 궁수',
+                    emoji: '🏹',
+                    role: '원거리',
+                    combatRole: 'enemy-ranged',
+                    level: 7,
+                    maxHp: 1050,
+                    atk: 108,
+                    def: 28,
+                    moveSpeed: 106,
+                    attackIntervalMs: 1000,
+                    range: 215,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-gob-poison', '독침 사격', '🏹', 'main', 'damage', 'enemy_single', 7200, 150, 225, 0, '독 묻은 화살을 쏩니다.', { kind: 'burn', durationMs: 2400, value: 45 }),
+                    subSkill: createMonsterSkill('mon-gob-snipe', '급습 화살', '🎯', 'sub', 'damage', 'enemy_single', 5000, 130, 220, 0, '빠른 화살로 견제합니다.'),
+                },
+                2,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-goblin-chief',
+                    name: '고블린 친위대',
+                    emoji: '👺',
+                    role: '딜러',
+                    combatRole: 'enemy-melee',
+                    level: 8,
+                    maxHp: 1650,
+                    atk: 126,
+                    def: 46,
+                    moveSpeed: 104,
+                    attackIntervalMs: 960,
+                    range: 66,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-gob-guard-cleave', '연속 베기', '⚔️', 'main', 'aoe_damage', 'enemy_aoe', 7000, 155, 90, 85, '주변 적을 동시에 베어냅니다.'),
+                    subSkill: createMonsterSkill('mon-gob-guard-def', '방패 막기', '🛡️', 'sub', 'buff', 'self', 5600, 100, 75, 0, '방어 태세를 다집니다.', { kind: 'defUp', durationMs: 2800, value: 22 }),
+                },
+                2,
+                2
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-goblin',
+                    name: '고블린 저격수',
+                    emoji: '🏹',
+                    role: '원거리',
+                    combatRole: 'enemy-ranged',
+                    level: 8,
+                    maxHp: 1200,
+                    atk: 118,
+                    def: 32,
+                    moveSpeed: 108,
+                    attackIntervalMs: 980,
+                    range: 220,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-gob-poison2', '독화살 세례', '🏹', 'main', 'aoe_damage', 'enemy_aoe', 7000, 150, 225, 85, '독화살을 흩뿌립니다.', { kind: 'burn', durationMs: 2400, value: 48 }),
+                    subSkill: createMonsterSkill('mon-gob-snipe2', '정밀 조준', '🎯', 'sub', 'damage', 'enemy_single', 4800, 135, 225, 0, '약점을 노립니다.'),
+                },
+                1,
+                2
+            ),
             {
                 monsterId: 'mon-goblin-chief',
                 name: '고블린 약탈대장',
                 emoji: '👺',
                 role: '딜러',
-                combatRole: 'enemy-melee',
-                level: 8,
-                maxHp: 1500,
-                atk: 118,
-                def: 38,
-                moveSpeed: 102,
-                attackIntervalMs: 980,
-                range: 64,
+                combatRole: 'enemy-boss',
+                level: 10,
+                wave: 2,
+                maxHp: 2600,
+                atk: 148,
+                def: 58,
+                moveSpeed: 106,
+                attackIntervalMs: 940,
+                range: 70,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-gchief-cleave', '약탈자의 도끼질', '🪓', 'main', 'aoe_damage', 'enemy_aoe', 7000, 165, 95, 95, '거친 도끼질로 주변 적을 베어냅니다.'),
-                subSkill: createMonsterSkill('mon-gchief-roar', '전투 함성', '📣', 'sub', 'buff', 'self', 5600, 100, 75, 0, '공격력을 끌어올립니다.', { kind: 'atkUp', durationMs: 3200, value: 24 }),
+                mainSkill: createMonsterSkill('mon-gchief-cleave', '약탈자의 도끼질', '🪓', 'main', 'aoe_damage', 'enemy_aoe', 6800, 175, 100, 100, '거친 도끼질로 주변 적을 베어냅니다.'),
+                subSkill: createMonsterSkill('mon-gchief-roar', '전투 함성', '📣', 'sub', 'buff', 'self', 5400, 100, 75, 0, '공격력을 끌어올립니다.', { kind: 'atkUp', durationMs: 3200, value: 26 }),
             },
         ],
     },
@@ -1878,7 +1974,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 10800,
         entryCost: 70,
         minDishTier: 2,
-        recommendedPower: 2200,
+        recommendedPower: 3800,
         rewardPoints: 650,
         rewardAzitXp: 120,
         rewardMercXp: 240,
@@ -1890,7 +1986,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         requiredAzitLevel: 2,
         zoneTheme: 'theme-ancient-forest',
         deathRiskPct: 30,
-        description: '3시간 심층 탐색! 티어 2 이상 도시락과 2★ 이상 용병 육성이 권장되는 고난도 숲입니다.',
+        description: '3시간 심층 탐색(2웨이브 10체)! 일반 1★ 파티로는 돌파하기 어려운 정령 대군단 사냥터입니다.',
         cropDropPool: ['crop-lettuce', 'crop-potato', 'crop-strawberry'],
         itemDrops: [
             { itemId: 'item-revival-herb', chancePct: 50, minQty: 1, maxQty: 1 },
@@ -1902,56 +1998,107 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
             { materialId: 'mat-tactical-crest', chancePct: 45, minQty: 1, maxQty: 1 },
         ],
         monsters: [
-            {
-                monsterId: 'mon-treant',
-                name: '고목 수호자',
-                emoji: '🌳',
-                role: '탱커',
-                combatRole: 'enemy-melee',
-                level: 14,
-                maxHp: 5200,
-                atk: 220,
-                def: 95,
-                moveSpeed: 88,
-                attackIntervalMs: 1100,
-                range: 68,
-                isBoss: false,
-                mainSkill: createMonsterSkill('mon-treant-root', '대지의 뿌리 강타', '🌳', 'main', 'damage', 'enemy_single', 7200, 165, 84, 0, '거대한 나무 뿌리로 내려쳐 기절시킵니다.', { kind: 'stun', durationMs: 900, value: 1 }),
-                subSkill: createMonsterSkill('mon-treant-bark', '단단한 껍질', '🛡️', 'sub', 'buff', 'self', 5600, 100, 70, 0, '방어력을 강화합니다.', { kind: 'defUp', durationMs: 3200, value: 28 }),
-            },
-            {
-                monsterId: 'mon-spirit',
-                name: '안개 정령',
-                emoji: '🧚',
-                role: '원거리',
-                combatRole: 'enemy-ranged',
-                level: 14,
-                maxHp: 3600,
-                atk: 260,
-                def: 62,
-                moveSpeed: 112,
-                attackIntervalMs: 980,
-                range: 220,
-                isBoss: false,
-                mainSkill: createMonsterSkill('mon-spirit-pulse', '정령 파동', '✨', 'main', 'aoe_damage', 'enemy_aoe', 6800, 165, 225, 95, '푸른 정령 탄환을 터뜨립니다.'),
-                subSkill: createMonsterSkill('mon-spirit-bolt', '마력 탄환', '💫', 'sub', 'damage', 'enemy_single', 4400, 145, 220, 0, '방어력을 깎는 마력 탄환을 날립니다.', { kind: 'defDown', durationMs: 2800, value: 18 }),
-            },
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-treant',
+                    name: '고목 수호자',
+                    emoji: '🌳',
+                    role: '탱커',
+                    combatRole: 'enemy-melee',
+                    level: 16,
+                    maxHp: 49000,
+                    atk: 2850,
+                    def: 520,
+                    moveSpeed: 92,
+                    attackIntervalMs: 970,
+                    range: 68,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-treant-root', '대지의 뿌리 강타', '🌳', 'main', 'damage', 'enemy_single', 7000, 175, 84, 0, '거대한 나무 뿌리로 내려쳐 기절시킵니다.', { kind: 'stun', durationMs: 900, value: 1 }),
+                    subSkill: createMonsterSkill('mon-treant-bark', '단단한 껍질', '🛡️', 'sub', 'buff', 'self', 5600, 100, 70, 0, '방어력을 강화합니다.', { kind: 'defUp', durationMs: 3200, value: 28 }),
+                },
+                3,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-spirit',
+                    name: '안개 정령',
+                    emoji: '🧚',
+                    role: '원거리',
+                    combatRole: 'enemy-ranged',
+                    level: 16,
+                    maxHp: 36000,
+                    atk: 3050,
+                    def: 380,
+                    moveSpeed: 112,
+                    attackIntervalMs: 900,
+                    range: 220,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-spirit-pulse', '정령 파동', '✨', 'main', 'aoe_damage', 'enemy_aoe', 6800, 175, 225, 105, '푸른 정령 탄환을 터뜨립니다.'),
+                    subSkill: createMonsterSkill('mon-spirit-bolt', '마력 탄환', '💫', 'sub', 'damage', 'enemy_single', 4400, 150, 220, 0, '방어력을 깎는 마력 탄환을 날립니다.', { kind: 'defDown', durationMs: 2800, value: 20 }),
+                },
+                2,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-treant',
+                    name: '고대 고목 파수병',
+                    emoji: '🌳',
+                    role: '탱커',
+                    combatRole: 'enemy-melee',
+                    level: 18,
+                    maxHp: 54000,
+                    atk: 2980,
+                    def: 560,
+                    moveSpeed: 94,
+                    attackIntervalMs: 960,
+                    range: 70,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-treant-root2', '거목 강타', '🌳', 'main', 'damage', 'enemy_single', 6800, 180, 88, 0, '나무 뿌리로 내려칩니다.', { kind: 'stun', durationMs: 900, value: 1 }),
+                    subSkill: createMonsterSkill('mon-treant-bark2', '고대의 수피', '🛡️', 'sub', 'shield', 'self', 5600, 100, 70, 0, '보호막을 생성합니다.', { kind: 'shield', durationMs: 3200, value: 24 }),
+                },
+                2,
+                2
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-spirit',
+                    name: '심림의 정령술사',
+                    emoji: '🧚',
+                    role: '원거리',
+                    combatRole: 'enemy-ranged',
+                    level: 18,
+                    maxHp: 39800,
+                    atk: 3180,
+                    def: 410,
+                    moveSpeed: 114,
+                    attackIntervalMs: 890,
+                    range: 225,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-spirit-pulse2', '정령 연쇄 파동', '✨', 'main', 'aoe_damage', 'enemy_aoe', 6800, 180, 230, 110, '정령 마력을 폭발시킵니다.'),
+                    subSkill: createMonsterSkill('mon-spirit-bolt2', '침식 마탄', '💫', 'sub', 'damage', 'enemy_single', 4400, 155, 225, 0, '방어력을 깎습니다.', { kind: 'defDown', durationMs: 3000, value: 22 }),
+                },
+                2,
+                2
+            ),
             {
                 monsterId: 'mon-forest-queen',
                 name: '안개 숲의 여왕 정령',
                 emoji: '🌺',
                 role: '마법',
-                combatRole: 'enemy-ranged',
-                level: 16,
-                maxHp: 6200,
-                atk: 310,
-                def: 82,
-                moveSpeed: 106,
-                attackIntervalMs: 960,
+                combatRole: 'enemy-boss',
+                level: 20,
+                wave: 2,
+                maxHp: 88000,
+                atk: 3700,
+                def: 620,
+                moveSpeed: 108,
+                attackIntervalMs: 870,
                 range: 215,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-fqueen-bloom', '만개하는 폭풍', '🌺', 'main', 'aoe_damage', 'enemy_aoe', 7200, 180, 230, 115, '숲의 정령 마력을 광역으로 방출합니다.'),
-                subSkill: createMonsterSkill('mon-fqueen-dew', '성수의 가호', '💧', 'sub', 'heal_all', 'ally_all', 6000, 125, 240, 0, '아군 몬스터를 치유합니다.'),
+                mainSkill: createMonsterSkill('mon-fqueen-bloom', '만개하는 폭풍', '🌺', 'main', 'aoe_damage', 'enemy_aoe', 6800, 195, 230, 125, '숲의 정령 마력을 광역으로 방출합니다.'),
+                subSkill: createMonsterSkill('mon-fqueen-dew', '성수의 가호', '💧', 'sub', 'heal_all', 'ally_all', 5800, 130, 240, 0, '아군 몬스터를 치유합니다.'),
             },
         ],
     },
@@ -1963,7 +2110,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 14400,
         entryCost: 130,
         minDishTier: 2,
-        recommendedPower: 8500,
+        recommendedPower: 14000,
         rewardPoints: 1350,
         rewardAzitXp: 210,
         rewardMercXp: 420,
@@ -1978,7 +2125,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         requiredAzitLevel: 3,
         zoneTheme: 'theme-obsidian-canyon',
         deathRiskPct: 40,
-        description: '4시간 고난도 협곡 원정! 3★ 이상 용병 승급과 탱커/힐러 균형 조합이 필요한 사냥터입니다.',
+        description: '4시간 고난도 협곡 원정(2웨이브 12체)! 3★ 이상 승급과 탱커/힐러 균형 조합이 필요한 사냥터입니다.',
         cropDropPool: ['crop-potato', 'crop-strawberry'],
         itemDrops: [
             { itemId: 'item-revival-herb', chancePct: 100, minQty: 1, maxQty: 1 },
@@ -1990,39 +2137,107 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
             { materialId: 'mat-tactical-crest', chancePct: 75, minQty: 1, maxQty: 2 },
         ],
         monsters: [
-            {
-                monsterId: 'mon-dark-knight',
-                name: '흑요석 암흑기사',
-                emoji: '🛡️',
-                role: '딜러',
-                combatRole: 'enemy-melee',
-                level: 24,
-                maxHp: 32000,
-                atk: 1050,
-                def: 290,
-                moveSpeed: 108,
-                attackIntervalMs: 950,
-                range: 70,
-                isBoss: false,
-                mainSkill: createMonsterSkill('mon-dk-slash', '암흑 파쇄격', '⚔️', 'main', 'damage', 'enemy_single', 6800, 185, 88, 0, '방어력을 찢는 암흑의 참격을 가합니다.', { kind: 'defDown', durationMs: 3200, value: 22 }),
-                subSkill: createMonsterSkill('mon-dk-guard', '흑요석 갑주', '🛡️', 'sub', 'shield', 'self', 5400, 100, 75, 0, '단단한 보호막을 전개합니다.', { kind: 'shield', durationMs: 3200, value: 24 }),
-            },
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-dark-knight',
+                    name: '흑요석 암흑기사',
+                    emoji: '🛡️',
+                    role: '딜러',
+                    combatRole: 'enemy-melee',
+                    level: 25,
+                    maxHp: 52000,
+                    atk: 2650,
+                    def: 460,
+                    moveSpeed: 108,
+                    attackIntervalMs: 940,
+                    range: 70,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-dk-slash', '암흑 파쇄격', '⚔️', 'main', 'damage', 'enemy_single', 6800, 185, 88, 0, '방어력을 찢는 암흑의 참격을 가합니다.', { kind: 'defDown', durationMs: 3200, value: 24 }),
+                    subSkill: createMonsterSkill('mon-dk-guard', '흑요석 갑주', '🛡️', 'sub', 'shield', 'self', 5400, 100, 75, 0, '단단한 보호막을 전개합니다.', { kind: 'shield', durationMs: 3200, value: 24 }),
+                },
+                4,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-spirit',
+                    name: '룬 마도 골렘',
+                    emoji: '🔮',
+                    role: '원거리',
+                    combatRole: 'enemy-ranged',
+                    level: 25,
+                    maxHp: 40000,
+                    atk: 2800,
+                    def: 350,
+                    moveSpeed: 100,
+                    attackIntervalMs: 960,
+                    range: 220,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-rgolem-beam', '룬 광선', '🔮', 'main', 'aoe_damage', 'enemy_aoe', 7000, 180, 225, 105, '고대 룬 마력을 쏟아붓습니다.'),
+                    subSkill: createMonsterSkill('mon-rgolem-debuff', '중력 압박', '💢', 'sub', 'damage', 'enemy_single', 4600, 145, 220, 0, '중력으로 방어력을 깎습니다.', { kind: 'defDown', durationMs: 2800, value: 20 }),
+                },
+                2,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-dark-knight',
+                    name: '흑요석 친위기사',
+                    emoji: '⚔️',
+                    role: '딜러',
+                    combatRole: 'enemy-melee',
+                    level: 27,
+                    maxHp: 58000,
+                    atk: 2850,
+                    def: 510,
+                    moveSpeed: 110,
+                    attackIntervalMs: 920,
+                    range: 72,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-dk-slash2', '흑요석 강타', '⚔️', 'main', 'aoe_damage', 'enemy_aoe', 6800, 185, 92, 95, '광역 암흑 참격을 내리칩니다.'),
+                    subSkill: createMonsterSkill('mon-dk-guard2', '철벽의 룬', '🛡️', 'sub', 'buff', 'self', 5400, 100, 75, 0, '방어력을 끌어올립니다.', { kind: 'defUp', durationMs: 3200, value: 25 }),
+                },
+                3,
+                2
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-spirit',
+                    name: '심층 룬 술사',
+                    emoji: '🔮',
+                    role: '원거리',
+                    combatRole: 'enemy-ranged',
+                    level: 27,
+                    maxHp: 44000,
+                    atk: 2950,
+                    def: 380,
+                    moveSpeed: 102,
+                    attackIntervalMs: 940,
+                    range: 225,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-rgolem-beam2', '룬 폭발', '💥', 'main', 'aoe_damage', 'enemy_aoe', 6800, 185, 225, 110, '룬 폭풍을 일으킵니다.'),
+                    subSkill: createMonsterSkill('mon-rgolem-debuff2', '룬 침식', '🔮', 'sub', 'damage', 'enemy_single', 4600, 150, 220, 0, '마력탄을 발사합니다.'),
+                },
+                2,
+                2
+            ),
             {
                 monsterId: 'mon-golem',
                 name: '룬 스톤 가디언',
                 emoji: '🗿',
                 role: '탱커',
-                combatRole: 'enemy-melee',
-                level: 28,
-                maxHp: 52000,
-                atk: 1250,
-                def: 390,
-                moveSpeed: 80,
-                attackIntervalMs: 1120,
-                range: 74,
+                combatRole: 'enemy-boss',
+                level: 30,
+                wave: 2,
+                maxHp: 105000,
+                atk: 3400,
+                def: 640,
+                moveSpeed: 84,
+                attackIntervalMs: 1040,
+                range: 84,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-golem-quake', '대지 분쇄', '💥', 'main', 'aoe_damage', 'enemy_aoe', 7000, 195, 115, 115, '협곡을 울리는 지진을 일으켜 기절시킵니다.', { kind: 'stun', durationMs: 1000, value: 1 }),
-                subSkill: createMonsterSkill('mon-golem-rune', '룬 폭주', '🔮', 'sub', 'buff', 'self', 5800, 100, 80, 0, '고대 룬이 빛나며 공격력이 상승합니다.', { kind: 'atkUp', durationMs: 3500, value: 26 }),
+                mainSkill: createMonsterSkill('mon-golem-quake', '대지 분쇄', '💥', 'main', 'aoe_damage', 'enemy_aoe', 6800, 200, 120, 120, '협곡을 울리는 지진을 일으켜 기절시킵니다.', { kind: 'stun', durationMs: 1000, value: 1 }),
+                subSkill: createMonsterSkill('mon-golem-rune', '룬 폭주', '🔮', 'sub', 'buff', 'self', 5600, 100, 80, 0, '고대 룬이 빛나며 공격력이 상승합니다.', { kind: 'atkUp', durationMs: 3500, value: 28 }),
             },
         ],
     },
@@ -2034,7 +2249,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 21600,
         entryCost: 240,
         minDishTier: 3,
-        recommendedPower: 22000,
+        recommendedPower: 42000,
         rewardPoints: 2500,
         rewardAzitXp: 360,
         rewardMercXp: 700,
@@ -2049,7 +2264,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         requiredAzitLevel: 5,
         zoneTheme: 'theme-wyvern-peak',
         deathRiskPct: 50,
-        description: '6시간 정예 보스 원정! 4~5★ 이상 고성급 용병단과 정교한 파티 조합이 필수입니다.',
+        description: '6시간 정예 보스 원정(3웨이브 15체)! 5~6★ 고성급 용병단과 정교한 파티 조합이 필수입니다.',
         cropDropPool: ['crop-strawberry', 'crop-blueberry'],
         itemDrops: [
             { itemId: 'item-revival-herb', chancePct: 100, minQty: 1, maxQty: 2 },
@@ -2062,39 +2277,149 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
             { materialId: 'mat-vera-essence', chancePct: 75, minQty: 1, maxQty: 2 },
         ],
         monsters: [
-            {
-                monsterId: 'mon-flame-mage',
-                name: '화염 마도사',
-                emoji: '🔥',
-                role: '마법',
-                combatRole: 'enemy-ranged',
-                level: 34,
-                maxHp: 58000,
-                atk: 1950,
-                def: 440,
-                moveSpeed: 100,
-                attackIntervalMs: 960,
-                range: 225,
-                isBoss: false,
-                mainSkill: createMonsterSkill('mon-fm-inferno', '화염 폭풍', '🔥', 'main', 'aoe_damage', 'enemy_aoe', 6800, 200, 235, 120, '불길의 소용돌이로 화상을 입힙니다.', { kind: 'burn', durationMs: 3200, value: 380 }),
-                subSkill: createMonsterSkill('mon-fm-ember', '불꽃 탄환', '💥', 'sub', 'damage', 'enemy_single', 4400, 165, 230, 0, '뜨거운 불덩이를 날립니다.'),
-            },
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-dark-knight',
+                    name: '비룡 척후기사',
+                    emoji: '🦅',
+                    role: '딜러',
+                    combatRole: 'enemy-melee',
+                    level: 35,
+                    maxHp: 295000,
+                    atk: 6600,
+                    def: 1200,
+                    moveSpeed: 112,
+                    attackIntervalMs: 940,
+                    range: 82,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-wyv-g1', '비룡 돌진격', '🦅', 'main', 'damage', 'enemy_single', 6800, 190, 96, 0, '맹렬하게 돌진해 타격합니다.'),
+                    subSkill: createMonsterSkill('mon-wyv-g2', '용린 수호', '🛡️', 'sub', 'shield', 'self', 5500, 100, 80, 0, '비늘 보호막을 두릅니다.', { kind: 'shield', durationMs: 3200, value: 22 }),
+                },
+                3,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-flame-mage',
+                    name: '화염 마도사',
+                    emoji: '🔥',
+                    role: '마법',
+                    combatRole: 'enemy-ranged',
+                    level: 35,
+                    maxHp: 235000,
+                    atk: 7100,
+                    def: 980,
+                    moveSpeed: 104,
+                    attackIntervalMs: 930,
+                    range: 225,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-fm-inferno', '화염 폭풍', '🔥', 'main', 'aoe_damage', 'enemy_aoe', 6800, 200, 235, 120, '불길의 소용돌이로 화상을 입힙니다.', { kind: 'burn', durationMs: 3200, value: 880 }),
+                    subSkill: createMonsterSkill('mon-fm-ember', '불꽃 탄환', '💥', 'sub', 'damage', 'enemy_single', 4400, 165, 230, 0, '뜨거운 불덩이를 날립니다.'),
+                },
+                2,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-dark-knight',
+                    name: '비룡 정예근위',
+                    emoji: '🛡️',
+                    role: '딜러',
+                    combatRole: 'enemy-melee',
+                    level: 37,
+                    maxHp: 335000,
+                    atk: 7050,
+                    def: 1280,
+                    moveSpeed: 114,
+                    attackIntervalMs: 920,
+                    range: 84,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-wyv-g3', '열풍 참격', '🌪️', 'main', 'aoe_damage', 'enemy_aoe', 6800, 195, 100, 100, '방어력을 깎는 열풍을 일으킵니다.', { kind: 'defDown', durationMs: 3000, value: 22 }),
+                    subSkill: createMonsterSkill('mon-wyv-g4', '전투 본능', '💢', 'sub', 'buff', 'self', 5400, 100, 80, 0, '공격력을 강화합니다.', { kind: 'atkUp', durationMs: 3200, value: 24 }),
+                },
+                3,
+                2
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-flame-mage',
+                    name: '홍련 마도사',
+                    emoji: '🔥',
+                    role: '마법',
+                    combatRole: 'enemy-ranged',
+                    level: 37,
+                    maxHp: 265000,
+                    atk: 7500,
+                    def: 1050,
+                    moveSpeed: 105,
+                    attackIntervalMs: 920,
+                    range: 230,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-fm-inferno2', '홍련 폭염', '🔥', 'main', 'aoe_damage', 'enemy_aoe', 6600, 205, 235, 125, '화염 폭풍을 일으킵니다.', { kind: 'burn', durationMs: 3200, value: 940 }),
+                    subSkill: createMonsterSkill('mon-fm-ember2', '화염 창', '💥', 'sub', 'damage', 'enemy_single', 4400, 170, 230, 0, '집중 화염탄을 발사합니다.'),
+                },
+                2,
+                2
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-dark-knight',
+                    name: '와이번 수호대',
+                    emoji: '⚔️',
+                    role: '딜러',
+                    combatRole: 'enemy-melee',
+                    level: 38,
+                    maxHp: 370000,
+                    atk: 7450,
+                    def: 1380,
+                    moveSpeed: 115,
+                    attackIntervalMs: 910,
+                    range: 86,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-wyv-g5', '비룡 쇄도', '🦅', 'main', 'damage', 'enemy_single', 6600, 200, 96, 0, '치명적인 일격을 가합니다.'),
+                    subSkill: createMonsterSkill('mon-wyv-g6', '강철 비늘', '🛡️', 'sub', 'shield', 'self', 5400, 100, 80, 0, '보호막을 펼칩니다.', { kind: 'shield', durationMs: 3200, value: 24 }),
+                },
+                2,
+                3
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-flame-mage',
+                    name: '홍련 주술사',
+                    emoji: '☄️',
+                    role: '마법',
+                    combatRole: 'enemy-ranged',
+                    level: 38,
+                    maxHp: 285000,
+                    atk: 7850,
+                    def: 1120,
+                    moveSpeed: 106,
+                    attackIntervalMs: 910,
+                    range: 230,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-fm-inferno3', '유성 화염', '☄️', 'main', 'aoe_damage', 'enemy_aoe', 6600, 205, 240, 130, '불덩이를 퍼붓습니다.', { kind: 'burn', durationMs: 3200, value: 1000 }),
+                    subSkill: createMonsterSkill('mon-fm-ember3', '열기 파동', '🔥', 'sub', 'damage', 'enemy_single', 4200, 170, 230, 0, '강력한 화염구를 발사합니다.'),
+                },
+                2,
+                3
+            ),
             {
                 monsterId: 'mon-wyvern',
                 name: '홍련의 와이번 로드',
                 emoji: '🦅',
                 role: '보스',
                 combatRole: 'enemy-boss',
-                level: 38,
-                maxHp: 128000,
-                atk: 2450,
-                def: 620,
-                moveSpeed: 114,
-                attackIntervalMs: 940,
-                range: 115,
+                level: 40,
+                wave: 3,
+                maxHp: 780000,
+                atk: 9200,
+                def: 1650,
+                moveSpeed: 116,
+                attackIntervalMs: 900,
+                range: 118,
                 isBoss: true,
-                mainSkill: createMonsterSkill('mon-wyv-breath', '홍련 화염 브레스', '🔥', 'main', 'aoe_damage', 'enemy_aoe', 6600, 225, 190, 140, '창공에서 불꽃 브레스를 쏟아부어 화상을 입힙니다.', { kind: 'burn', durationMs: 3200, value: 460 }),
-                subSkill: createMonsterSkill('mon-wyv-wing', '강풍 날개치기', '🌪️', 'sub', 'aoe_damage', 'enemy_aoe', 4600, 175, 125, 120, '강력한 바람으로 방어력을 떨어뜨립니다.', { kind: 'defDown', durationMs: 3200, value: 25 }),
+                mainSkill: createMonsterSkill('mon-wyv-breath', '홍련 화염 브레스', '🔥', 'main', 'aoe_damage', 'enemy_aoe', 6400, 230, 195, 145, '창공에서 불꽃 브레스를 쏟아부어 화상을 입힙니다.', { kind: 'burn', durationMs: 3400, value: 1200 }),
+                subSkill: createMonsterSkill('mon-wyv-wing', '강풍 날개치기', '🌪️', 'sub', 'aoe_damage', 'enemy_aoe', 4600, 180, 130, 125, '강력한 바람으로 방어력을 떨어뜨립니다.', { kind: 'defDown', durationMs: 3200, value: 26 }),
             },
         ],
     },
@@ -2106,7 +2431,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 28800,
         entryCost: 450,
         minDishTier: 3,
-        recommendedPower: 55000,
+        recommendedPower: 110000,
         rewardPoints: 4500,
         rewardAzitXp: 580,
         rewardMercXp: 1200,
@@ -2121,7 +2446,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         requiredAzitLevel: 6,
         zoneTheme: 'theme-dragon-abyss',
         deathRiskPct: 60,
-        description: '최고 난이도 8시간 최종 원정! 6~7★ 초월 성급 용병단과 스페셜 영웅 카인, 최상급 요리·비약이 요구되는 극한 던전입니다.',
+        description: '최고 난이도 8시간 최종 원정(3웨이브 18체)! 7★ 초월 성급 용병단과 스페셜 영웅 카인이 요구되는 극한 군단전입니다.',
         cropDropPool: ['crop-strawberry', 'crop-pumpkin', 'crop-ginseng'],
         itemDrops: [
             { itemId: 'item-phoenix-feather', chancePct: 100, minQty: 1, maxQty: 2 },
@@ -2134,56 +2459,149 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
             { materialId: 'mat-vera-essence', chancePct: 100, minQty: 2, maxQty: 4 },
         ],
         monsters: [
-            {
-                monsterId: 'mon-dark-knight',
-                name: '용족 근위기사',
-                emoji: '🛡️',
-                role: '탱커',
-                combatRole: 'enemy-melee',
-                level: 44,
-                maxHp: 850000,
-                atk: 6400,
-                def: 1120,
-                moveSpeed: 110,
-                attackIntervalMs: 920,
-                range: 76,
-                isBoss: false,
-                mainSkill: createMonsterSkill('mon-dk-dragon-cleave', '용혈 참격', '⚔️', 'main', 'damage', 'enemy_single', 6400, 210, 92, 0, '강력한 일격으로 방어력을 붕괴시킵니다.', { kind: 'defDown', durationMs: 3200, value: 28 }),
-                subSkill: createMonsterSkill('mon-dk-dragon-aegis', '용린 방패', '🛡️', 'sub', 'shield', 'self', 5400, 100, 75, 0, '용비늘 보호막을 두릅니다.', { kind: 'shield', durationMs: 3500, value: 26 }),
-            },
-            {
-                monsterId: 'mon-flame-mage',
-                name: '심연 화염술사',
-                emoji: '🔥',
-                role: '마법',
-                combatRole: 'enemy-ranged',
-                level: 45,
-                maxHp: 680000,
-                atk: 7000,
-                def: 940,
-                moveSpeed: 104,
-                attackIntervalMs: 920,
-                range: 230,
-                isBoss: false,
-                mainSkill: createMonsterSkill('mon-fm-abyss', '심연의 불기둥', '☄️', 'main', 'aoe_damage', 'enemy_aoe', 6600, 225, 240, 135, '타오르는 불기둥으로 광역 피해를 줍니다.', { kind: 'burn', durationMs: 3400, value: 920 }),
-                subSkill: createMonsterSkill('mon-fm-spark', '멸망의 불꽃', '🔥', 'sub', 'damage', 'enemy_single', 4200, 175, 235, 0, '집중 화염탄을 발사합니다.'),
-            },
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-dark-knight',
+                    name: '용족 근위기사',
+                    emoji: '🛡️',
+                    role: '탱커',
+                    combatRole: 'enemy-melee',
+                    level: 46,
+                    maxHp: 520000,
+                    atk: 7600,
+                    def: 1550,
+                    moveSpeed: 112,
+                    attackIntervalMs: 920,
+                    range: 78,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-dk-dragon-cleave', '용혈 참격', '⚔️', 'main', 'damage', 'enemy_single', 6400, 210, 92, 0, '강력한 일격으로 방어력을 붕괴시킵니다.', { kind: 'defDown', durationMs: 3200, value: 28 }),
+                    subSkill: createMonsterSkill('mon-dk-dragon-aegis', '용린 방패', '🛡️', 'sub', 'shield', 'self', 5400, 100, 75, 0, '용비늘 보호막을 두릅니다.', { kind: 'shield', durationMs: 3500, value: 26 }),
+                },
+                4,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-flame-mage',
+                    name: '심연 화염술사',
+                    emoji: '🔥',
+                    role: '마법',
+                    combatRole: 'enemy-ranged',
+                    level: 46,
+                    maxHp: 420000,
+                    atk: 8200,
+                    def: 1250,
+                    moveSpeed: 104,
+                    attackIntervalMs: 920,
+                    range: 230,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-fm-abyss', '심연의 불기둥', '☄️', 'main', 'aoe_damage', 'enemy_aoe', 6600, 225, 240, 135, '타오르는 불기둥으로 광역 피해를 줍니다.', { kind: 'burn', durationMs: 3400, value: 1100 }),
+                    subSkill: createMonsterSkill('mon-fm-spark', '멸망의 불꽃', '🔥', 'sub', 'damage', 'enemy_single', 4200, 175, 235, 0, '집중 화염탄을 발사합니다.'),
+                },
+                2,
+                1
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-dark-knight',
+                    name: '용족 친위기사',
+                    emoji: '⚔️',
+                    role: '탱커',
+                    combatRole: 'enemy-melee',
+                    level: 48,
+                    maxHp: 580000,
+                    atk: 8200,
+                    def: 1680,
+                    moveSpeed: 114,
+                    attackIntervalMs: 910,
+                    range: 80,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-dk-dragon-cleave2', '흑룡 파쇄격', '⚔️', 'main', 'aoe_damage', 'enemy_aoe', 6400, 215, 96, 105, '용혈의 참격을 휘두릅니다.', { kind: 'defDown', durationMs: 3200, value: 30 }),
+                    subSkill: createMonsterSkill('mon-dk-dragon-aegis2', '흑룡 가호', '🛡️', 'sub', 'shield', 'self', 5400, 100, 75, 0, '강력한 보호막을 생성합니다.', { kind: 'shield', durationMs: 3500, value: 28 }),
+                },
+                4,
+                2
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-flame-mage',
+                    name: '심연 대마술사',
+                    emoji: '☄️',
+                    role: '마법',
+                    combatRole: 'enemy-ranged',
+                    level: 48,
+                    maxHp: 460000,
+                    atk: 8800,
+                    def: 1350,
+                    moveSpeed: 106,
+                    attackIntervalMs: 910,
+                    range: 235,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-fm-abyss2', '지옥 불기둥', '☄️', 'main', 'aoe_damage', 'enemy_aoe', 6400, 230, 240, 140, '광역 흑염을 쏟아붓습니다.', { kind: 'burn', durationMs: 3400, value: 1200 }),
+                    subSkill: createMonsterSkill('mon-fm-spark2', '심연의 화염구', '🔥', 'sub', 'damage', 'enemy_single', 4200, 180, 235, 0, '집중 화염탄을 발사합니다.'),
+                },
+                2,
+                2
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-dark-knight',
+                    name: '흑룡 근위장',
+                    emoji: '🛡️',
+                    role: '탱커',
+                    combatRole: 'enemy-melee',
+                    level: 49,
+                    maxHp: 640000,
+                    atk: 8800,
+                    def: 1800,
+                    moveSpeed: 114,
+                    attackIntervalMs: 900,
+                    range: 82,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-dk-dragon-cleave3', '용왕의 검격', '⚔️', 'main', 'aoe_damage', 'enemy_aoe', 6200, 220, 100, 110, '방어력을 무너뜨립니다.', { kind: 'defDown', durationMs: 3400, value: 30 }),
+                    subSkill: createMonsterSkill('mon-dk-dragon-aegis3', '불멸의 용린', '🛡️', 'sub', 'shield', 'self', 5200, 100, 80, 0, '용비늘 보호막을 펼칩니다.', { kind: 'shield', durationMs: 3500, value: 28 }),
+                },
+                3,
+                3
+            ),
+            ...spawnZoneSquad(
+                {
+                    monsterId: 'mon-flame-mage',
+                    name: '흑염 대사제',
+                    emoji: '🔥',
+                    role: '마법',
+                    combatRole: 'enemy-ranged',
+                    level: 49,
+                    maxHp: 500000,
+                    atk: 9400,
+                    def: 1450,
+                    moveSpeed: 108,
+                    attackIntervalMs: 900,
+                    range: 235,
+                    isBoss: false,
+                    mainSkill: createMonsterSkill('mon-fm-abyss3', '종말의 흑염', '☄️', 'main', 'aoe_damage', 'enemy_aoe', 6200, 235, 240, 145, '흑염을 퍼붓습니다.', { kind: 'burn', durationMs: 3500, value: 1350 }),
+                    subSkill: createMonsterSkill('mon-fm-spark3', '흑염 작열', '🔥', 'sub', 'damage', 'enemy_single', 4200, 185, 235, 0, '단일 화염 강타를 가합니다.'),
+                },
+                2,
+                3
+            ),
             {
                 monsterId: 'mon-dragon',
                 name: '심연의 흑룡 바하무트',
                 emoji: '🐉',
                 role: '보스',
                 combatRole: 'enemy-boss',
-                level: 48,
-                maxHp: 1850000,
-                atk: 8800,
-                def: 1420,
-                moveSpeed: 110,
-                attackIntervalMs: 900,
-                range: 125,
+                level: 50,
+                wave: 3,
+                maxHp: 1450000,
+                atk: 11200,
+                def: 2100,
+                moveSpeed: 112,
+                attackIntervalMs: 880,
+                range: 128,
                 isBoss: true,
-                mainSkill: createMonsterSkill('mon-bahamut-megaflare', '메가 플레어', '🐉', 'main', 'aoe_damage', 'enemy_aoe', 6400, 260, 225, 170, '심연의 흑염을 쏟아부어 전장을 초토화합니다.', { kind: 'burn', durationMs: 3600, value: 1250 }),
-                subSkill: createMonsterSkill('mon-bahamut-roar', '용왕의 위압', '💥', 'sub', 'aoe_damage', 'enemy_aoe', 4800, 195, 150, 140, '포효로 주변을 뒤흔들어 기절시킵니다.', { kind: 'stun', durationMs: 1100, value: 1 }),
+                mainSkill: createMonsterSkill('mon-bahamut-megaflare', '메가 플레어', '🐉', 'main', 'aoe_damage', 'enemy_aoe', 6200, 260, 225, 175, '심연의 흑염을 쏟아부어 전장을 초토화합니다.', { kind: 'burn', durationMs: 3600, value: 1600 }),
+                subSkill: createMonsterSkill('mon-bahamut-roar', '용왕의 위압', '💥', 'sub', 'aoe_damage', 'enemy_aoe', 4600, 195, 150, 145, '포효로 주변을 뒤흔들어 기절시킵니다.', { kind: 'stun', durationMs: 1100, value: 1 }),
             },
         ],
     },
@@ -3099,14 +3517,16 @@ export function buildZoneEnemyUnits(zone: AzitExpeditionZoneDef): CombatUnitInpu
     return zone.monsters.map((m, idx) => {
         const lv = Math.max(1, m.level ?? zone.requiredAzitLevel);
         const skillLv = Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.round(lv / 3)));
+        const wave = Math.max(1, Math.round(m.wave ?? 1));
         return {
-            unitId: `enemy-${zone.zoneId}-${idx}-${m.monsterId}`,
+            unitId: `enemy-${zone.zoneId}-w${wave}-${idx}-${m.monsterId}`,
             side: 'enemy',
             code: m.monsterId,
             name: m.name,
             emoji: m.emoji,
             combatRole: m.combatRole,
             level: lv,
+            wave,
             maxHp: m.maxHp,
             atk: m.atk,
             def: m.def,
@@ -3477,6 +3897,7 @@ function buildTowerMonsterFromTemplate(
     tpl: TowerArchetypeTemplate,
     suffix: string,
     level: number,
+    wave: number,
     maxHp: number,
     atk: number,
     def: number,
@@ -3489,6 +3910,7 @@ function buildTowerMonsterFromTemplate(
         role: tpl.role,
         combatRole: tpl.combatRole,
         level: Math.max(1, Math.round(level)),
+        wave,
         maxHp: Math.max(20, Math.round(maxHp)),
         atk: Math.max(5, Math.round(atk)),
         def: Math.max(1, Math.round(def)),
@@ -3508,82 +3930,127 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
         floor % 10 === 0 ? 'major_boss' : floor % 5 === 0 ? 'mini_boss' : 'normal';
     const isBoss = floorType !== 'normal';
 
-    const progress = (floor - 1) / (MAX_TOWER_FLOOR - 1); // 0.0 .. 1.0
     const normalLv = Math.max(1, Math.round(1 + (floor - 1) * 0.45));
     const bossLv = floorType === 'major_boss' ? normalLv + 6 : floorType === 'mini_boss' ? normalLv + 3 : normalLv;
 
-    // 1~12F는 신규 유저 진입 보호, 13F~200F는 지수 곡선으로 장기 도전 난이도 대폭 상승
-    const hpExpScale = floor <= 12 ? 1 : Math.pow(1.0192, floor - 12);
-    const atkExpScale = floor <= 12 ? 1 : Math.pow(1.0130, floor - 12);
-    const defRampScale = floor <= 15 ? 1 : 1 + Math.pow((floor - 15) / 185, 1.4) * 4.8;
+    // 1~200F 성급 성장률 기반 마일스톤 로그 선형 보간 (입문자 1~5F → 1★ 25F → 1★카인 50F → 3★ 100F → 5★ 150F → 7★+카인 200F)
+    const towerAnchors: Array<{ f: number; hp: number; atk: number; def: number }> = [
+        { f: 1, hp: 70, atk: 10, def: 3 },
+        { f: 10, hp: 1450, atk: 145, def: 38 },
+        { f: 25, hp: 24500, atk: 1180, def: 280 },
+        { f: 50, hp: 52000, atk: 2050, def: 480 },
+        { f: 100, hp: 130000, atk: 3800, def: 880 },
+        { f: 150, hp: 270000, atk: 6000, def: 1280 },
+        { f: 180, hp: 375000, atk: 7100, def: 1550 },
+        { f: 200, hp: 455000, atk: 7800, def: 1750 },
+    ];
+    let lo = towerAnchors[0];
+    let hi = towerAnchors[towerAnchors.length - 1];
+    for (let i = 0; i < towerAnchors.length - 1; i += 1) {
+        if (floor >= towerAnchors[i].f && floor <= towerAnchors[i + 1].f) {
+            lo = towerAnchors[i];
+            hi = towerAnchors[i + 1];
+            break;
+        }
+    }
+    const spanT = lo.f === hi.f ? 0 : (floor - lo.f) / (hi.f - lo.f);
+    const baseHp = lo.hp * Math.pow(hi.hp / lo.hp, spanT);
+    const baseAtk = lo.atk * Math.pow(hi.atk / lo.atk, spanT);
+    const baseDef = lo.def * Math.pow(hi.def / lo.def, spanT);
 
-    const baseHp = (95 + floor * 110 + Math.pow(floor, 1.52) * 2.5) * hpExpScale;
-    const baseAtk = (11 + floor * 4.8) * atkExpScale;
-    const baseDef = (4 + floor * 0.85 + progress * 34) * defRampScale;
+    const wavePlan: Array<{ guardCount: number; rangedCount: number }> =
+        floor <= 20
+            ? [
+                  { guardCount: 3, rangedCount: 2 },
+                  { guardCount: 3, rangedCount: 2 },
+              ]
+            : floor <= 80
+              ? [
+                    { guardCount: 3, rangedCount: 3 },
+                    { guardCount: 3, rangedCount: 3 },
+                ]
+              : floor <= 150
+                ? [
+                      { guardCount: 3, rangedCount: 2 },
+                      { guardCount: 3, rangedCount: 2 },
+                      { guardCount: 3, rangedCount: 2 },
+                  ]
+                : [
+                      { guardCount: 3, rangedCount: 3 },
+                      { guardCount: 3, rangedCount: 3 },
+                      { guardCount: 3, rangedCount: 3 },
+                  ];
 
-    const powerBase = Math.round((80 + floor * 16 + Math.pow(floor, 1.55) * 1.1) * (floor <= 12 ? 1 : Math.pow(1.019, floor - 12)));
+    const totalMonsterCount = wavePlan.reduce((s, w) => s + w.guardCount + w.rangedCount, 0);
+    const powerBase = Math.round(
+        (80 + floor * 22 + Math.pow(floor, 1.6) * 1.2) *
+            (floor <= 8 ? 1 : Math.pow(1.028, floor - 8)) *
+            (totalMonsterCount / 10)
+    );
     const recommendedPower = Math.round(
-        powerBase * (floorType === 'major_boss' ? 1.4 : floorType === 'mini_boss' ? 1.22 : 1)
+        powerBase * (floorType === 'major_boss' ? 1.35 : floorType === 'mini_boss' ? 1.18 : 1)
     );
 
     const monsters: AzitMonsterDef[] = [];
-    if (floorType === 'normal') {
-        monsters.push(
-            buildTowerMonsterFromTemplate(arch.guard, '', normalLv, baseHp * 1.05, baseAtk * 0.95, baseDef * 1.08, false)
-        );
-        monsters.push(
-            buildTowerMonsterFromTemplate(arch.ranged, '', normalLv, baseHp * 0.85, baseAtk * 1.08, baseDef * 0.85, false)
-        );
-        if (floor >= 41) {
+    const totalWaves = wavePlan.length;
+    wavePlan.forEach((w, wIdx) => {
+        const waveNum = wIdx + 1;
+        const isLastWave = waveNum === totalWaves;
+        const waveHpScale = 1 + wIdx * 0.1;
+        const waveAtkScale = 1 + wIdx * 0.06;
+        const replaceLastWithBoss = isLastWave && floorType !== 'normal';
+        const effectiveGuards = replaceLastWithBoss ? w.guardCount - 1 : w.guardCount;
+
+        for (let g = 0; g < effectiveGuards; g += 1) {
             monsters.push(
                 buildTowerMonsterFromTemplate(
                     arch.guard,
-                    ' B',
+                    ` W${waveNum}-${g + 1}`,
                     normalLv,
-                    baseHp * 0.95,
-                    baseAtk * 0.94,
-                    baseDef,
+                    waveNum,
+                    baseHp * 1.04 * waveHpScale,
+                    baseAtk * 0.96 * waveAtkScale,
+                    baseDef * 1.06,
                     false
                 )
             );
         }
-    } else if (floorType === 'mini_boss') {
-        monsters.push(
-            buildTowerMonsterFromTemplate(arch.guard, ' A', normalLv, baseHp * 0.98, baseAtk * 0.94, baseDef, false)
-        );
-        monsters.push(
-            buildTowerMonsterFromTemplate(arch.ranged, ' B', normalLv, baseHp * 0.84, baseAtk * 1.04, baseDef * 0.88, false)
-        );
-        monsters.push(
-            buildTowerMonsterFromTemplate(
-                arch.miniBoss,
-                ` (${floor}F)`,
-                bossLv,
-                baseHp * 1.95,
-                baseAtk * 1.26,
-                baseDef * 1.16,
-                true
-            )
-        );
-    } else {
-        monsters.push(
-            buildTowerMonsterFromTemplate(arch.guard, ' 친위', normalLv, baseHp * 1.1, baseAtk * 1.0, baseDef * 1.05, false)
-        );
-        monsters.push(
-            buildTowerMonsterFromTemplate(arch.ranged, ' 호위', normalLv, baseHp * 0.95, baseAtk * 1.1, baseDef * 0.92, false)
-        );
-        monsters.push(
-            buildTowerMonsterFromTemplate(
-                arch.majorBoss,
-                floor === 200 ? ' (최종 보스)' : ` (${floor}F 보스)`,
-                bossLv,
-                baseHp * 2.95,
-                baseAtk * 1.38,
-                baseDef * 1.25,
-                true
-            )
-        );
-    }
+        for (let r = 0; r < w.rangedCount; r += 1) {
+            monsters.push(
+                buildTowerMonsterFromTemplate(
+                    arch.ranged,
+                    ` W${waveNum}-${r + 1}`,
+                    normalLv,
+                    waveNum,
+                    baseHp * 0.84 * waveHpScale,
+                    baseAtk * 1.06 * waveAtkScale,
+                    baseDef * 0.86,
+                    false
+                )
+            );
+        }
+        if (replaceLastWithBoss) {
+            const bossTpl = floorType === 'major_boss' ? arch.majorBoss : arch.miniBoss;
+            const bossTitle =
+                floorType === 'major_boss'
+                    ? floor === 200
+                        ? ' (최종 보스)'
+                        : ` (${floor}F 보스)`
+                    : ` (${floor}F)`;
+            monsters.push(
+                buildTowerMonsterFromTemplate(
+                    bossTpl,
+                    bossTitle,
+                    bossLv,
+                    waveNum,
+                    baseHp * (floorType === 'major_boss' ? 2.65 : 1.85),
+                    baseAtk * (floorType === 'major_boss' ? 1.35 : 1.22),
+                    baseDef * (floorType === 'major_boss' ? 1.22 : 1.12),
+                    true
+                )
+            );
+        }
+    });
 
     const rewardTierScale = floor <= 20 ? 1 : 1 + ((floor - 20) / 180) * 1.5;
     const firstClearPoints = Math.round(
@@ -3728,25 +4195,29 @@ export function getTowerFloorSummaries(from = 1, to = MAX_TOWER_FLOOR): AzitTowe
 }
 
 export function buildTowerEnemyUnits(floorDef: AzitTowerFloorDef): CombatUnitInput[] {
-    return floorDef.monsters.map((m, idx) => ({
-        unitId: `tower-${floorDef.floor}-enemy-${idx}-${m.monsterId}`,
-        side: 'enemy',
-        code: m.monsterId,
-        name: m.name,
-        emoji: m.emoji,
-        combatRole: m.combatRole,
-        level: Math.max(1, m.level),
-        maxHp: m.maxHp,
-        atk: m.atk,
-        def: m.def,
-        moveSpeed: m.moveSpeed,
-        attackIntervalMs: m.attackIntervalMs,
-        range: m.range,
-        critPct: m.isBoss ? 12 : 7,
-        isBoss: m.isBoss,
-        mainSkill: m.mainSkill,
-        subSkill: m.subSkill,
-        mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.ceil(floorDef.floor / 20))),
-        subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.ceil(floorDef.floor / 20))),
-    }));
+    return floorDef.monsters.map((m, idx) => {
+        const wave = Math.max(1, Math.round(m.wave ?? 1));
+        return {
+            unitId: `tower-${floorDef.floor}-w${wave}-${idx}-${m.monsterId}`,
+            side: 'enemy',
+            code: m.monsterId,
+            name: m.name,
+            emoji: m.emoji,
+            combatRole: m.combatRole,
+            level: Math.max(1, m.level),
+            wave,
+            maxHp: m.maxHp,
+            atk: m.atk,
+            def: m.def,
+            moveSpeed: m.moveSpeed,
+            attackIntervalMs: m.attackIntervalMs,
+            range: m.range,
+            critPct: m.isBoss ? 12 : 7,
+            isBoss: m.isBoss,
+            mainSkill: m.mainSkill,
+            subSkill: m.subSkill,
+            mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.ceil(floorDef.floor / 20))),
+            subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.ceil(floorDef.floor / 20))),
+        };
+    });
 }

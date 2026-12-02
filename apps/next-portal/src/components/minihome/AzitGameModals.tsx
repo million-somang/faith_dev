@@ -159,14 +159,16 @@ function buildPreviewEnemyUnit(
 ): AzitCombatUnitTemplate {
     const monsterLevel = Math.max(1, Math.round(monster.level ?? fallbackLevel));
     const skillLv = Math.max(1, Math.min(MAX_SKILL_LEVEL, Math.round(monsterLevel / 3)));
+    const wave = Math.max(1, Math.round(monster.wave ?? 1));
     return {
-        unitId: `preview-enemy-${idx}-${monster.monsterId}`,
+        unitId: `preview-enemy-w${wave}-${idx}-${monster.monsterId}`,
         side: 'enemy',
         code: monster.monsterId,
         name: monster.name,
         emoji: monster.emoji,
         combatRole: monster.combatRole,
         level: monsterLevel,
+        wave,
         maxHp: monster.maxHp,
         atk: monster.atk,
         def: monster.def,
@@ -2415,6 +2417,31 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                         const fallbackMonLv = zone.isBoss
                                             ? Math.max(5, zone.requiredAzitLevel * 3)
                                             : Math.max(1, zone.requiredAzitLevel * 2);
+                                        const waveCount = zoneMonsters.reduce(
+                                            (mx, m) => Math.max(mx, m.wave ?? 1),
+                                            1
+                                        );
+                                        const summarizedMonsters = (() => {
+                                            const map = new Map<
+                                                string,
+                                                { rep: AzitMonsterDef; count: number; maxLv: number }
+                                            >();
+                                            for (const m of zoneMonsters) {
+                                                const key = `${m.monsterId}:${m.isBoss ? '1' : '0'}`;
+                                                const lv = m.level ?? fallbackMonLv;
+                                                const cur = map.get(key);
+                                                if (cur) {
+                                                    cur.count += 1;
+                                                    if (lv >= cur.maxLv) {
+                                                        cur.maxLv = lv;
+                                                        cur.rep = m;
+                                                    }
+                                                } else {
+                                                    map.set(key, { rep: m, count: 1, maxLv: lv });
+                                                }
+                                            }
+                                            return Array.from(map.values());
+                                        })();
                                         const itemDropNames = (zone.itemDrops ?? [])
                                             .filter(
                                                 (d) =>
@@ -2467,17 +2494,19 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                 <div className="text-[10px] text-slate-500 font-semibold">
                                                     {locked
                                                         ? `🔒 아지트 Lv.${zone.requiredAzitLevel} 해금`
-                                                        : `⏱ ${formatDurationCompact(zone.durationSec)} · 출정 ${zone.entryCost}P · 권장 ${zone.recommendedPower}`}
+                                                        : `⏱ ${formatDurationCompact(zone.durationSec)} · 출정 ${zone.entryCost}P · 권장 ${zone.recommendedPower.toLocaleString()}`}
                                                 </div>
                                                 <div className="text-[10px] font-bold text-emerald-700">
                                                     승리 +{zone.rewardPoints}P · ⭐용병EXP +{zone.rewardMercXp} · {mat?.emoji} {mat?.name}
                                                 </div>
                                                 {zoneMonsters.length > 0 && (
                                                     <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                                                        {zoneMonsters.map((m, mIdx) => {
+                                                        <span className="px-1.5 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-[9.5px] font-black text-amber-800 shrink-0">
+                                                            ⚔️ {waveCount}웨이브 · {zoneMonsters.length}체
+                                                        </span>
+                                                        {summarizedMonsters.map(({ rep: m, count, maxLv }, mIdx) => {
                                                             const pKey = `${m.monsterId}:${m.isBoss ? 'boss' : 'normal'}`;
                                                             const pUrl = monsterPortraits[pKey];
-                                                            const monLv = m.level ?? fallbackMonLv;
                                                             return (
                                                                 <span
                                                                     key={`${zone.zoneId}-mon-${m.monsterId}-${mIdx}`}
@@ -2493,8 +2522,13 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                         <span className="shrink-0">{m.emoji}</span>
                                                                     )}
                                                                     <span className="truncate">{m.name}</span>
+                                                                    {count > 1 && (
+                                                                        <span className="text-[9px] font-black text-indigo-700 shrink-0">
+                                                                            ×{count}
+                                                                        </span>
+                                                                    )}
                                                                     <span className="px-1 rounded bg-slate-800 text-amber-300 font-mono text-[9px] shrink-0">
-                                                                        Lv.{monLv}
+                                                                        Lv.{maxLv}
                                                                     </span>
                                                                 </span>
                                                             );

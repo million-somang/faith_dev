@@ -6467,7 +6467,7 @@ export class AzitGameService {
                 enemies,
                 elixirBoostPct,
                 recordFrames: true,
-                frameIntervalTicks: 1,
+                frameIntervalTicks: 2,
             });
 
             const won = simResult.won;

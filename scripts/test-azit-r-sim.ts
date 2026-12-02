@@ -116,9 +116,26 @@ function main(): void {
     }
     assert.ok(seedSet.size >= 2, 'Different seeds should produce varied damage rolls');
 
-    // Verify buildCampPreviewSimulation uses actual monster level (not hardcoded 1)
+    // Verify buildCampPreviewSimulation uses actual monster level (not hardcoded 1) & handles multi-wave Wave 1
     const dragonZone = catalog.getZoneDef('zone-dragon')!;
+    const dragonBossDef = dragonZone.monsters.find((m) => m.monsterId === 'mon-dragon')!;
     const previewDragonRes = clientEngine.buildCampPreviewSimulation({
+        seed: 555,
+        allies: [
+            catalog.buildMercCombatUnit({ mercCode: 'merc-leo', level: 10 }) as unknown as clientEngine.CombatUnitInput,
+            catalog.buildMercCombatUnit({ mercCode: 'merc-rina', level: 10 }) as unknown as clientEngine.CombatUnitInput,
+        ],
+        monsters: [{ ...dragonBossDef, wave: 1 }] as unknown as Parameters<
+            typeof clientEngine.buildCampPreviewSimulation
+        >[0]['monsters'],
+    });
+    assert.ok(previewDragonRes.frames.length >= 2, 'Camp preview simulation must generate frames');
+    const previewDragonEnemy = previewDragonRes.frames[0].units.find((u) => u.code === 'mon-dragon');
+    assert.ok(previewDragonEnemy !== undefined, 'Preview must include mon-dragon');
+    assert.equal(previewDragonEnemy.level, dragonBossDef.level, 'buildCampPreviewSimulation must preserve monster level, not hardcoded 1');
+    assert.equal(previewDragonEnemy.isBoss, true);
+
+    const previewMultiWaveRes = clientEngine.buildCampPreviewSimulation({
         seed: 555,
         allies: [
             catalog.buildMercCombatUnit({ mercCode: 'merc-leo', level: 10 }) as unknown as clientEngine.CombatUnitInput,
@@ -128,11 +145,10 @@ function main(): void {
             typeof clientEngine.buildCampPreviewSimulation
         >[0]['monsters'],
     });
-    assert.ok(previewDragonRes.frames.length >= 2, 'Camp preview simulation must generate frames');
-    const previewDragonEnemy = previewDragonRes.frames[0].units.find((u) => u.code === 'mon-dragon');
-    assert.ok(previewDragonEnemy !== undefined, 'Preview must include mon-dragon');
-    assert.equal(previewDragonEnemy.level, dragonZone.monsters.find((m) => m.monsterId === 'mon-dragon')!.level, 'buildCampPreviewSimulation must preserve monster level, not hardcoded 1');
-    assert.equal(previewDragonEnemy.isBoss, true);
+    assert.equal(previewMultiWaveRes.frames[0].wave, 1);
+    assert.equal(previewMultiWaveRes.frames[0].totalWaves, 3);
+    assert.equal(previewMultiWaveRes.frames[0].totalEnemies, 18);
+    assert.equal(previewMultiWaveRes.frames[0].units.filter((u) => u.side === 'enemy').length, 6);
 
     const midTime = Math.floor(previewDragonRes.durationMs / 2);
     const interp = clientEngine.interpolateCombatFrame(previewDragonRes.frames, midTime);
@@ -165,7 +181,7 @@ function main(): void {
     const strongRate = catalog.calculateExpeditionWinRate({
         mercenaries: [
             { mercCode: 'merc-leo', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 },
-            { mercCode: 'merc-aria', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 },
+            { mercCode: 'merc-kain', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 },
             { mercCode: 'merc-serena', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 },
         ],
         recipeId: 'dish-dragon-elixir',
@@ -1106,6 +1122,108 @@ function main(): void {
     assert.ok(kainUnit.healingDone > 0, 'Kain passive must self-heal 10% ATK every second when injured');
 
     step('T9: Kain skills (태양의 힘/불꽃/폭발/화신 300%+자가회복) & 7-star scaling verified');
+
+    // =========================================================================
+    // T10: Multi-Wave Armies (10-18 Monsters, Waves 1->2->3) & Hardcore Ladder
+    // =========================================================================
+    const expectedZoneCounts: Array<[catalog.AzitZoneId, number]> = [
+        ['zone-slime', 4],
+        ['zone-goblin', 8],
+        ['zone-forest', 10],
+        ['zone-golem', 12],
+        ['zone-wyvern', 15],
+        ['zone-dragon', 18],
+    ];
+    for (const [zid, expectedCount] of expectedZoneCounts) {
+        const zDef = catalog.getZoneDef(zid)!;
+        assert.equal(zDef.monsters.length, expectedCount, `${zid} must spawn ${expectedCount} monsters`);
+    }
+    assert.equal(catalog.getTowerFloorDef(1)!.monsters.length, 10, 'Tower 1F must spawn 10 monsters');
+    assert.equal(catalog.getTowerFloorDef(30)!.monsters.length, 12, 'Tower 30F must spawn 12 monsters');
+    assert.equal(catalog.getTowerFloorDef(100)!.monsters.length, 15, 'Tower 100F must spawn 15 monsters');
+    assert.equal(catalog.getTowerFloorDef(200)!.monsters.length, 18, 'Tower 200F must spawn 18 monsters');
+
+    const kain7Allies = (['merc-leo', 'merc-kain', 'merc-serena'] as const).map((c, idx) =>
+        catalog.buildMercCombatUnit({
+            mercCode: c,
+            level: 15,
+            upgradeLevel: 10,
+            mainSkillLevel: 10,
+            subSkillLevel: 10,
+            passiveSkillLevel: 10,
+            starLevel: 7,
+            unitId: `t10-k7-${idx}`,
+        })
+    );
+    const std1Allies = (['merc-leo', 'merc-aria', 'merc-serena'] as const).map((c, idx) =>
+        catalog.buildMercCombatUnit({
+            mercCode: c,
+            level: 15,
+            upgradeLevel: 10,
+            mainSkillLevel: 10,
+            subSkillLevel: 10,
+            passiveSkillLevel: 10,
+            starLevel: 1,
+            unitId: `t10-s1-${idx}`,
+        })
+    );
+
+    const wyvernWaveSim = serverEngine.runCombatSimulation({
+        mode: 'expedition',
+        seed: 101,
+        allies: kain7Allies,
+        enemies: catalog.buildZoneEnemyUnits(catalog.getZoneDef('zone-wyvern')!),
+        recordFrames: true,
+        frameIntervalTicks: 2,
+    });
+    assert.equal(wyvernWaveSim.won, true, '7★ Kain party must defeat 15-monster 3-wave zone-wyvern');
+    const seenWaves = new Set(wyvernWaveSim.frames.map((f) => f.wave ?? 1));
+    assert.deepEqual(Array.from(seenWaves).sort(), [1, 2, 3], 'Combat must progress through Waves 1, 2, and 3');
+    assert.ok(wyvernWaveSim.events.some((e) => e.message.includes('WAVE 2/3')));
+    assert.ok(wyvernWaveSim.events.some((e) => e.message.includes('WAVE 3/3')));
+
+    const dragonK7Sim = serverEngine.runCombatSimulation({
+        mode: 'expedition',
+        seed: 101,
+        allies: kain7Allies,
+        enemies: catalog.buildZoneEnemyUnits(catalog.getZoneDef('zone-dragon')!),
+        recordFrames: false,
+    });
+    assert.equal(dragonK7Sim.won, true, '7★ Kain party must clear 18-monster zone-dragon within 120s');
+
+    const dragonS1Sim = serverEngine.runCombatSimulation({
+        mode: 'expedition',
+        seed: 101,
+        allies: std1Allies,
+        enemies: catalog.buildZoneEnemyUnits(catalog.getZoneDef('zone-dragon')!),
+        recordFrames: false,
+    });
+    assert.equal(dragonS1Sim.won, false, '1★ standard party must lose hardcore zone-dragon');
+
+    const tower200K7Sim = serverEngine.runCombatSimulation({
+        mode: 'tower',
+        seed: 101,
+        allies: kain7Allies,
+        enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!),
+        recordFrames: true,
+        frameIntervalTicks: 2,
+    });
+    assert.equal(tower200K7Sim.won, true, '7★ Kain party must conquer 18-monster 3-wave Tower 200F');
+    assert.ok(
+        tower200K7Sim.frames[tower200K7Sim.frames.length - 1].wave === 3 &&
+            tower200K7Sim.frames[tower200K7Sim.frames.length - 1].remainingEnemies === 0
+    );
+
+    const tower200S1Sim = serverEngine.runCombatSimulation({
+        mode: 'tower',
+        seed: 101,
+        allies: std1Allies,
+        enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!),
+        recordFrames: false,
+    });
+    assert.equal(tower200S1Sim.won, false, '1★ standard party must fail hardcore Tower 200F');
+
+    step('T10: Multi-wave armies (4-18 monsters, Wave 1->2->3) & hardcore progression verified');
     console.log(`\n🎉 ALL ${passed} AZIT M1 SIMULATION & CATALOG SUITES PASSED!`);
 }
 

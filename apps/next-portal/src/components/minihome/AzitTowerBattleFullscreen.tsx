@@ -211,6 +211,8 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
     const elapsedMsRef = useRef<number>(0);
     const [hudElapsedMs, setHudElapsedMs] = useState<number>(0);
     const [hudFrame, setHudFrame] = useState<AzitCombatFrame | null>(null);
+    const [waveBanner, setWaveBanner] = useState<string | null>(null);
+    const lastWaveAnnouncedRef = useRef<number>(1);
     const [isPlaybackComplete, setIsPlaybackComplete] = useState<boolean>(false);
     const [isDomFullscreen, setIsDomFullscreen] = useState<boolean>(false);
 
@@ -285,9 +287,11 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
         if (!battleResponse) return;
         popupsRef.current = [];
         lastVfxTickRef.current = -1;
+        setWaveBanner(null);
         elapsedMsRef.current = 0;
 
         const frames = battleResponse.frames;
+        lastWaveAnnouncedRef.current = frames[0]?.wave ?? 1;
         const lastFrameMs = frames.length > 0 ? frames[frames.length - 1].timeMs : 0;
         const totalMs = Math.max(battleResponse.durationMs, lastFrameMs);
 
@@ -327,6 +331,12 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                 setHudElapsedMs(Math.round(elapsedMsRef.current));
                 if (frame) {
                     setHudFrame(frame);
+                    const fw = frame.wave ?? 1;
+                    const ftw = frame.totalWaves ?? 1;
+                    if (fw > lastWaveAnnouncedRef.current) {
+                        lastWaveAnnouncedRef.current = fw;
+                        setWaveBanner(`⚔️ WAVE ${fw}/${ftw} 증원 군단 출현!`);
+                    }
                 }
             }
 
@@ -504,6 +514,12 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
         return () => cancelAnimationFrame(rafId);
     }, [battleResponse, themeMeta]);
 
+    useEffect(() => {
+        if (!waveBanner) return;
+        const timer = window.setTimeout(() => setWaveBanner(null), 2200);
+        return () => window.clearTimeout(timer);
+    }, [waveBanner]);
+
     const handleSkipToResult = () => {
         if (!battleResponse) return;
         const frames = battleResponse.frames;
@@ -534,9 +550,15 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
             ? battleResponse.frames[battleResponse.frames.length - 1].timeMs
             : 0;
     const totalDurationMs = Math.max(battleResponse.durationMs, lastFrameMs);
-    const activeUnits = hudFrame?.units ?? battleResponse.frames[0]?.units ?? [];
+    const activeFrame = hudFrame ?? battleResponse.frames[0] ?? null;
+    const activeUnits = activeFrame?.units ?? [];
     const allyUnits = activeUnits.filter((u) => u.side === 'ally');
     const enemyUnits = activeUnits.filter((u) => u.side === 'enemy');
+    const currentWave = activeFrame?.wave ?? 1;
+    const totalWaves = activeFrame?.totalWaves ?? 1;
+    const totalEnemies = activeFrame?.totalEnemies ?? enemyUnits.length;
+    const remainingEnemies =
+        activeFrame?.remainingEnemies ?? enemyUnits.filter((u) => u.alive).length;
     const leadEnemyLevel = enemyUnits.reduce(
         (mx, u) => Math.max(mx, typeof u.level === 'number' && u.level > 0 ? u.level : 1),
         0
@@ -581,6 +603,9 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                             {floorSummary.floorType === 'major_boss' ? '👑 대보스' : '⚔️ 보스'}
                         </span>
                     )}
+                    <span className="px-2 py-0.5 rounded-md bg-amber-950/90 border border-amber-500/40 text-amber-200 font-mono text-[10px] font-black shrink-0">
+                        WAVE {currentWave}/{totalWaves} · 남은 적 {remainingEnemies}/{totalEnemies}
+                    </span>
                     <span className="px-2 py-0.5 rounded-md bg-slate-800 text-emerald-300 font-mono text-[10px] font-black shrink-0">
                         {(hudElapsedMs / 1000).toFixed(1)}s / {(totalDurationMs / 1000).toFixed(1)}s
                     </span>
@@ -651,6 +676,12 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                         height={ARENA_HEIGHT}
                         className="w-full max-w-5xl max-h-full aspect-[800/360] rounded-2xl border border-slate-700/90 bg-slate-950 shadow-2xl block"
                     />
+                )}
+
+                {waveBanner && !isPlaybackComplete && (
+                    <div className="pointer-events-none absolute top-5 left-1/2 -translate-x-1/2 z-10 px-4 py-1.5 rounded-full bg-amber-500/95 border border-amber-200 text-slate-950 text-xs sm:text-sm font-black shadow-xl animate-bounce">
+                        {waveBanner}
+                    </div>
                 )}
 
                 {/* Post-Battle Result Overlay */}
@@ -950,8 +981,11 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
 
                     {/* Enemies */}
                     <div className="space-y-1 min-w-0">
-                        <div className="text-[10px] font-black text-rose-300">👾 탑 수호 몬스터</div>
-                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
+                        <div className="flex items-center justify-between gap-2 text-[10px] font-black text-rose-300">
+                            <span>👾 탑 수호 몬스터 (WAVE {currentWave}/{totalWaves})</span>
+                            <span className="font-mono text-amber-300">남은 적 {remainingEnemies}/{totalEnemies}</span>
+                        </div>
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-28 overflow-y-auto pr-0.5">
                             {enemyUnits.map((u) => {
                                 const hpPct = Math.max(
                                     0,

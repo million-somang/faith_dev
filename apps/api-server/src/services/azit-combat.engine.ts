@@ -107,6 +107,7 @@ export interface CombatUnitInput {
     range: number;
     critPct?: number;
     isBoss?: boolean;
+    wave?: number;
     attributes?: CombatMercAttributes;
     upgradeLevel?: number;
     hitPct?: number;
@@ -216,6 +217,10 @@ export interface CombatVfxEvent {
 export interface CombatFrame {
     tick: number;
     timeMs: number;
+    wave?: number;
+    totalWaves?: number;
+    remainingEnemies?: number;
+    totalEnemies?: number;
     units: CombatFrameUnit[];
     effects: CombatVfxEvent[];
 }
@@ -298,6 +303,11 @@ export interface CombatState {
     frameIntervalTicks: number;
     deathRiskPct: number;
     units: CombatUnitState[];
+    currentWave: number;
+    totalWaves: number;
+    totalEnemyCount: number;
+    pendingEnemies: CombatUnitInput[];
+    nextSpawnIndex: number;
     frames: CombatFrame[];
     events: CombatEvent[];
     finished: boolean;
@@ -342,7 +352,10 @@ export const ARENA_BOUNDS = {
     maxY: 312,
 } as const;
 export const COMBAT_TICK_MS = 100;
-export const DEFAULT_MAX_DURATION_MS = 90_000;
+export const DEFAULT_MAX_DURATION_MS = 120_000;
+const STAT_MAX_HP_CAP = 500_000_000;
+const STAT_MAX_ATK_CAP = 20_000_000;
+const STAT_MAX_DEF_CAP = 2_000_000;
 
 export function createSeededRng(seed: number): () => number {
     let a = (Math.floor(seed) >>> 0) || 1;
@@ -738,7 +751,10 @@ function getEffectiveDefense(attacker: CombatUnitState | null, target: CombatUni
 }
 
 function snapshotFrame(state: CombatState, effects: CombatVfxEvent[]): CombatFrame {
-    const units: CombatFrameUnit[] = state.units.map((u) => {
+    const visibleUnits = state.units.filter(
+        (u) => u.side === 'ally' || Math.max(1, Math.round(u.wave ?? 1)) === state.currentWave
+    );
+    const units: CombatFrameUnit[] = visibleUnits.map((u) => {
         const uniqueStatuses: CombatStatusKind[] = [];
         for (const s of u.statuses) {
             if (s.remainingMs > 0 && !uniqueStatuses.includes(s.kind)) {
@@ -766,9 +782,15 @@ function snapshotFrame(state: CombatState, effects: CombatVfxEvent[]): CombatFra
             statuses: uniqueStatuses,
         };
     });
+    const aliveArenaEnemies = state.units.filter((u) => u.side === 'enemy' && u.alive).length;
+    const remainingEnemies = aliveArenaEnemies + state.pendingEnemies.length;
     return {
         tick: state.tick,
         timeMs: state.timeMs,
+        wave: state.currentWave,
+        totalWaves: state.totalWaves,
+        remainingEnemies,
+        totalEnemies: state.totalEnemyCount,
         units,
         effects,
     };
@@ -1711,6 +1733,110 @@ function getRoleSpawnAnchorX(role: CombatRole, side: 'ally' | 'enemy', roleIdx: 
     return clamp(ARENA_WIDTH - allyX, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
 }
 
+function buildEnemyUnitState(
+    u: CombatUnitInput,
+    spawnIndex: number,
+    x: number,
+    y: number
+): CombatUnitState {
+    const resolvedAttributes = resolveUnitAttributes(u);
+    const safeMaxHp = Math.max(1, Math.round(clampFinite(u.maxHp, 100, 1, STAT_MAX_HP_CAP)));
+    const safeAtk = Math.max(1, Math.round(clampFinite(u.atk, 10, 1, STAT_MAX_ATK_CAP)));
+    const safeDef = Math.max(0, Math.round(clampFinite(u.def, 0, 0, STAT_MAX_DEF_CAP)));
+    const safeMove = clampFinite(u.moveSpeed, 95, 20, 400);
+    const safeInterval = clampFinite(u.attackIntervalMs, 1100, 300, 5000);
+    const safeRange = clampFinite(u.range, 60, 30, 600);
+    const cdScale = getCooldownScale(resolvedAttributes.wis);
+
+    return {
+        ...u,
+        wave: Math.max(1, Math.round(u.wave ?? 1)),
+        maxHp: safeMaxHp,
+        atk: safeAtk,
+        def: safeDef,
+        moveSpeed: safeMove,
+        attackIntervalMs: safeInterval,
+        range: safeRange,
+        level: Math.max(1, Math.round(clampFinite(u.level, 1, 1, 200))),
+        mainSkillLevel: Math.max(1, Math.round(clampFinite(u.mainSkillLevel, 1, 1, 10))),
+        subSkillLevel: Math.max(1, Math.round(clampFinite(u.subSkillLevel, 1, 1, 10))),
+        passiveSkillLevel: Math.max(1, Math.round(clampFinite(u.passiveSkillLevel, 1, 1, 10))),
+        spawnIndex,
+        x,
+        y,
+        facing: -1,
+        hp: safeMaxHp,
+        alive: true,
+        attackCooldownMs: Math.round(safeInterval * 0.25),
+        mainSkillCooldownMs: Math.round(u.mainSkill.cooldownMs * cdScale * 0.45),
+        subSkillCooldownMs: Math.round(u.subSkill.cooldownMs * cdScale * 0.28),
+        periodicTimerMs: 0,
+        auraTimerMs: 0,
+        solarFlameTimerMs: 0,
+        passiveCooldownMs: 0,
+        tauntRemainingMs: 0,
+        tauntedByUnitId: null,
+        basicAttackCounter: 0,
+        resolvedAttributes,
+        statuses: [],
+        damageDealt: 0,
+        healingDone: 0,
+        kills: 0,
+        action: 'idle',
+    };
+}
+
+function getEnemyFormationColumn(role: CombatRole): 'front' | 'mid' | 'back' {
+    const norm = normalizeCombatRole(role);
+    if (norm === 'enemy-ranged' || norm === 'ranger' || norm === 'mage' || norm === 'healer') {
+        return 'back';
+    }
+    if (norm === 'enemy-boss') {
+        return 'mid';
+    }
+    return 'front';
+}
+
+function spawnEnemyWave(
+    units: CombatUnitState[],
+    waveEnemies: CombatUnitInput[],
+    startSpawnIndex: number,
+    isReinforcement: boolean
+): number {
+    const columns: Record<'front' | 'mid' | 'back', CombatUnitInput[]> = {
+        front: [],
+        mid: [],
+        back: [],
+    };
+    for (const enemy of waveEnemies) {
+        columns[getEnemyFormationColumn(enemy.combatRole)].push(enemy);
+    }
+
+    const baseColX: Record<'front' | 'mid' | 'back', number> = {
+        front: isReinforcement ? 648 : 548,
+        mid: isReinforcement ? 690 : 620,
+        back: isReinforcement ? 728 : 684,
+    };
+
+    const yMin = ARENA_BOUNDS.minY + 12;
+    const ySpan = ARENA_BOUNDS.maxY - 12 - yMin;
+    let spawnIndex = startSpawnIndex;
+
+    (['front', 'mid', 'back'] as const).forEach((colKey) => {
+        const list = columns[colKey];
+        const count = list.length;
+        list.forEach((enemy, colIdx) => {
+            const y = count === 1 ? 204 : yMin + (colIdx / (count - 1)) * ySpan;
+            const staggerX = ((colIdx % 3) - 1) * 14;
+            const x = clamp(baseColX[colKey] + staggerX, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+            units.push(buildEnemyUnitState(enemy, spawnIndex, x, y));
+            spawnIndex += 1;
+        });
+    });
+
+    return spawnIndex;
+}
+
 export function initCombatState(input: CombatSimulationInput): CombatState {
     const rng = createSeededRng(input.seed);
     const dishPowerPct = Math.max(0, clampFinite(input.dishBuffs?.powerBonusPct, 0, 0, 500));
@@ -1719,7 +1845,6 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
 
     const units: CombatUnitState[] = [];
     const allyCount = Math.max(1, input.allies.length);
-    const enemyCount = Math.max(1, input.enemies.length);
 
     const allyRoleCounts = new Map<CombatRole, number>();
     input.allies.forEach((u, idx) => {
@@ -1738,9 +1863,9 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
             passiveDefMult += (primary * 0.5) / 100;
         }
 
-        const safeMaxHp = Math.max(1, Math.round(clampFinite(u.maxHp, 100, 1, 10_000_000) * allyStatScale * passiveHpMult));
-        const safeAtk = Math.max(1, Math.round(clampFinite(u.atk, 10, 1, 1_000_000) * allyStatScale * passiveAtkMult));
-        const safeDef = Math.max(0, Math.round(clampFinite(u.def, 0, 0, 100_000) * passiveDefMult));
+        const safeMaxHp = Math.max(1, Math.round(clampFinite(u.maxHp, 100, 1, STAT_MAX_HP_CAP) * allyStatScale * passiveHpMult));
+        const safeAtk = Math.max(1, Math.round(clampFinite(u.atk, 10, 1, STAT_MAX_ATK_CAP) * allyStatScale * passiveAtkMult));
+        const safeDef = Math.max(0, Math.round(clampFinite(u.def, 0, 0, STAT_MAX_DEF_CAP) * passiveDefMult));
         const safeMove = clampFinite(u.moveSpeed, 100, 20, 400);
         const safeInterval = clampFinite(u.attackIntervalMs, 1000, 300, 5000);
         const safeRange = clampFinite(u.range, 60, 30, 600);
@@ -1786,60 +1911,22 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
         });
     });
 
-    const enemyRoleCounts = new Map<CombatRole, number>();
-    input.enemies.forEach((u, idx) => {
-        const resolvedAttributes = resolveUnitAttributes(u);
-        const normRole = normalizeCombatRole(u.combatRole);
-        const roleIdx = enemyRoleCounts.get(normRole) ?? 0;
-        enemyRoleCounts.set(normRole, roleIdx + 1);
+    const normalizedEnemies = input.enemies.map((u) => ({
+        ...u,
+        wave: Math.max(1, Math.round(u.wave ?? 1)),
+    }));
+    const minWave =
+        normalizedEnemies.length > 0
+            ? Math.min(...normalizedEnemies.map((u) => u.wave))
+            : 1;
+    const totalWaves =
+        normalizedEnemies.length > 0
+            ? Math.max(...normalizedEnemies.map((u) => u.wave))
+            : 1;
+    const initialWaveEnemies = normalizedEnemies.filter((u) => u.wave === minWave);
+    const pendingEnemies = normalizedEnemies.filter((u) => u.wave > minWave);
 
-        const safeMaxHp = Math.max(1, Math.round(clampFinite(u.maxHp, 100, 1, 10_000_000)));
-        const safeAtk = Math.max(1, Math.round(clampFinite(u.atk, 10, 1, 1_000_000)));
-        const safeDef = Math.max(0, Math.round(clampFinite(u.def, 0, 0, 100_000)));
-        const safeMove = clampFinite(u.moveSpeed, 95, 20, 400);
-        const safeInterval = clampFinite(u.attackIntervalMs, 1100, 300, 5000);
-        const safeRange = clampFinite(u.range, 60, 30, 600);
-
-        const x = getRoleSpawnAnchorX(normRole, 'enemy', roleIdx);
-        const y = clamp(204 + (idx - (enemyCount - 1) / 2) * 58, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
-        const cdScale = getCooldownScale(resolvedAttributes.wis);
-
-        units.push({
-            ...u,
-            maxHp: safeMaxHp,
-            atk: safeAtk,
-            def: safeDef,
-            moveSpeed: safeMove,
-            attackIntervalMs: safeInterval,
-            range: safeRange,
-            level: Math.max(1, Math.round(clampFinite(u.level, 1, 1, 200))),
-            mainSkillLevel: Math.max(1, Math.round(clampFinite(u.mainSkillLevel, 1, 1, 10))),
-            subSkillLevel: Math.max(1, Math.round(clampFinite(u.subSkillLevel, 1, 1, 10))),
-            passiveSkillLevel: Math.max(1, Math.round(clampFinite(u.passiveSkillLevel, 1, 1, 10))),
-            spawnIndex: allyCount + idx,
-            x,
-            y,
-            facing: -1,
-            hp: safeMaxHp,
-            alive: true,
-            attackCooldownMs: Math.round(safeInterval * 0.25),
-            mainSkillCooldownMs: Math.round(u.mainSkill.cooldownMs * cdScale * 0.45),
-            subSkillCooldownMs: Math.round(u.subSkill.cooldownMs * cdScale * 0.28),
-            periodicTimerMs: 0,
-            auraTimerMs: 0,
-            solarFlameTimerMs: 0,
-            passiveCooldownMs: 0,
-            tauntRemainingMs: 0,
-            tauntedByUnitId: null,
-            basicAttackCounter: 0,
-            resolvedAttributes,
-            statuses: [],
-            damageDealt: 0,
-            healingDone: 0,
-            kills: 0,
-            action: 'idle',
-        });
-    });
+    const nextSpawnIndex = spawnEnemyWave(units, initialWaveEnemies, input.allies.length, false);
 
     const recordFrames = input.recordFrames !== false;
     const state: CombatState = {
@@ -1853,6 +1940,11 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
         frameIntervalTicks: Math.max(1, Math.round(clampFinite(input.frameIntervalTicks, 1, 1, 100))),
         deathRiskPct: clampFinite(input.deathRiskPct, 25, 0, 100),
         units,
+        currentWave: minWave,
+        totalWaves,
+        totalEnemyCount: normalizedEnemies.length,
+        pendingEnemies,
+        nextSpawnIndex,
         frames: [],
         events: [],
         finished: false,
@@ -2340,12 +2432,56 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
     const aliveAllies = state.units.filter((u) => u.side === 'ally' && u.alive).length;
     const aliveEnemies = state.units.filter((u) => u.side === 'enemy' && u.alive).length;
 
-    if (aliveEnemies === 0) {
-        state.finished = true;
-        state.winner = 'ally';
-    } else if (aliveAllies === 0 || state.timeMs >= state.maxDurationMs) {
-        state.finished = true;
-        state.winner = 'enemy';
+    if (aliveAllies === 0 || state.timeMs >= state.maxDurationMs) {
+        if (aliveEnemies === 0 && state.pendingEnemies.length === 0 && aliveAllies > 0) {
+            state.finished = true;
+            state.winner = 'ally';
+        } else {
+            state.finished = true;
+            state.winner = 'enemy';
+        }
+    } else if (aliveEnemies === 0) {
+        if (state.pendingEnemies.length > 0) {
+            const nextWave = Math.min(
+                ...state.pendingEnemies.map((e) => Math.max(1, Math.round(e.wave ?? 1)))
+            );
+            const waveBatch = state.pendingEnemies.filter(
+                (e) => Math.max(1, Math.round(e.wave ?? 1)) === nextWave
+            );
+            state.pendingEnemies = state.pendingEnemies.filter(
+                (e) => Math.max(1, Math.round(e.wave ?? 1)) > nextWave
+            );
+            state.currentWave = nextWave;
+            state.nextSpawnIndex = spawnEnemyWave(
+                state.units,
+                waveBatch,
+                state.nextSpawnIndex,
+                true
+            );
+            state.events.push({
+                tick: state.tick,
+                elapsedMs: state.timeMs,
+                type: 'status',
+                sourceId: 'system',
+                targetIds: [],
+                x: ARENA_WIDTH / 2,
+                y: 120,
+                message: `⚔️ WAVE ${state.currentWave}/${state.totalWaves} 증원 군단 ${waveBatch.length}체 출현!`,
+            });
+            effects.push({
+                kind: 'status',
+                fromX: 660,
+                fromY: 140,
+                toX: 660,
+                toY: 140,
+                color: '#f59e0b',
+                radius: 52,
+                label: `WAVE ${state.currentWave}/${state.totalWaves} 증원!`,
+            });
+        } else {
+            state.finished = true;
+            state.winner = 'ally';
+        }
     }
 
     if (state.recordFrames && (state.finished || state.tick % state.frameIntervalTicks === 0)) {
@@ -2369,7 +2505,11 @@ function buildCombatBattleLog(
     const allies = state.units.filter((u) => u.side === 'ally');
     const enemies = state.units.filter((u) => u.side === 'enemy');
     const allyNames = allies.map((u) => u.name).join(', ');
-    const enemyNames = enemies.map((u) => u.name).join(', ');
+    const totalEnemyCount = state.totalEnemyCount;
+    const enemyNames =
+        totalEnemyCount > 4
+            ? `${enemies[0]?.name ?? '적 군단'} 외 ${totalEnemyCount - 1}체 (${state.totalWaves}웨이브)`
+            : [...enemies.map((u) => u.name), ...state.pendingEnemies.map((u) => u.name)].join(', ');
     const log: string[] = [];
 
     log.push(`⚔️ [${allyNames}] 용병대가 [${enemyNames}] 진영과 교전을 시작했습니다.`);
@@ -2450,18 +2590,35 @@ export function runCombatSimulation(input: CombatSimulationInput): CombatSimulat
     const mvpMercCode = mvpUnit ? mvpUnit.code : null;
     const battleLog = buildCombatBattleLog(state, won, casualties, mvpMercCode);
 
-    const unitOutcomes: CombatUnitOutcome[] = state.units.map((u) => ({
-        unitId: u.unitId,
-        code: u.code,
-        name: u.name,
-        side: u.side,
-        hp: u.hp,
-        maxHp: u.maxHp,
-        alive: u.alive,
-        damageDealt: u.damageDealt,
-        healingDone: u.healingDone,
-        kills: u.kills,
-    }));
+    const unitOutcomes: CombatUnitOutcome[] = [
+        ...state.units.map((u) => ({
+            unitId: u.unitId,
+            code: u.code,
+            name: u.name,
+            side: u.side,
+            hp: u.hp,
+            maxHp: u.maxHp,
+            alive: u.alive,
+            damageDealt: u.damageDealt,
+            healingDone: u.healingDone,
+            kills: u.kills,
+        })),
+        ...state.pendingEnemies.map((e) => {
+            const safeMaxHp = Math.max(1, Math.round(clampFinite(e.maxHp, 100, 1, STAT_MAX_HP_CAP)));
+            return {
+                unitId: e.unitId,
+                code: e.code,
+                name: e.name,
+                side: 'enemy' as const,
+                hp: safeMaxHp,
+                maxHp: safeMaxHp,
+                alive: true,
+                damageDealt: 0,
+                healingDone: 0,
+                kills: 0,
+            };
+        }),
+    ];
 
     return {
         won,
@@ -2475,7 +2632,7 @@ export function runCombatSimulation(input: CombatSimulationInput): CombatSimulat
         totalDamageDealt,
         totalHealingDone,
         survivingAllies: allies.filter((u) => u.alive).length,
-        survivingEnemies: enemies.filter((u) => u.alive).length,
+        survivingEnemies: enemies.filter((u) => u.alive).length + state.pendingEnemies.length,
         unitOutcomes,
     };
 }

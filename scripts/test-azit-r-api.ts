@@ -752,10 +752,14 @@ async function main() {
         assert.ok(dbExp1.rows[0].battle_replay_json);
         assert.ok(Number(dbExp1.rows[0].reward_merc_xp) > 0);
 
-        // Fast-forward exp2 & claim to free merc-rina
+        // Fast-forward exp2 & claim to free merc-rina (revive if fallen to 2-wave zone-goblin)
         await pool.query(`UPDATE azit_expeditions SET ends_at_ms = $1 WHERE id = $2`, [Date.now() - 5000, exp2.id]);
         const claim2 = await callApi('POST', '/api/azit-game/expeditions/claim', session, { expeditionId: exp2.id });
         assert.equal(claim2.status, 200);
+        await pool.query(
+            `UPDATE azit_mercenaries SET status = 'idle', died_at = NULL WHERE user_id = $1 AND merc_code = 'merc-rina'`,
+            [userId]
+        );
 
         // 8h expedition + oversize group reject + deterministic casualty test on high-level user
         const highUserId = 2003;
@@ -1424,7 +1428,7 @@ async function main() {
         // Max out lootUserId mercenaries & verify /expeditions/preview alias predicts higher win rate
         await pool.query(
             `UPDATE azit_mercenaries
-             SET level = 15, upgrade_level = 10, main_skill_level = 8, sub_skill_level = 8, passive_skill_level = 8
+             SET level = 15, upgrade_level = 10, star_level = 7, main_skill_level = 8, sub_skill_level = 8, passive_skill_level = 8
              WHERE user_id = $1`,
             [lootUserId]
         );
@@ -1482,7 +1486,20 @@ async function main() {
 
         // Claim winning zone-dragon expedition & verify boss upgrade material loot (no bonusMaterialId double-roll!)
         await pool.query(
-            `UPDATE azit_mercenaries SET star_level = 7 WHERE user_id = $1 AND merc_code IN ('merc-leo', 'merc-aria', 'merc-serena')`,
+            `UPDATE azit_mercenaries SET star_level = 7, main_skill_level = 10, sub_skill_level = 10, passive_skill_level = 10 WHERE user_id = $1 AND merc_code IN ('merc-leo', 'merc-serena')`,
+            [lootUserId]
+        );
+        await pool.query(
+            `INSERT INTO azit_mercenaries (
+                user_id, merc_code, level, xp, upgrade_level, star_level,
+                main_skill_level, sub_skill_level, passive_skill_level,
+                status, is_deleted
+             )
+             VALUES ($1, 'merc-kain', 15, 0, 10, 7, 10, 10, 10, 'idle', 0)
+             ON CONFLICT (user_id, merc_code) DO UPDATE SET
+                level = 15, upgrade_level = 10, star_level = 7,
+                main_skill_level = 10, sub_skill_level = 10, passive_skill_level = 10,
+                status = 'idle', is_deleted = 0, deleted_at = NULL`,
             [lootUserId]
         );
         await pool.query(
@@ -1496,21 +1513,21 @@ async function main() {
             lootSession,
             {
                 zoneId: 'zone-dragon',
-                partyMercCodes: ['merc-leo', 'merc-aria', 'merc-serena'],
+                partyMercCodes: ['merc-leo', 'merc-kain', 'merc-serena'],
                 dishRecipeId: 'dish-dragon-elixir',
             }
         );
         assert.equal(startDragonWin.status, 200);
         const dragonWinExpId = startDragonWin.json.data!.state.activeExpeditions[0].id;
-        // Find winning seed for 7-star Lv15+10 party vs overhauled zone-dragon
-        const strongAllies = ['merc-leo', 'merc-aria', 'merc-serena'].map((c, idx) =>
+        // Find winning seed for 7-star Lv15+10 Kain party vs overhauled 18-monster zone-dragon
+        const strongAllies = ['merc-leo', 'merc-kain', 'merc-serena'].map((c, idx) =>
             catalog.buildMercCombatUnit({
                 mercCode: c as catalog.AzitMercCode,
                 level: 15,
                 upgradeLevel: 10,
-                mainSkillLevel: 8,
-                subSkillLevel: 8,
-                passiveSkillLevel: 8,
+                mainSkillLevel: 10,
+                subSkillLevel: 10,
+                passiveSkillLevel: 10,
                 starLevel: 7,
                 unitId: `ally-${idx}-${c}`,
             })
