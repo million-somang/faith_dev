@@ -15,6 +15,8 @@ interface GamePageProps {
 
 const RESTRICTED_EMULATOR_SLUGS = new Set(['comboy', 'sfc']);
 
+export const dynamic = 'force-dynamic';
+
 export async function generateStaticParams() {
   const slugs = Array.from(new Set([...Object.keys(GAMES_DATA), ...Object.keys(GAME_CONFIGS)])).filter(
     (slug) => !RESTRICTED_EMULATOR_SLUGS.has(slug)
