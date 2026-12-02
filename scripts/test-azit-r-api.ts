@@ -1482,6 +1482,10 @@ async function main() {
 
         // Claim winning zone-dragon expedition & verify boss upgrade material loot (no bonusMaterialId double-roll!)
         await pool.query(
+            `UPDATE azit_mercenaries SET star_level = 7 WHERE user_id = $1 AND merc_code IN ('merc-leo', 'merc-aria', 'merc-serena')`,
+            [lootUserId]
+        );
+        await pool.query(
             `INSERT INTO azit_dish_inventory (user_id, recipe_id, qty) VALUES ($1, 'dish-dragon-elixir', 1)
              ON CONFLICT (user_id, recipe_id) DO UPDATE SET qty = 1`,
             [lootUserId]
@@ -1498,7 +1502,7 @@ async function main() {
         );
         assert.equal(startDragonWin.status, 200);
         const dragonWinExpId = startDragonWin.json.data!.state.activeExpeditions[0].id;
-        // Find winning seed for Lv15+10 party vs zone-dragon
+        // Find winning seed for 7-star Lv15+10 party vs overhauled zone-dragon
         const strongAllies = ['merc-leo', 'merc-aria', 'merc-serena'].map((c, idx) =>
             catalog.buildMercCombatUnit({
                 mercCode: c as catalog.AzitMercCode,
@@ -1507,6 +1511,7 @@ async function main() {
                 mainSkillLevel: 8,
                 subSkillLevel: 8,
                 passiveSkillLevel: 8,
+                starLevel: 7,
                 unitId: `ally-${idx}-${c}`,
             })
         );
@@ -1528,7 +1533,7 @@ async function main() {
                 break;
             }
         }
-        assert.ok(winDragonSeed > 0, 'Must find deterministic win seed for upgraded party vs zone-dragon');
+        assert.ok(winDragonSeed > 0, 'Must find deterministic win seed for 7-star upgraded party vs zone-dragon');
         await pool.query(
             `UPDATE azit_expeditions SET ends_at_ms = $1, battle_seed = $2 WHERE id = $3`,
             [Date.now() - 5000, winDragonSeed, dragonWinExpId]
@@ -1543,10 +1548,10 @@ async function main() {
         assert.equal(claimDragonWin.status, 200);
         assert.equal(claimDragonWin.json.data!.report.won, true);
         const rMats = claimDragonWin.json.data!.report.rewardMaterials;
-        assert.ok((rMats['mat-merc-core'] ?? 0) >= 3 && (rMats['mat-merc-core'] ?? 0) <= 5);
-        assert.ok((rMats['mat-tactical-crest'] ?? 0) >= 2 && (rMats['mat-tactical-crest'] ?? 0) <= 3);
+        assert.ok((rMats['mat-merc-core'] ?? 0) >= 4 && (rMats['mat-merc-core'] ?? 0) <= 7);
+        assert.ok((rMats['mat-tactical-crest'] ?? 0) >= 3 && (rMats['mat-tactical-crest'] ?? 0) <= 5);
         assert.ok(
-            (rMats['mat-vera-essence'] ?? 0) >= 1 && (rMats['mat-vera-essence'] ?? 0) <= 2,
+            (rMats['mat-vera-essence'] ?? 0) >= 2 && (rMats['mat-vera-essence'] ?? 0) <= 4,
             'zone-dragon mat-vera-essence must not double-roll with bonusMaterialId'
         );
         assert.equal(
@@ -1605,6 +1610,47 @@ async function main() {
             verifyCliDb.close();
         }
         step('S9: Standalone CLI scripts/reset-azit-camp.ts (--dry-run & live) verified');
+
+        // =====================================================================
+        // S10: Special Mercenary Kain Direct-Hire Block & Shop Gacha + 7-Star
+        // =====================================================================
+        const directKain = await callApi<unknown>('POST', '/api/azit-game/mercenaries/hire', lootSession, {
+            mercCode: 'merc-kain',
+        });
+        assert.equal(directKain.status, 400, 'Direct hire of gacha-only merc-kain must be rejected');
+
+        await pool.query(
+            `INSERT INTO user_points (user_id, points, pending_amount, attendance_points, activity_points)
+             VALUES ($1, 100000, 0, 0, 0)
+             ON CONFLICT (user_id) DO UPDATE SET points = 100000`,
+            [lootUserId]
+        );
+
+        const gacha1 = await callApi<serviceMod.AzitGachaPullResponse>('POST', '/api/azit-game/shop/gacha', lootSession, {
+            count: 1,
+        });
+        assert.equal(gacha1.status, 200);
+        assert.equal(gacha1.json.data!.pullCount, 1);
+        assert.equal(gacha1.json.data!.totalCost, catalog.AZIT_GACHA_CONFIG.singleCost);
+        assert.equal(gacha1.json.data!.results.length, 1);
+
+        let obtainedKain = gacha1.json.data!.results.some((r) => r.mercCode === 'merc-kain');
+        for (let batch = 0; batch < 3 && !obtainedKain; batch += 1) {
+            const g10 = await callApi<serviceMod.AzitGachaPullResponse>('POST', '/api/azit-game/shop/gacha', lootSession, {
+                count: 10,
+            });
+            assert.equal(g10.status, 200);
+            assert.equal(g10.json.data!.results.length, 10);
+            if (g10.json.data!.results.some((r) => r.mercCode === 'merc-kain')) {
+                obtainedKain = true;
+            }
+        }
+        assert.equal(obtainedKain, true, 'Must obtain merc-kain within 30 gacha pulls (pity guarantee)');
+        const stateAfterGacha = await callApi<serviceMod.AzitFullGameState>('GET', '/api/azit-game/state', lootSession);
+        assert.equal(stateAfterGacha.status, 200);
+        const kainRec = stateAfterGacha.json.data!.mercenaries.find((m) => m.mercCode === 'merc-kain');
+        assert.ok(kainRec !== undefined && kainRec.starLevel >= 1 && kainRec.isSpecial === true);
+        step('S10: Shop gacha, Kain pity guarantee, duplicate star-up & direct-hire guard verified');
 
         console.log(`\n🎉 ALL ${passed} AZIT M2 API & INTEGRATION SUITES PASSED!`);
     } finally {

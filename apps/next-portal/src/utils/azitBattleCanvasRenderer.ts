@@ -52,6 +52,7 @@ export function drawStatusDots(
         defUp: '#60a5fa',
         defDown: '#f43f5e',
         burn: '#f97316',
+        solar_burn: '#f59e0b',
         stun: '#fde047',
     };
     const startX = x - ((statuses.length - 1) * 7.5) / 2;
@@ -312,6 +313,69 @@ export function drawVfxEvent(
             ctx.setLineDash([]);
             break;
         }
+        case 'solar_wave': {
+            const cx = fx.toX;
+            const cy = fx.toY - 12;
+            const waveR = 55 + p * 185;
+            const outerGrad = ctx.createRadialGradient(cx, cy, waveR * 0.25, cx, cy, waveR);
+            outerGrad.addColorStop(0, 'rgba(254, 240, 138, 0)');
+            outerGrad.addColorStop(0.55, 'rgba(251, 191, 36, 0.34)');
+            outerGrad.addColorStop(0.85, 'rgba(249, 115, 22, 0.48)');
+            outerGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+            ctx.fillStyle = outerGrad;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, waveR, waveR * 0.46, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 3.5;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, waveR * 0.92, waveR * 0.42, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            ctx.strokeStyle = '#f59e0b';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, waveR * 0.62, waveR * 0.28, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 8방향 태양 광선
+            ctx.strokeStyle = '#fef08a';
+            ctx.lineWidth = 2;
+            for (let i = 0; i < 8; i += 1) {
+                const ang = (i / 8) * Math.PI * 2 + p * 0.7;
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(ang) * 18, cy + Math.sin(ang) * 9);
+                ctx.lineTo(cx + Math.cos(ang) * waveR * 0.85, cy + Math.sin(ang) * waveR * 0.38);
+                ctx.stroke();
+            }
+            break;
+        }
+        case 'solar_explosion': {
+            const cx = fx.toX;
+            const cy = fx.toY - 26;
+            const r = 24 + p * 54;
+            const blastGrad = ctx.createRadialGradient(cx, cy, 3, cx, cy, r);
+            blastGrad.addColorStop(0, '#ffffff');
+            blastGrad.addColorStop(0.3, '#fef08a');
+            blastGrad.addColorStop(0.65, '#f97316');
+            blastGrad.addColorStop(1, 'rgba(220, 38, 38, 0)');
+            ctx.fillStyle = blastGrad;
+            ctx.beginPath();
+            ctx.arc(cx, cy, r, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 2.6;
+            for (let i = 0; i < 12; i += 1) {
+                const ang = (i / 12) * Math.PI * 2 + p * 0.4;
+                ctx.beginPath();
+                ctx.moveTo(cx + Math.cos(ang) * (r * 0.25), cy + Math.sin(ang) * (r * 0.25));
+                ctx.lineTo(cx + Math.cos(ang) * (r * 1.15), cy + Math.sin(ang) * (r * 1.15));
+                ctx.stroke();
+            }
+            break;
+        }
         case 'hit': {
             const cx = fx.toX;
             const cy = fx.toY - 24;
@@ -368,6 +432,30 @@ export function drawVfxEvent(
         ctx.fillText(fx.label, fx.toX, fx.toY - 55);
     }
 
+    ctx.restore();
+}
+
+export function drawSolarHaloGlow(
+    ctx: CanvasRenderingContext2D,
+    timeSec: number
+): void {
+    ctx.save();
+    const pulse = 1 + Math.sin(timeSec * 4.2) * 0.08;
+    const cy = -34;
+    const auraGrad = ctx.createRadialGradient(0, cy, 4, 0, cy, 34 * pulse);
+    auraGrad.addColorStop(0, 'rgba(254, 240, 138, 0.36)');
+    auraGrad.addColorStop(0.55, 'rgba(245, 158, 11, 0.18)');
+    auraGrad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = auraGrad;
+    ctx.beginPath();
+    ctx.arc(0, cy, 34 * pulse, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = 'rgba(251, 191, 36, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 3, 24 * pulse, 9.5 * pulse, 0, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.restore();
 }
 

@@ -48,6 +48,7 @@ export interface CombatStatusInstance {
     kind: CombatStatusKind;
     remainingMs: number;
     value: number;
+    sourceUnitId?: string;
 }
 
 export interface CombatUnitState extends CombatUnitInput {
@@ -62,6 +63,7 @@ export interface CombatUnitState extends CombatUnitInput {
     subSkillCooldownMs: number;
     periodicTimerMs: number;
     auraTimerMs: number;
+    solarFlameTimerMs: number;
     passiveCooldownMs: number;
     tauntRemainingMs: number;
     tauntedByUnitId: string | null;
@@ -187,7 +189,7 @@ export function resolveUnitAttributes(u: CombatUnitInput): CombatMercAttributes 
 
     const lv = clampFinite(u.level, 1, 1, 200);
     const role = normalizeCombatRole(u.combatRole);
-    const enemyLv = Math.min(40, lv);
+    const enemyLv = Math.min(120, lv);
     switch (role) {
         case 'tank':
             return {
@@ -822,7 +824,9 @@ function selectPrimaryEnemy(
 
 function hasHarmfulDebuff(unit: CombatUnitState): boolean {
     return unit.statuses.some(
-        (s) => s.remainingMs > 0 && (s.kind === 'burn' || s.kind === 'defDown' || s.kind === 'stun')
+        (s) =>
+            s.remainingMs > 0 &&
+            (s.kind === 'burn' || s.kind === 'solar_burn' || s.kind === 'defDown' || s.kind === 'stun')
     );
 }
 
@@ -1093,7 +1097,7 @@ function executeOnSkillPassive(
         for (const ally of impactedTargets) {
             if (!ally.alive || ally.side !== caster.side) continue;
             const idx = ally.statuses.findIndex(
-                (s) => s.kind === 'burn' || s.kind === 'defDown' || s.kind === 'stun'
+                (s) => s.kind === 'burn' || s.kind === 'solar_burn' || s.kind === 'defDown' || s.kind === 'stun'
             );
             if (idx >= 0) {
                 ally.statuses.splice(idx, 1);
@@ -1181,6 +1185,7 @@ function executeSkill(
     if (
         effectiveScope !== 'ally_all' &&
         effectiveScope !== 'self' &&
+        effectiveScope !== 'enemy_all' &&
         distance(caster.x, caster.y, targetForCast.x, targetForCast.y) > skill.range
     ) {
         return false;
@@ -1282,7 +1287,9 @@ function executeSkill(
     }
 
     let hitTargets: CombatUnitState[];
-    if (effectiveScope === 'enemy_aoe') {
+    if (effectiveScope === 'enemy_all') {
+        hitTargets = enemies;
+    } else if (effectiveScope === 'enemy_aoe') {
         const origin = skill.range <= 145 ? caster : targetForCast;
         const radius = Math.max(50, skill.aoeRadius);
         const inRadius = enemies.filter((e) => distance(origin.x, origin.y, e.x, e.y) <= radius);
@@ -1295,19 +1302,31 @@ function executeSkill(
     }
 
     const vfxKind: CombatVfxKind =
-        skill.id.includes('meteor')
-            ? 'meteor'
-            : skill.id.includes('whirlwind')
-              ? 'whirlwind'
-              : skill.id.includes('valkyrie')
-                ? 'dash'
-                : skill.id.includes('volley') || skill.id.includes('pierce')
-                  ? 'arrow'
-                  : skill.id.includes('flame') || skill.id.includes('fire')
-                    ? 'fireball'
-                    : 'slash';
+        skill.id === 'skill-kain-solar-power'
+            ? 'solar_wave'
+            : skill.id === 'skill-kain-solar-explosion'
+              ? 'solar_explosion'
+              : skill.id.includes('meteor')
+                ? 'meteor'
+                : skill.id.includes('whirlwind')
+                  ? 'whirlwind'
+                  : skill.id.includes('valkyrie')
+                    ? 'dash'
+                    : skill.id.includes('volley') || skill.id.includes('pierce')
+                      ? 'arrow'
+                      : skill.id.includes('flame') || skill.id.includes('fire')
+                        ? 'fireball'
+                        : 'slash';
 
-    const vfxOrigin = skill.range <= 145 && effectiveScope === 'enemy_aoe' ? caster : targetForCast;
+    const vfxOrigin =
+        effectiveScope === 'enemy_all'
+            ? {
+                  x: hitTargets.reduce((sum, e) => sum + e.x, 0) / Math.max(1, hitTargets.length),
+                  y: hitTargets.reduce((sum, e) => sum + e.y, 0) / Math.max(1, hitTargets.length),
+              }
+            : skill.range <= 145 && effectiveScope === 'enemy_aoe'
+              ? caster
+              : targetForCast;
     effects.push({
         kind: vfxKind,
         fromX: caster.x,
@@ -1509,7 +1528,7 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
         let passiveHpMult = 1;
         let passiveAtkMult = 1;
         let passiveDefMult = 1;
-        if (u.passiveSkill?.trigger === 'always') {
+        if (u.passiveSkill?.trigger === 'always' && u.passiveSkill.id !== 'passive-kain-solar') {
             const { primary } = getPassiveScaledValue(u.passiveSkill, u.passiveSkillLevel ?? 1);
             passiveHpMult += (primary * 0.6) / 100;
             passiveAtkMult += primary / 100;
@@ -1550,6 +1569,7 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
             subSkillCooldownMs: Math.round(u.subSkill.cooldownMs * cdScale * 0.2),
             periodicTimerMs: 0,
             auraTimerMs: 0,
+            solarFlameTimerMs: 0,
             passiveCooldownMs: 0,
             tauntRemainingMs: 0,
             tauntedByUnitId: null,
@@ -1604,6 +1624,7 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
             subSkillCooldownMs: Math.round(u.subSkill.cooldownMs * cdScale * 0.28),
             periodicTimerMs: 0,
             auraTimerMs: 0,
+            solarFlameTimerMs: 0,
             passiveCooldownMs: 0,
             tauntRemainingMs: 0,
             tauntedByUnitId: null,
@@ -1680,20 +1701,28 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
             for (const st of [...u.statuses]) {
                 if (!u.statuses.includes(st)) continue;
                 if (st.remainingMs <= -safeDtMs) continue;
-                if (st.kind === 'burn' && u.alive) {
+                if ((st.kind === 'burn' || st.kind === 'solar_burn') && u.alive) {
                     const burnDmg = Math.max(2, Math.round(st.value));
-                    applyDamageToUnit(state, null, u, burnDmg, effects, false, '화상');
+                    const sourceUnit =
+                        st.sourceUnitId
+                            ? (state.units.find((cand) => cand.unitId === st.sourceUnitId) ?? null)
+                            : null;
+                    const label = st.kind === 'solar_burn' ? '태양의 불꽃' : '화상';
+                    applyDamageToUnit(state, sourceUnit, u, burnDmg, effects, false, label);
                     state.events.push({
                         tick: state.tick,
                         elapsedMs: state.timeMs,
                         type: 'status',
-                        sourceId: u.unitId,
+                        sourceId: sourceUnit ? sourceUnit.unitId : u.unitId,
                         targetIds: [u.unitId],
                         amount: burnDmg,
-                        statusKind: 'burn',
+                        statusKind: st.kind,
                         x: u.x,
                         y: u.y,
-                        message: `🔥 ${u.name} 화상 피해 ${burnDmg}`,
+                        message:
+                            st.kind === 'solar_burn'
+                                ? `☀️ ${u.name} 태양의 불꽃 피해 ${burnDmg}`
+                                : `🔥 ${u.name} 화상 피해 ${burnDmg}`,
                     });
                 } else if (st.kind === 'regen' && u.alive) {
                     const regenHeal = Math.max(2, Math.round(st.value));
@@ -1713,6 +1742,10 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
                         });
                     }
                 }
+            }
+            if (u.alive && u.passiveSkill?.id === 'passive-kain-solar' && u.hp < u.maxHp) {
+                const selfHealAmt = Math.max(1, Math.round(u.atk * 0.10));
+                applyHealToUnit(u, u, selfHealAmt, effects);
             }
         }
 
@@ -1735,6 +1768,59 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
         u.statuses = u.statuses.filter((st) => st.remainingMs > 0);
         if (u.alive) {
             checkBelowHpPassiveTrigger(state, u, effects);
+        }
+    }
+
+    // 카인 전용 10초 주기 [태양의 불꽃] 별도 페이즈 (동일 틱 순서 의존성 방지 + 저항 단축 우회)
+    for (const u of state.units) {
+        if (!u.alive) continue;
+        if (u.mainSkill?.id !== 'skill-kain-solar-power' && u.code !== 'merc-kain') continue;
+        u.solarFlameTimerMs += safeDtMs;
+        while (u.solarFlameTimerMs >= 10_000) {
+            u.solarFlameTimerMs -= 10_000;
+            const liveEnemies = state.units.filter((other) => other.alive && other.side !== u.side);
+            if (liveEnemies.length === 0) break;
+            const burnTickDmg = Math.max(2, Math.round(u.atk * 0.10));
+            const impactedIds: string[] = [];
+            for (const enemy of liveEnemies) {
+                const existing = enemy.statuses.find((s) => s.kind === 'solar_burn');
+                if (existing) {
+                    existing.remainingMs = 10_000;
+                    existing.value = Math.max(existing.value, burnTickDmg);
+                    existing.sourceUnitId = u.unitId;
+                } else {
+                    enemy.statuses.push({
+                        kind: 'solar_burn',
+                        remainingMs: 10_000,
+                        value: burnTickDmg,
+                        sourceUnitId: u.unitId,
+                    });
+                }
+                impactedIds.push(enemy.unitId);
+                effects.push({
+                    kind: 'fireball',
+                    fromX: u.x,
+                    fromY: u.y,
+                    toX: enemy.x,
+                    toY: enemy.y,
+                    color: '#f59e0b',
+                    radius: 36,
+                    label: '태양의 불꽃',
+                });
+            }
+            state.events.push({
+                tick: state.tick,
+                elapsedMs: state.timeMs,
+                type: 'status',
+                sourceId: u.unitId,
+                targetIds: impactedIds,
+                skillName: '태양의 불꽃',
+                statusKind: 'solar_burn',
+                amount: burnTickDmg,
+                x: u.x,
+                y: u.y,
+                message: `☀️ ${u.name}의 [태양의 불꽃] 발동! 적 전체 10초간 매초 ${burnTickDmg} 피해`,
+            });
         }
     }
 

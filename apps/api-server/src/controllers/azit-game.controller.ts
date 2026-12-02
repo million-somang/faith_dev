@@ -995,6 +995,27 @@ export class AzitGameController {
         }
     }
 
+    static async pullMercGacha(c: Context) {
+        try {
+            const userId = getAuthUserId(c);
+            if (!userId) {
+                return c.json({ success: false, error: { code: 401, message: '로그인이 필요합니다.' } }, 401);
+            }
+            const body = await readJsonBody<{ count?: unknown }>(c);
+            const count = parseIntegerField(body.count ?? 1);
+            if (count !== 1 && count !== 10) {
+                return c.json(
+                    { success: false, error: { code: 400, message: '뽑기 횟수는 1회 또는 10회만 가능합니다.' } },
+                    400
+                );
+            }
+            const result = await AzitGameService.pullMercGacha(userId, count);
+            return c.json({ success: true, data: result });
+        } catch (err) {
+            return handleControllerError(c, err, '용병 뽑기에 실패했습니다.');
+        }
+    }
+
     static async craftItem(c: Context) {
         try {
             const userId = getAuthUserId(c);

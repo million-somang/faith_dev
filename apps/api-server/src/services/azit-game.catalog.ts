@@ -64,7 +64,8 @@ export type AzitMercCode =
     | 'merc-kael'
     | 'merc-serena'
     | 'merc-garr'
-    | 'merc-aria';
+    | 'merc-aria'
+    | 'merc-kain';
 
 export type AzitZoneId =
     | 'zone-slime'
@@ -393,6 +394,8 @@ export interface AzitMercenaryDef {
     mainSkill: CombatSkillSpec;
     subSkill: CombatSkillSpec;
     passiveSkill: AzitPassiveSkillSpec;
+    isSpecial?: boolean;
+    obtainMethod?: 'hire' | 'gacha';
 }
 
 export interface AzitZoneUpgradeMaterialDropDef {
@@ -447,8 +450,70 @@ export interface AzitLevelStep {
 
 export const MERC_GOLD_UPGRADE_ENABLED = false;
 export const MAX_MERC_UPGRADE_LEVEL = 10;
+export const MAX_MERC_STAR_LEVEL = 7;
 export const MAX_SKILL_LEVEL = 10;
 export const MAX_TOWER_FLOOR = 200;
+
+export const MERC_STAR_MULTIPLIERS = [1.0, 1.65, 2.65, 4.2, 6.5, 9.8, 14.5] as const;
+export const MERC_STAR_ATTR_BONUS = [0, 6, 13, 21, 30, 40, 52] as const;
+
+export function normalizeMercStarLevel(starLevel?: number): number {
+    if (typeof starLevel !== 'number' || !Number.isFinite(starLevel)) return 1;
+    return Math.max(1, Math.min(MAX_MERC_STAR_LEVEL, Math.floor(starLevel)));
+}
+
+export function getMercStarMultiplier(starLevel?: number): number {
+    const safe = normalizeMercStarLevel(starLevel);
+    return MERC_STAR_MULTIPLIERS[safe - 1] ?? 1.0;
+}
+
+export function getMercStarAttrBonus(starLevel?: number): number {
+    const safe = normalizeMercStarLevel(starLevel);
+    return MERC_STAR_ATTR_BONUS[safe - 1] ?? 0;
+}
+
+export function getNextMercStarMultiplier(starLevel?: number): number | null {
+    const safe = normalizeMercStarLevel(starLevel);
+    if (safe >= MAX_MERC_STAR_LEVEL) return null;
+    return MERC_STAR_MULTIPLIERS[safe] ?? null;
+}
+
+export interface AzitGachaMaxRefundRule {
+    points: number;
+    materials: Array<{ materialId: AzitMaterialId; qty: number }>;
+}
+
+export const AZIT_GACHA_CONFIG = {
+    singleCost: 1500,
+    tenPullCost: 13500,
+    pityThreshold: 30,
+    specialMercCode: 'merc-kain' as AzitMercCode,
+    specialRatePct: 5,
+    regularMercCodes: [
+        'merc-leo',
+        'merc-rina',
+        'merc-kael',
+        'merc-serena',
+        'merc-garr',
+        'merc-aria',
+    ] as readonly AzitMercCode[],
+    maxStarRefund: {
+        regular: {
+            points: 500,
+            materials: [
+                { materialId: 'mat-merc-core' as AzitMaterialId, qty: 3 },
+                { materialId: 'mat-tactical-crest' as AzitMaterialId, qty: 2 },
+            ],
+        },
+        special: {
+            points: 1200,
+            materials: [
+                { materialId: 'mat-vera-essence' as AzitMaterialId, qty: 2 },
+                { materialId: 'mat-tactical-crest' as AzitMaterialId, qty: 3 },
+            ],
+        },
+    } satisfies { regular: AzitGachaMaxRefundRule; special: AzitGachaMaxRefundRule },
+} as const;
 
 export const MAX_AZIT_LEVEL = 50;
 export const STARTER_GARDEN_PLOTS = 6;
@@ -1566,6 +1631,78 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
             effectSummary: '보스 특효 피해 + 3타마다 성검 추격·공격력 상승',
         },
     },
+    {
+        mercCode: 'merc-kain',
+        name: '카인',
+        role: '딜러',
+        emoji: '☀️',
+        hireCost: 0,
+        requiredAzitLevel: 1,
+        basePower: 480,
+        partyWinBonusPct: 0,
+        bossRewardBonusPct: 25,
+        maxLevel: 15,
+        isSpecial: true,
+        obtainMethod: 'gacha',
+        description:
+            '태양의 화신으로 각성한 스페셜 용병. 적 전체에 태양의 힘과 10초 주기 태양의 불꽃을 쏟아붓고, 단일 적에게 태양의 폭발로 1500% 극딜을 가합니다. 상점 뽑기를 통해서만 획득할 수 있습니다.',
+        combatRole: 'dealer',
+        baseStats: {
+            combatRole: 'dealer',
+            hp: 460,
+            atk: 62,
+            def: 24,
+            moveSpeed: 148,
+            attackIntervalMs: 820,
+            range: 84,
+            critPct: 20,
+        },
+        baseAttributes: { str: 24, agi: 22, int: 22, wis: 16 },
+        attributesPerLevel: { str: 3.4, agi: 3.0, int: 3.0, wis: 2.0 },
+        attributesPerUpgrade: { str: 5.0, agi: 4.2, int: 4.2, wis: 2.8 },
+        mainSkill: {
+            id: 'skill-kain-solar-power',
+            name: '태양의 힘',
+            emoji: '☀️',
+            slot: 'main',
+            effectKind: 'aoe_damage',
+            targetScope: 'enemy_all',
+            cooldownMs: 8000,
+            powerPct: 500,
+            perLevelPct: 35,
+            range: 999,
+            aoeRadius: 0,
+            description:
+                '적 전체에게 공격력의 500% 태양 피해를 입힙니다. 또한 전투 중 10초마다 태양의 불꽃이 발동해 적 전체에 공격력의 10%씩 10초 동안 매초 화상 피해를 입힙니다.',
+        },
+        subSkill: {
+            id: 'skill-kain-solar-explosion',
+            name: '태양의 폭발',
+            emoji: '💥',
+            slot: 'sub',
+            effectKind: 'damage',
+            targetScope: 'enemy_single',
+            cooldownMs: 10500,
+            powerPct: 1500,
+            perLevelPct: 100,
+            range: 240,
+            aoeRadius: 0,
+            description: '적 1명에게 응축된 태양 에너지를 폭발시켜 공격력의 1500% 피해를 입힙니다.',
+        },
+        passiveSkill: {
+            id: 'passive-kain-solar',
+            name: '태양의 화신',
+            emoji: '🔥',
+            trigger: 'always',
+            baseValuePct: 300,
+            perLevelPct: 0,
+            secondaryBasePct: 10,
+            secondaryPerLevelPct: 0,
+            description:
+                '카인의 힘·민첩성·지능이 300%의 효과를 발휘하며, 전투 중 매초마다 공격력의 10%씩 체력을 회복합니다.',
+            effectSummary: '힘·민첩·지능 300% 효과 + 매초 공격력 10% 체력 회복',
+        },
+    },
 ];
 
 function createMonsterSkill(
@@ -1674,10 +1811,10 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 7200,
         entryCost: 35,
         minDishTier: 1,
-        recommendedPower: 280,
-        rewardPoints: 260,
+        recommendedPower: 580,
+        rewardPoints: 340,
         rewardAzitXp: 70,
-        rewardMercXp: 130,
+        rewardMercXp: 140,
         lossMercXp: 40,
         dropMaterialId: 'mat-goblin-spice',
         dropMinQty: 2,
@@ -1703,16 +1840,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🏹',
                 role: '원거리',
                 combatRole: 'enemy-ranged',
-                level: 4,
-                maxHp: 460,
-                atk: 54,
-                def: 15,
+                level: 6,
+                maxHp: 950,
+                atk: 92,
+                def: 24,
                 moveSpeed: 105,
-                attackIntervalMs: 1050,
+                attackIntervalMs: 1020,
                 range: 215,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-gob-poison', '독침 사격', '🏹', 'main', 'damage', 'enemy_single', 7400, 145, 225, 0, '독 묻은 화살을 쏩니다.', { kind: 'burn', durationMs: 2200, value: 24 }),
-                subSkill: createMonsterSkill('mon-gob-snipe', '급습 화살', '🎯', 'sub', 'damage', 'enemy_single', 5200, 125, 220, 0, '빠른 화살로 견제합니다.'),
+                mainSkill: createMonsterSkill('mon-gob-poison', '독침 사격', '🏹', 'main', 'damage', 'enemy_single', 7200, 150, 225, 0, '독 묻은 화살을 쏩니다.', { kind: 'burn', durationMs: 2400, value: 38 }),
+                subSkill: createMonsterSkill('mon-gob-snipe', '급습 화살', '🎯', 'sub', 'damage', 'enemy_single', 5000, 130, 220, 0, '빠른 화살로 견제합니다.'),
             },
             {
                 monsterId: 'mon-goblin-chief',
@@ -1720,16 +1857,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '👺',
                 role: '딜러',
                 combatRole: 'enemy-melee',
-                level: 5,
-                maxHp: 720,
-                atk: 68,
-                def: 24,
+                level: 8,
+                maxHp: 1500,
+                atk: 118,
+                def: 38,
                 moveSpeed: 102,
-                attackIntervalMs: 1020,
+                attackIntervalMs: 980,
                 range: 64,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-gchief-cleave', '약탈자의 도끼질', '🪓', 'main', 'aoe_damage', 'enemy_aoe', 7200, 155, 95, 95, '거친 도끼질로 주변 적을 베어냅니다.'),
-                subSkill: createMonsterSkill('mon-gchief-roar', '전투 함성', '📣', 'sub', 'buff', 'self', 5800, 100, 75, 0, '공격력을 끌어올립니다.', { kind: 'atkUp', durationMs: 3000, value: 20 }),
+                mainSkill: createMonsterSkill('mon-gchief-cleave', '약탈자의 도끼질', '🪓', 'main', 'aoe_damage', 'enemy_aoe', 7000, 165, 95, 95, '거친 도끼질로 주변 적을 베어냅니다.'),
+                subSkill: createMonsterSkill('mon-gchief-roar', '전투 함성', '📣', 'sub', 'buff', 'self', 5600, 100, 75, 0, '공격력을 끌어올립니다.', { kind: 'atkUp', durationMs: 3200, value: 24 }),
             },
         ],
     },
@@ -1741,10 +1878,10 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 10800,
         entryCost: 70,
         minDishTier: 2,
-        recommendedPower: 640,
-        rewardPoints: 450,
-        rewardAzitXp: 115,
-        rewardMercXp: 220,
+        recommendedPower: 2200,
+        rewardPoints: 650,
+        rewardAzitXp: 120,
+        rewardMercXp: 240,
         lossMercXp: 65,
         dropMaterialId: 'mat-forest-honey',
         dropMinQty: 3,
@@ -1753,7 +1890,7 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         requiredAzitLevel: 2,
         zoneTheme: 'theme-ancient-forest',
         deathRiskPct: 30,
-        description: '3시간 심층 탐색! 티어 2 이상 도시락이 필요하며 전장의 투혼석을 수집할 수 있습니다.',
+        description: '3시간 심층 탐색! 티어 2 이상 도시락과 2★ 이상 용병 육성이 권장되는 고난도 숲입니다.',
         cropDropPool: ['crop-lettuce', 'crop-potato', 'crop-strawberry'],
         itemDrops: [
             { itemId: 'item-revival-herb', chancePct: 50, minQty: 1, maxQty: 1 },
@@ -1761,8 +1898,8 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
             { itemId: 'item-battle-elixir', chancePct: 25, minQty: 1, maxQty: 1 },
         ],
         upgradeMaterialDrops: [
-            { materialId: 'mat-merc-core', chancePct: 75, minQty: 1, maxQty: 2 },
-            { materialId: 'mat-tactical-crest', chancePct: 35, minQty: 1, maxQty: 1 },
+            { materialId: 'mat-merc-core', chancePct: 80, minQty: 1, maxQty: 2 },
+            { materialId: 'mat-tactical-crest', chancePct: 45, minQty: 1, maxQty: 1 },
         ],
         monsters: [
             {
@@ -1771,16 +1908,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🌳',
                 role: '탱커',
                 combatRole: 'enemy-melee',
-                level: 8,
-                maxHp: 1450,
-                atk: 92,
-                def: 46,
-                moveSpeed: 86,
-                attackIntervalMs: 1150,
+                level: 14,
+                maxHp: 5200,
+                atk: 220,
+                def: 95,
+                moveSpeed: 88,
+                attackIntervalMs: 1100,
                 range: 68,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-treant-root', '대지의 뿌리 강타', '🌳', 'main', 'damage', 'enemy_single', 7400, 155, 84, 0, '거대한 나무 뿌리로 내려쳐 기절시킵니다.', { kind: 'stun', durationMs: 900, value: 1 }),
-                subSkill: createMonsterSkill('mon-treant-bark', '단단한 껍질', '🛡️', 'sub', 'buff', 'self', 5800, 100, 70, 0, '방어력을 강화합니다.', { kind: 'defUp', durationMs: 3200, value: 25 }),
+                mainSkill: createMonsterSkill('mon-treant-root', '대지의 뿌리 강타', '🌳', 'main', 'damage', 'enemy_single', 7200, 165, 84, 0, '거대한 나무 뿌리로 내려쳐 기절시킵니다.', { kind: 'stun', durationMs: 900, value: 1 }),
+                subSkill: createMonsterSkill('mon-treant-bark', '단단한 껍질', '🛡️', 'sub', 'buff', 'self', 5600, 100, 70, 0, '방어력을 강화합니다.', { kind: 'defUp', durationMs: 3200, value: 28 }),
             },
             {
                 monsterId: 'mon-spirit',
@@ -1788,16 +1925,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🧚',
                 role: '원거리',
                 combatRole: 'enemy-ranged',
-                level: 8,
-                maxHp: 1020,
-                atk: 112,
-                def: 28,
+                level: 14,
+                maxHp: 3600,
+                atk: 260,
+                def: 62,
                 moveSpeed: 112,
-                attackIntervalMs: 1020,
+                attackIntervalMs: 980,
                 range: 220,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-spirit-pulse', '정령 파동', '✨', 'main', 'aoe_damage', 'enemy_aoe', 7000, 155, 225, 95, '푸른 정령 탄환을 터뜨립니다.'),
-                subSkill: createMonsterSkill('mon-spirit-bolt', '마력 탄환', '💫', 'sub', 'damage', 'enemy_single', 4600, 135, 220, 0, '방어력을 깎는 마력 탄환을 날립니다.', { kind: 'defDown', durationMs: 2800, value: 16 }),
+                mainSkill: createMonsterSkill('mon-spirit-pulse', '정령 파동', '✨', 'main', 'aoe_damage', 'enemy_aoe', 6800, 165, 225, 95, '푸른 정령 탄환을 터뜨립니다.'),
+                subSkill: createMonsterSkill('mon-spirit-bolt', '마력 탄환', '💫', 'sub', 'damage', 'enemy_single', 4400, 145, 220, 0, '방어력을 깎는 마력 탄환을 날립니다.', { kind: 'defDown', durationMs: 2800, value: 18 }),
             },
             {
                 monsterId: 'mon-forest-queen',
@@ -1805,16 +1942,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🌺',
                 role: '마법',
                 combatRole: 'enemy-ranged',
-                level: 10,
-                maxHp: 1720,
-                atk: 128,
-                def: 38,
+                level: 16,
+                maxHp: 6200,
+                atk: 310,
+                def: 82,
                 moveSpeed: 106,
-                attackIntervalMs: 1000,
+                attackIntervalMs: 960,
                 range: 215,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-fqueen-bloom', '만개하는 폭풍', '🌺', 'main', 'aoe_damage', 'enemy_aoe', 7600, 170, 230, 115, '숲의 정령 마력을 광역으로 방출합니다.'),
-                subSkill: createMonsterSkill('mon-fqueen-dew', '성수의 가호', '💧', 'sub', 'heal_all', 'ally_all', 6200, 115, 240, 0, '아군 몬스터를 소량 치유합니다.'),
+                mainSkill: createMonsterSkill('mon-fqueen-bloom', '만개하는 폭풍', '🌺', 'main', 'aoe_damage', 'enemy_aoe', 7200, 180, 230, 115, '숲의 정령 마력을 광역으로 방출합니다.'),
+                subSkill: createMonsterSkill('mon-fqueen-dew', '성수의 가호', '💧', 'sub', 'heal_all', 'ally_all', 6000, 125, 240, 0, '아군 몬스터를 치유합니다.'),
             },
         ],
     },
@@ -1826,31 +1963,31 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 14400,
         entryCost: 130,
         minDishTier: 2,
-        recommendedPower: 1350,
-        rewardPoints: 720,
-        rewardAzitXp: 175,
-        rewardMercXp: 340,
-        lossMercXp: 100,
+        recommendedPower: 8500,
+        rewardPoints: 1350,
+        rewardAzitXp: 210,
+        rewardMercXp: 420,
+        lossMercXp: 110,
         dropMaterialId: 'mat-forest-honey',
-        dropMinQty: 3,
-        dropMaxQty: 6,
+        dropMinQty: 4,
+        dropMaxQty: 7,
         bonusMaterialId: 'mat-merc-core',
-        bonusMaterialMinQty: 1,
-        bonusMaterialMaxQty: 2,
+        bonusMaterialMinQty: 2,
+        bonusMaterialMaxQty: 3,
         isBoss: false,
         requiredAzitLevel: 3,
         zoneTheme: 'theme-obsidian-canyon',
         deathRiskPct: 40,
-        description: '4시간 고난도 협곡 원정! 전장의 투혼석과 고대 전술 문장을 확보할 핵심 사냥터입니다.',
+        description: '4시간 고난도 협곡 원정! 3★ 이상 용병 승급과 탱커/힐러 균형 조합이 필요한 사냥터입니다.',
         cropDropPool: ['crop-potato', 'crop-strawberry'],
         itemDrops: [
             { itemId: 'item-revival-herb', chancePct: 100, minQty: 1, maxQty: 1 },
             { itemId: 'item-skill-stone', chancePct: 100, minQty: 1, maxQty: 2 },
-            { itemId: 'item-skill-tome', chancePct: 35, minQty: 1, maxQty: 1 },
+            { itemId: 'item-skill-tome', chancePct: 45, minQty: 1, maxQty: 1 },
         ],
         upgradeMaterialDrops: [
-            { materialId: 'mat-merc-core', chancePct: 100, minQty: 1, maxQty: 2 },
-            { materialId: 'mat-tactical-crest', chancePct: 65, minQty: 1, maxQty: 1 },
+            { materialId: 'mat-merc-core', chancePct: 100, minQty: 2, maxQty: 3 },
+            { materialId: 'mat-tactical-crest', chancePct: 75, minQty: 1, maxQty: 2 },
         ],
         monsters: [
             {
@@ -1859,16 +1996,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🛡️',
                 role: '딜러',
                 combatRole: 'enemy-melee',
-                level: 13,
-                maxHp: 3400,
-                atk: 215,
-                def: 92,
-                moveSpeed: 106,
-                attackIntervalMs: 980,
+                level: 24,
+                maxHp: 32000,
+                atk: 1050,
+                def: 290,
+                moveSpeed: 108,
+                attackIntervalMs: 950,
                 range: 70,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-dk-slash', '암흑 파쇄격', '⚔️', 'main', 'damage', 'enemy_single', 7000, 175, 88, 0, '방어력을 찢는 암흑의 참격을 가합니다.', { kind: 'defDown', durationMs: 3200, value: 18 }),
-                subSkill: createMonsterSkill('mon-dk-guard', '흑요석 갑주', '🛡️', 'sub', 'shield', 'self', 5600, 100, 75, 0, '단단한 보호막을 전개합니다.', { kind: 'shield', durationMs: 3200, value: 20 }),
+                mainSkill: createMonsterSkill('mon-dk-slash', '암흑 파쇄격', '⚔️', 'main', 'damage', 'enemy_single', 6800, 185, 88, 0, '방어력을 찢는 암흑의 참격을 가합니다.', { kind: 'defDown', durationMs: 3200, value: 22 }),
+                subSkill: createMonsterSkill('mon-dk-guard', '흑요석 갑주', '🛡️', 'sub', 'shield', 'self', 5400, 100, 75, 0, '단단한 보호막을 전개합니다.', { kind: 'shield', durationMs: 3200, value: 24 }),
             },
             {
                 monsterId: 'mon-golem',
@@ -1876,16 +2013,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🗿',
                 role: '탱커',
                 combatRole: 'enemy-melee',
-                level: 15,
-                maxHp: 5200,
-                atk: 245,
-                def: 120,
-                moveSpeed: 78,
-                attackIntervalMs: 1180,
+                level: 28,
+                maxHp: 52000,
+                atk: 1250,
+                def: 390,
+                moveSpeed: 80,
+                attackIntervalMs: 1120,
                 range: 74,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-golem-quake', '대지 분쇄', '💥', 'main', 'aoe_damage', 'enemy_aoe', 7400, 185, 115, 115, '협곡을 울리는 지진을 일으켜 기절시킵니다.', { kind: 'stun', durationMs: 1000, value: 1 }),
-                subSkill: createMonsterSkill('mon-golem-rune', '룬 폭주', '🔮', 'sub', 'buff', 'self', 6000, 100, 80, 0, '고대 룬이 빛나며 공격력이 상승합니다.', { kind: 'atkUp', durationMs: 3500, value: 22 }),
+                mainSkill: createMonsterSkill('mon-golem-quake', '대지 분쇄', '💥', 'main', 'aoe_damage', 'enemy_aoe', 7000, 195, 115, 115, '협곡을 울리는 지진을 일으켜 기절시킵니다.', { kind: 'stun', durationMs: 1000, value: 1 }),
+                subSkill: createMonsterSkill('mon-golem-rune', '룬 폭주', '🔮', 'sub', 'buff', 'self', 5800, 100, 80, 0, '고대 룬이 빛나며 공격력이 상승합니다.', { kind: 'atkUp', durationMs: 3500, value: 26 }),
             },
         ],
     },
@@ -1897,32 +2034,32 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 21600,
         entryCost: 240,
         minDishTier: 3,
-        recommendedPower: 2500,
-        rewardPoints: 1200,
-        rewardAzitXp: 280,
-        rewardMercXp: 540,
-        lossMercXp: 160,
+        recommendedPower: 22000,
+        rewardPoints: 2500,
+        rewardAzitXp: 360,
+        rewardMercXp: 700,
+        lossMercXp: 180,
         dropMaterialId: 'mat-wyvern-jerky',
-        dropMinQty: 3,
-        dropMaxQty: 7,
+        dropMinQty: 4,
+        dropMaxQty: 8,
         bonusMaterialId: 'mat-tactical-crest',
-        bonusMaterialMinQty: 1,
-        bonusMaterialMaxQty: 2,
+        bonusMaterialMinQty: 2,
+        bonusMaterialMaxQty: 3,
         isBoss: true,
         requiredAzitLevel: 5,
         zoneTheme: 'theme-wyvern-peak',
         deathRiskPct: 50,
-        description: '6시간 보스 원정! 균형 잡힌 역할군과 강화가 필수이며 전용 강화 재료 3종을 모두 획득할 수 있습니다.',
+        description: '6시간 정예 보스 원정! 4~5★ 이상 고성급 용병단과 정교한 파티 조합이 필수입니다.',
         cropDropPool: ['crop-strawberry', 'crop-blueberry'],
         itemDrops: [
             { itemId: 'item-revival-herb', chancePct: 100, minQty: 1, maxQty: 2 },
-            { itemId: 'item-skill-tome', chancePct: 100, minQty: 1, maxQty: 1 },
-            { itemId: 'item-phoenix-feather', chancePct: 30, minQty: 1, maxQty: 1 },
+            { itemId: 'item-skill-tome', chancePct: 100, minQty: 1, maxQty: 2 },
+            { itemId: 'item-phoenix-feather', chancePct: 40, minQty: 1, maxQty: 1 },
         ],
         upgradeMaterialDrops: [
-            { materialId: 'mat-merc-core', chancePct: 100, minQty: 2, maxQty: 3 },
-            { materialId: 'mat-tactical-crest', chancePct: 100, minQty: 1, maxQty: 2 },
-            { materialId: 'mat-vera-essence', chancePct: 50, minQty: 1, maxQty: 1 },
+            { materialId: 'mat-merc-core', chancePct: 100, minQty: 3, maxQty: 4 },
+            { materialId: 'mat-tactical-crest', chancePct: 100, minQty: 2, maxQty: 3 },
+            { materialId: 'mat-vera-essence', chancePct: 75, minQty: 1, maxQty: 2 },
         ],
         monsters: [
             {
@@ -1931,16 +2068,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🔥',
                 role: '마법',
                 combatRole: 'enemy-ranged',
-                level: 18,
-                maxHp: 5600,
-                atk: 380,
-                def: 110,
-                moveSpeed: 98,
-                attackIntervalMs: 1000,
+                level: 34,
+                maxHp: 58000,
+                atk: 1950,
+                def: 440,
+                moveSpeed: 100,
+                attackIntervalMs: 960,
                 range: 225,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-fm-inferno', '화염 폭풍', '🔥', 'main', 'aoe_damage', 'enemy_aoe', 7200, 185, 235, 115, '불길의 소용돌이로 화상을 입힙니다.', { kind: 'burn', durationMs: 3000, value: 85 }),
-                subSkill: createMonsterSkill('mon-fm-ember', '불꽃 탄환', '💥', 'sub', 'damage', 'enemy_single', 4500, 155, 230, 0, '뜨거운 불덩이를 날립니다.'),
+                mainSkill: createMonsterSkill('mon-fm-inferno', '화염 폭풍', '🔥', 'main', 'aoe_damage', 'enemy_aoe', 6800, 200, 235, 120, '불길의 소용돌이로 화상을 입힙니다.', { kind: 'burn', durationMs: 3200, value: 380 }),
+                subSkill: createMonsterSkill('mon-fm-ember', '불꽃 탄환', '💥', 'sub', 'damage', 'enemy_single', 4400, 165, 230, 0, '뜨거운 불덩이를 날립니다.'),
             },
             {
                 monsterId: 'mon-wyvern',
@@ -1948,16 +2085,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🦅',
                 role: '보스',
                 combatRole: 'enemy-boss',
-                level: 21,
-                maxHp: 11800,
-                atk: 465,
-                def: 155,
+                level: 38,
+                maxHp: 128000,
+                atk: 2450,
+                def: 620,
                 moveSpeed: 114,
-                attackIntervalMs: 980,
+                attackIntervalMs: 940,
                 range: 115,
                 isBoss: true,
-                mainSkill: createMonsterSkill('mon-wyv-breath', '홍련 화염 브레스', '🔥', 'main', 'aoe_damage', 'enemy_aoe', 7000, 210, 185, 135, '창공에서 불꽃 브레스를 쏟아부어 화상을 입힙니다.', { kind: 'burn', durationMs: 3000, value: 105 }),
-                subSkill: createMonsterSkill('mon-wyv-wing', '강풍 날개치기', '🌪️', 'sub', 'aoe_damage', 'enemy_aoe', 4800, 165, 120, 115, '강력한 바람으로 방어력을 떨어뜨립니다.', { kind: 'defDown', durationMs: 3000, value: 22 }),
+                mainSkill: createMonsterSkill('mon-wyv-breath', '홍련 화염 브레스', '🔥', 'main', 'aoe_damage', 'enemy_aoe', 6600, 225, 190, 140, '창공에서 불꽃 브레스를 쏟아부어 화상을 입힙니다.', { kind: 'burn', durationMs: 3200, value: 460 }),
+                subSkill: createMonsterSkill('mon-wyv-wing', '강풍 날개치기', '🌪️', 'sub', 'aoe_damage', 'enemy_aoe', 4600, 175, 125, 120, '강력한 바람으로 방어력을 떨어뜨립니다.', { kind: 'defDown', durationMs: 3200, value: 25 }),
             },
         ],
     },
@@ -1969,32 +2106,32 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         durationSec: 28800,
         entryCost: 450,
         minDishTier: 3,
-        recommendedPower: 4200,
-        rewardPoints: 1850,
-        rewardAzitXp: 420,
-        rewardMercXp: 820,
-        lossMercXp: 240,
+        recommendedPower: 55000,
+        rewardPoints: 4500,
+        rewardAzitXp: 580,
+        rewardMercXp: 1200,
+        lossMercXp: 280,
         dropMaterialId: 'mat-dragon-powder',
-        dropMinQty: 5,
-        dropMaxQty: 10,
+        dropMinQty: 6,
+        dropMaxQty: 12,
         bonusMaterialId: 'mat-vera-essence',
-        bonusMaterialMinQty: 1,
-        bonusMaterialMaxQty: 2,
+        bonusMaterialMinQty: 2,
+        bonusMaterialMaxQty: 4,
         isBoss: true,
         requiredAzitLevel: 6,
         zoneTheme: 'theme-dragon-abyss',
         deathRiskPct: 60,
-        description: '최고 난이도 8시간 최종 원정! 탱커·힐러 조합과 고강화 용병단만 돌파 가능하며 베라의 정화 정수를 확정 획득합니다.',
+        description: '최고 난이도 8시간 최종 원정! 6~7★ 초월 성급 용병단과 스페셜 영웅 카인, 최상급 요리·비약이 요구되는 극한 던전입니다.',
         cropDropPool: ['crop-strawberry', 'crop-pumpkin', 'crop-ginseng'],
         itemDrops: [
-            { itemId: 'item-phoenix-feather', chancePct: 100, minQty: 1, maxQty: 1 },
-            { itemId: 'item-skill-tome', chancePct: 100, minQty: 1, maxQty: 2 },
-            { itemId: 'item-battle-elixir', chancePct: 100, minQty: 1, maxQty: 1 },
+            { itemId: 'item-phoenix-feather', chancePct: 100, minQty: 1, maxQty: 2 },
+            { itemId: 'item-skill-tome', chancePct: 100, minQty: 2, maxQty: 3 },
+            { itemId: 'item-battle-elixir', chancePct: 100, minQty: 1, maxQty: 2 },
         ],
         upgradeMaterialDrops: [
-            { materialId: 'mat-merc-core', chancePct: 100, minQty: 3, maxQty: 5 },
-            { materialId: 'mat-tactical-crest', chancePct: 100, minQty: 2, maxQty: 3 },
-            { materialId: 'mat-vera-essence', chancePct: 100, minQty: 1, maxQty: 2 },
+            { materialId: 'mat-merc-core', chancePct: 100, minQty: 4, maxQty: 7 },
+            { materialId: 'mat-tactical-crest', chancePct: 100, minQty: 3, maxQty: 5 },
+            { materialId: 'mat-vera-essence', chancePct: 100, minQty: 2, maxQty: 4 },
         ],
         monsters: [
             {
@@ -2003,16 +2140,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🛡️',
                 role: '탱커',
                 combatRole: 'enemy-melee',
-                level: 24,
-                maxHp: 30000,
-                atk: 720,
-                def: 205,
-                moveSpeed: 108,
-                attackIntervalMs: 960,
+                level: 44,
+                maxHp: 850000,
+                atk: 6400,
+                def: 1120,
+                moveSpeed: 110,
+                attackIntervalMs: 920,
                 range: 76,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-dk-dragon-cleave', '용혈 참격', '⚔️', 'main', 'damage', 'enemy_single', 6800, 195, 92, 0, '강력한 일격으로 방어력을 붕괴시킵니다.', { kind: 'defDown', durationMs: 3200, value: 24 }),
-                subSkill: createMonsterSkill('mon-dk-dragon-aegis', '용린 방패', '🛡️', 'sub', 'shield', 'self', 5600, 100, 75, 0, '용비늘 보호막을 두릅니다.', { kind: 'shield', durationMs: 3500, value: 22 }),
+                mainSkill: createMonsterSkill('mon-dk-dragon-cleave', '용혈 참격', '⚔️', 'main', 'damage', 'enemy_single', 6400, 210, 92, 0, '강력한 일격으로 방어력을 붕괴시킵니다.', { kind: 'defDown', durationMs: 3200, value: 28 }),
+                subSkill: createMonsterSkill('mon-dk-dragon-aegis', '용린 방패', '🛡️', 'sub', 'shield', 'self', 5400, 100, 75, 0, '용비늘 보호막을 두릅니다.', { kind: 'shield', durationMs: 3500, value: 26 }),
             },
             {
                 monsterId: 'mon-flame-mage',
@@ -2020,16 +2157,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🔥',
                 role: '마법',
                 combatRole: 'enemy-ranged',
-                level: 25,
-                maxHp: 25000,
-                atk: 800,
-                def: 165,
-                moveSpeed: 102,
-                attackIntervalMs: 960,
+                level: 45,
+                maxHp: 680000,
+                atk: 7000,
+                def: 940,
+                moveSpeed: 104,
+                attackIntervalMs: 920,
                 range: 230,
                 isBoss: false,
-                mainSkill: createMonsterSkill('mon-fm-abyss', '심연의 불기둥', '☄️', 'main', 'aoe_damage', 'enemy_aoe', 7000, 210, 240, 130, '타오르는 불기둥으로 광역 피해를 줍니다.', { kind: 'burn', durationMs: 3200, value: 140 }),
-                subSkill: createMonsterSkill('mon-fm-spark', '멸망의 불꽃', '🔥', 'sub', 'damage', 'enemy_single', 4400, 165, 235, 0, '집중 화염탄을 발사합니다.'),
+                mainSkill: createMonsterSkill('mon-fm-abyss', '심연의 불기둥', '☄️', 'main', 'aoe_damage', 'enemy_aoe', 6600, 225, 240, 135, '타오르는 불기둥으로 광역 피해를 줍니다.', { kind: 'burn', durationMs: 3400, value: 920 }),
+                subSkill: createMonsterSkill('mon-fm-spark', '멸망의 불꽃', '🔥', 'sub', 'damage', 'enemy_single', 4200, 175, 235, 0, '집중 화염탄을 발사합니다.'),
             },
             {
                 monsterId: 'mon-dragon',
@@ -2037,16 +2174,16 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
                 emoji: '🐉',
                 role: '보스',
                 combatRole: 'enemy-boss',
-                level: 28,
-                maxHp: 64000,
-                atk: 980,
-                def: 225,
-                moveSpeed: 108,
-                attackIntervalMs: 950,
+                level: 48,
+                maxHp: 1850000,
+                atk: 8800,
+                def: 1420,
+                moveSpeed: 110,
+                attackIntervalMs: 900,
                 range: 125,
                 isBoss: true,
-                mainSkill: createMonsterSkill('mon-bahamut-megaflare', '메가 플레어', '🐉', 'main', 'aoe_damage', 'enemy_aoe', 6800, 240, 220, 165, '심연의 흑염을 쏟아부어 전장을 초토화합니다.', { kind: 'burn', durationMs: 3500, value: 175 }),
-                subSkill: createMonsterSkill('mon-bahamut-roar', '용왕의 위압', '💥', 'sub', 'aoe_damage', 'enemy_aoe', 5000, 180, 145, 135, '포효로 주변을 뒤흔들어 기절시킵니다.', { kind: 'stun', durationMs: 1000, value: 1 }),
+                mainSkill: createMonsterSkill('mon-bahamut-megaflare', '메가 플레어', '🐉', 'main', 'aoe_damage', 'enemy_aoe', 6400, 260, 225, 170, '심연의 흑염을 쏟아부어 전장을 초토화합니다.', { kind: 'burn', durationMs: 3600, value: 1250 }),
+                subSkill: createMonsterSkill('mon-bahamut-roar', '용왕의 위압', '💥', 'sub', 'aoe_damage', 'enemy_aoe', 4800, 195, 150, 140, '포효로 주변을 뒤흔들어 기절시킵니다.', { kind: 'stun', durationMs: 1100, value: 1 }),
             },
         ],
     },
@@ -2056,13 +2193,13 @@ export const AZIT_LEVEL_TABLE: AzitLevelStep[] = [
     { level: 1, requiredXp: 0, title: '새내기 개척지', kitchenSlots: 1, maxChefs: 1, maxMercs: 3, maxPartySize: 2, maxActiveExpeditions: 2, gardenPlots: 6, maxFarmers: 0 },
     { level: 2, requiredXp: 80, title: '활기찬 초원 아지트', kitchenSlots: 1, maxChefs: 2, maxMercs: 4, maxPartySize: 3, maxActiveExpeditions: 2, gardenPlots: 6, maxFarmers: 0 },
     { level: 3, requiredXp: 220, title: '향긋한 비스트로 아지트', kitchenSlots: 2, maxChefs: 2, maxMercs: 5, maxPartySize: 3, maxActiveExpeditions: 2, gardenPlots: 6, maxFarmers: 0 },
-    { level: 4, requiredXp: 460, title: '모험가 길드 쉼터', kitchenSlots: 2, maxChefs: 3, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 2, gardenPlots: 6, maxFarmers: 0 },
-    { level: 5, requiredXp: 820, title: '이중 원정 사령부', kitchenSlots: 2, maxChefs: 3, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
-    { level: 6, requiredXp: 1350, title: '황금 화덕 대저택', kitchenSlots: 3, maxChefs: 4, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
-    { level: 7, requiredXp: 2100, title: '로열 토벌 기사단 본부', kitchenSlots: 3, maxChefs: 4, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
-    { level: 8, requiredXp: 3100, title: '영웅의 성채 아지트', kitchenSlots: 3, maxChefs: 4, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
-    { level: 9, requiredXp: 4400, title: '그랜드 마스터 요새', kitchenSlots: 3, maxChefs: 4, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
-    { level: 10, requiredXp: 6200, title: '전설의 베라 왕국 아지트', kitchenSlots: 3, maxChefs: 4, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 8, maxFarmers: 0 },
+    { level: 4, requiredXp: 460, title: '모험가 길드 쉼터', kitchenSlots: 2, maxChefs: 3, maxMercs: 7, maxPartySize: 3, maxActiveExpeditions: 2, gardenPlots: 6, maxFarmers: 0 },
+    { level: 5, requiredXp: 820, title: '이중 원정 사령부', kitchenSlots: 2, maxChefs: 3, maxMercs: 7, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
+    { level: 6, requiredXp: 1350, title: '황금 화덕 대저택', kitchenSlots: 3, maxChefs: 4, maxMercs: 7, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
+    { level: 7, requiredXp: 2100, title: '로열 토벌 기사단 본부', kitchenSlots: 3, maxChefs: 4, maxMercs: 7, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
+    { level: 8, requiredXp: 3100, title: '영웅의 성채 아지트', kitchenSlots: 3, maxChefs: 4, maxMercs: 7, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
+    { level: 9, requiredXp: 4400, title: '그랜드 마스터 요새', kitchenSlots: 3, maxChefs: 4, maxMercs: 7, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 7, maxFarmers: 0 },
+    { level: 10, requiredXp: 6200, title: '전설의 베라 왕국 아지트', kitchenSlots: 3, maxChefs: 4, maxMercs: 7, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 8, maxFarmers: 0 },
     { level: 11, requiredXp: 8300, title: '은빛 개척단 전초기지', kitchenSlots: 3, maxChefs: 4, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 3, gardenPlots: 8, maxFarmers: 0 },
     { level: 12, requiredXp: 10700, title: '비옥한 햇살 농원', kitchenSlots: 3, maxChefs: 4, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 4, gardenPlots: 8, maxFarmers: 0 },
     { level: 13, requiredXp: 13400, title: '상아탑 보급 장원', kitchenSlots: 3, maxChefs: 4, maxMercs: 6, maxPartySize: 3, maxActiveExpeditions: 4, gardenPlots: 8, maxFarmers: 0 },
@@ -2442,34 +2579,46 @@ export function getMercNextXp(currentLevel: number): number {
 export function getMercAttributesAtLevel(
     mercCode: string,
     level: number,
-    upgradeLevel = 0
+    upgradeLevel = 0,
+    starLevel = 1
 ): AzitMercAttributes {
     const def = getMercDef(mercCode) ?? AZIT_MERCENARIES[0];
     const rawLv = Number.isFinite(level) ? Math.floor(level) : 1;
     const rawUp = Number.isFinite(upgradeLevel) ? Math.floor(upgradeLevel) : 0;
     const safeLv = Math.max(1, Math.min(def.maxLevel, rawLv));
     const safeUp = Math.max(0, Math.min(MAX_MERC_UPGRADE_LEVEL, rawUp));
+    const starBonus = getMercStarAttrBonus(starLevel);
+    const baseStr = Math.round(
+        def.baseAttributes.str +
+            (safeLv - 1) * def.attributesPerLevel.str +
+            safeUp * def.attributesPerUpgrade.str +
+            starBonus
+    );
+    const baseAgi = Math.round(
+        def.baseAttributes.agi +
+            (safeLv - 1) * def.attributesPerLevel.agi +
+            safeUp * def.attributesPerUpgrade.agi +
+            starBonus
+    );
+    const baseInt = Math.round(
+        def.baseAttributes.int +
+            (safeLv - 1) * def.attributesPerLevel.int +
+            safeUp * def.attributesPerUpgrade.int +
+            starBonus
+    );
+    const baseWis = Math.round(
+        def.baseAttributes.wis +
+            (safeLv - 1) * def.attributesPerLevel.wis +
+            safeUp * def.attributesPerUpgrade.wis +
+            starBonus
+    );
+    // 카인 패시브 [태양의 화신]: 힘·민첩성·지능 300% 효과 (×3)
+    const kainStatMult = def.mercCode === 'merc-kain' ? 3 : 1;
     return {
-        str: Math.round(
-            def.baseAttributes.str +
-                (safeLv - 1) * def.attributesPerLevel.str +
-                safeUp * def.attributesPerUpgrade.str
-        ),
-        agi: Math.round(
-            def.baseAttributes.agi +
-                (safeLv - 1) * def.attributesPerLevel.agi +
-                safeUp * def.attributesPerUpgrade.agi
-        ),
-        int: Math.round(
-            def.baseAttributes.int +
-                (safeLv - 1) * def.attributesPerLevel.int +
-                safeUp * def.attributesPerUpgrade.int
-        ),
-        wis: Math.round(
-            def.baseAttributes.wis +
-                (safeLv - 1) * def.attributesPerLevel.wis +
-                safeUp * def.attributesPerUpgrade.wis
-        ),
+        str: baseStr * kainStatMult,
+        agi: baseAgi * kainStatMult,
+        int: baseInt * kainStatMult,
+        wis: baseWis,
     };
 }
 
@@ -2479,7 +2628,8 @@ export function getMercenaryEffectivePower(
     upgradeLevel = 0,
     mainSkillLevel = 1,
     subSkillLevel = 1,
-    passiveSkillLevel = 1
+    passiveSkillLevel = 1,
+    starLevel = 1
 ): number {
     const def = getMercDef(mercCode);
     if (!def) return 0;
@@ -2491,7 +2641,8 @@ export function getMercenaryEffectivePower(
     const lvScale = 1 + (safeLv - 1) * 0.14;
     const bodyScale = 1 + safeUp * 0.19 + (safeUp >= 6 ? (safeUp - 5) * 0.05 : 0);
     const skillScale = 1 + (safeMain + safeSub + safePassive - 3) * 0.025;
-    return Math.round(def.basePower * lvScale * bodyScale * skillScale);
+    const starScale = getMercStarMultiplier(starLevel);
+    return Math.round(def.basePower * lvScale * bodyScale * skillScale * starScale);
 }
 
 function makeMaterialReq(materialId: AzitMaterialId, qty: number): AzitMercUpgradeMaterialReq {
@@ -2536,7 +2687,8 @@ export function getMercNextBodyStatDelta(
     currentUpgradeLevel: number,
     mainSkillLevel = 1,
     subSkillLevel = 1,
-    passiveSkillLevel = 1
+    passiveSkillLevel = 1,
+    starLevel = 1
 ): AzitMercStatDelta | null {
     const safeUp = Number.isFinite(currentUpgradeLevel) ? Math.floor(currentUpgradeLevel) : 0;
     if (safeUp < 0 || safeUp >= MAX_MERC_UPGRADE_LEVEL) return null;
@@ -2546,7 +2698,8 @@ export function getMercNextBodyStatDelta(
         mainSkillLevel,
         subSkillLevel,
         safeUp,
-        passiveSkillLevel
+        passiveSkillLevel,
+        starLevel
     );
     const next = getMercenaryCombatStats(
         mercCode,
@@ -2554,10 +2707,11 @@ export function getMercNextBodyStatDelta(
         mainSkillLevel,
         subSkillLevel,
         safeUp + 1,
-        passiveSkillLevel
+        passiveSkillLevel,
+        starLevel
     );
-    const curPow = getMercenaryEffectivePower(mercCode, level, safeUp, mainSkillLevel, subSkillLevel, passiveSkillLevel);
-    const nextPow = getMercenaryEffectivePower(mercCode, level, safeUp + 1, mainSkillLevel, subSkillLevel, passiveSkillLevel);
+    const curPow = getMercenaryEffectivePower(mercCode, level, safeUp, mainSkillLevel, subSkillLevel, passiveSkillLevel, starLevel);
+    const nextPow = getMercenaryEffectivePower(mercCode, level, safeUp + 1, mainSkillLevel, subSkillLevel, passiveSkillLevel, starLevel);
     return {
         hp: next.hp - cur.hp,
         atk: next.atk - cur.atk,
@@ -2581,6 +2735,7 @@ export function getMercUpgradeCostsBundle(params: {
     mainSkillLevel: number;
     subSkillLevel: number;
     passiveSkillLevel: number;
+    starLevel?: number;
 }): {
     bodyUpgradeCost: AzitMercUpgradeCost | null;
     nextBodyStatDelta: AzitMercStatDelta | null;
@@ -2594,7 +2749,8 @@ export function getMercUpgradeCostsBundle(params: {
             params.upgradeLevel,
             params.mainSkillLevel,
             params.subSkillLevel,
-            params.passiveSkillLevel
+            params.passiveSkillLevel,
+            params.starLevel ?? 1
         ),
         skillUpgradeCosts: {
             main: getMercSkillUpgradeCost('main', params.mainSkillLevel),
@@ -2612,6 +2768,7 @@ export function calculateExpeditionWinRate(params: {
         mainSkillLevel?: number;
         subSkillLevel?: number;
         passiveSkillLevel?: number;
+        starLevel?: number;
     }>;
     recipeId: AzitRecipeId;
     zoneId: AzitZoneId;
@@ -2654,7 +2811,8 @@ export function calculateExpeditionWinRate(params: {
         const mainLv = m.mainSkillLevel ?? 1;
         const subLv = m.subSkillLevel ?? 1;
         const passLv = m.passiveSkillLevel ?? 1;
-        rawPower += getMercenaryEffectivePower(m.mercCode, m.level, upg, mainLv, subLv, passLv);
+        const starLv = normalizeMercStarLevel(m.starLevel);
+        rawPower += getMercenaryEffectivePower(m.mercCode, m.level, upg, mainLv, subLv, passLv, starLv);
         const def = getMercDef(m.mercCode);
         if (def) {
             partyWinBonus += def.partyWinBonusPct;
@@ -2666,6 +2824,7 @@ export function calculateExpeditionWinRate(params: {
                     mainSkillLevel: mainLv,
                     subSkillLevel: subLv,
                     passiveSkillLevel: passLv,
+                    starLevel: starLv,
                     unitId: `sim-ally-${idx}-${def.mercCode}`,
                 })
             );
@@ -2742,6 +2901,8 @@ export function generateBattleLog(params: {
 export interface MercenaryComputedCombatStats {
     mercCode: AzitMercCode;
     level: number;
+    starLevel: number;
+    starMultiplier: number;
     upgradeLevel: number;
     mainSkillLevel: number;
     subSkillLevel: number;
@@ -2771,7 +2932,8 @@ export function getMercenaryCombatStats(
     mainSkillLevel = 1,
     subSkillLevel = 1,
     upgradeLevel = 0,
-    passiveSkillLevel = 1
+    passiveSkillLevel = 1,
+    starLevel = 1
 ): MercenaryComputedCombatStats {
     const def = getMercDef(mercCode) ?? AZIT_MERCENARIES[0];
     const rawLv = Number.isFinite(level) ? Math.floor(level) : 1;
@@ -2785,21 +2947,23 @@ export function getMercenaryCombatStats(
     const safeSubLv = Math.max(1, Math.min(MAX_SKILL_LEVEL, rawSubLv));
     const safeUpLv = Math.max(0, Math.min(MAX_MERC_UPGRADE_LEVEL, rawUpLv));
     const safePassiveLv = Math.max(1, Math.min(MAX_SKILL_LEVEL, rawPassiveLv));
+    const safeStarLv = normalizeMercStarLevel(starLevel);
+    const starMult = getMercStarMultiplier(safeStarLv);
 
-    const attributes = getMercAttributesAtLevel(def.mercCode, safeLv, safeUpLv);
+    const attributes = getMercAttributesAtLevel(def.mercCode, safeLv, safeUpLv, safeStarLv);
     const lvFactor = 1 + (safeLv - 1) * 0.14;
     const defFactor = 1 + (safeLv - 1) * 0.13;
     const bodyScale = 1 + safeUpLv * 0.19 + (safeUpLv >= 6 ? (safeUpLv - 5) * 0.05 : 0);
 
-    const hp = Math.round(def.baseStats.hp * lvFactor * bodyScale + attributes.str * 3.5 + attributes.wis * 1.5);
+    const hp = Math.round((def.baseStats.hp * lvFactor * bodyScale + attributes.str * 3.5 + attributes.wis * 1.5) * starMult);
     let atkBonusFromAttr = attributes.str * 0.95 + attributes.agi * 0.35;
     if (def.combatRole === 'mage' || def.combatRole === 'healer') {
         atkBonusFromAttr = attributes.int * 1.1 + attributes.wis * 0.35;
     } else if (def.combatRole === 'ranger') {
         atkBonusFromAttr = attributes.agi * 1.0 + attributes.str * 0.35;
     }
-    const atk = Math.round(def.baseStats.atk * lvFactor * bodyScale + atkBonusFromAttr);
-    const defense = Math.round(def.baseStats.def * defFactor * bodyScale + attributes.str * 0.45 + attributes.wis * 0.25);
+    const atk = Math.round((def.baseStats.atk * lvFactor * bodyScale + atkBonusFromAttr) * starMult);
+    const defense = Math.round((def.baseStats.def * defFactor * bodyScale + attributes.str * 0.45 + attributes.wis * 0.25) * starMult);
 
     const moveSpeed = def.baseStats.moveSpeed + Math.min(36, Math.round(Math.max(0, attributes.agi - 10) * 0.35));
     const attackIntervalMs = Math.max(
@@ -2819,6 +2983,8 @@ export function getMercenaryCombatStats(
     return {
         mercCode: def.mercCode,
         level: safeLv,
+        starLevel: safeStarLv,
+        starMultiplier: starMult,
         upgradeLevel: safeUpLv,
         mainSkillLevel: safeMainLv,
         subSkillLevel: safeSubLv,
@@ -2885,6 +3051,7 @@ export function buildMercCombatUnit(params: {
     subSkillLevel?: number;
     upgradeLevel?: number;
     passiveSkillLevel?: number;
+    starLevel?: number;
     unitId?: string;
 }): CombatUnitInput {
     const def = getMercDef(params.mercCode) ?? AZIT_MERCENARIES[0];
@@ -2894,7 +3061,8 @@ export function buildMercCombatUnit(params: {
         params.mainSkillLevel ?? 1,
         params.subSkillLevel ?? 1,
         params.upgradeLevel ?? 0,
-        params.passiveSkillLevel ?? 1
+        params.passiveSkillLevel ?? 1,
+        params.starLevel ?? 1
     );
     return {
         unitId: params.unitId ?? `ally-${def.mercCode}`,
@@ -3341,16 +3509,21 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
     const isBoss = floorType !== 'normal';
 
     const progress = (floor - 1) / (MAX_TOWER_FLOOR - 1); // 0.0 .. 1.0
-    const normalLv = Math.max(1, Math.round(1 + (floor - 1) * 0.24));
-    const bossLv = floorType === 'major_boss' ? normalLv + 4 : floorType === 'mini_boss' ? normalLv + 2 : normalLv;
+    const normalLv = Math.max(1, Math.round(1 + (floor - 1) * 0.45));
+    const bossLv = floorType === 'major_boss' ? normalLv + 6 : floorType === 'mini_boss' ? normalLv + 3 : normalLv;
 
-    const baseHp = 95 + floor * 72 + Math.pow(floor, 1.48) * 2.1;
-    const baseAtk = 11 + floor * 3.82;
-    const baseDef = 4 + floor * 0.74 + progress * 32;
+    // 1~12F는 신규 유저 진입 보호, 13F~200F는 지수 곡선으로 장기 도전 난이도 대폭 상승
+    const hpExpScale = floor <= 12 ? 1 : Math.pow(1.0192, floor - 12);
+    const atkExpScale = floor <= 12 ? 1 : Math.pow(1.0130, floor - 12);
+    const defRampScale = floor <= 15 ? 1 : 1 + Math.pow((floor - 15) / 185, 1.4) * 4.8;
 
-    const powerBase = Math.round(80 + floor * 16 + Math.pow(floor, 1.58) * 1.1);
+    const baseHp = (95 + floor * 110 + Math.pow(floor, 1.52) * 2.5) * hpExpScale;
+    const baseAtk = (11 + floor * 4.8) * atkExpScale;
+    const baseDef = (4 + floor * 0.85 + progress * 34) * defRampScale;
+
+    const powerBase = Math.round((80 + floor * 16 + Math.pow(floor, 1.55) * 1.1) * (floor <= 12 ? 1 : Math.pow(1.019, floor - 12)));
     const recommendedPower = Math.round(
-        powerBase * (floorType === 'major_boss' ? 1.38 : floorType === 'mini_boss' ? 1.2 : 1)
+        powerBase * (floorType === 'major_boss' ? 1.4 : floorType === 'mini_boss' ? 1.22 : 1)
     );
 
     const monsters: AzitMonsterDef[] = [];
@@ -3386,9 +3559,9 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
                 arch.miniBoss,
                 ` (${floor}F)`,
                 bossLv,
-                baseHp * 1.9,
-                baseAtk * 1.24,
-                baseDef * 1.15,
+                baseHp * 1.95,
+                baseAtk * 1.26,
+                baseDef * 1.16,
                 true
             )
         );
@@ -3404,19 +3577,20 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
                 arch.majorBoss,
                 floor === 200 ? ' (최종 보스)' : ` (${floor}F 보스)`,
                 bossLv,
-                baseHp * 2.85,
-                baseAtk * 1.36,
+                baseHp * 2.95,
+                baseAtk * 1.38,
                 baseDef * 1.25,
                 true
             )
         );
     }
 
+    const rewardTierScale = floor <= 20 ? 1 : 1 + ((floor - 20) / 180) * 1.5;
     const firstClearPoints = Math.round(
-        (80 + floor * 12) * (floorType === 'major_boss' ? 3 : floorType === 'mini_boss' ? 2 : 1)
+        (80 + floor * 14) * rewardTierScale * (floorType === 'major_boss' ? 3 : floorType === 'mini_boss' ? 2 : 1)
     );
     const firstClearMercXp = Math.round(
-        (45 + floor * 6) * (floorType === 'major_boss' ? 2 : floorType === 'mini_boss' ? 1.5 : 1)
+        (45 + floor * 8) * rewardTierScale * (floorType === 'major_boss' ? 2 : floorType === 'mini_boss' ? 1.5 : 1)
     );
     const firstClearAzitXp = 15 + Math.floor(floor / 2) + (floorType === 'major_boss' ? 30 : floorType === 'mini_boss' ? 12 : 0);
 

@@ -15,6 +15,7 @@ import {
     AZIT_EXPEDITION_ZONES,
     AZIT_FARMERS,
     AZIT_FERTILIZERS,
+    AZIT_GACHA_CONFIG,
     AZIT_ITEMS,
     AZIT_LEVEL_TABLE,
     AZIT_MATERIALS,
@@ -54,6 +55,7 @@ import {
     MAX_FARMER_LEVEL,
     MAX_FERTILIZER_PER_CROP,
     MAX_GARDEN_PLOTS,
+    MAX_MERC_STAR_LEVEL,
     MAX_MERC_UPGRADE_LEVEL,
     MAX_SKILL_LEVEL,
     MAX_SOIL_LEVEL,
@@ -87,15 +89,18 @@ import {
     getMercDef,
     getMercNextXp,
     getMercSkillUpgradeCost,
+    getMercStarMultiplier,
     getMercUpgradeCostsBundle,
     getMercenaryCombatStats,
     getMercenaryEffectivePower,
+    getNextMercStarMultiplier,
     getNextSoilLevelDef,
     getPlotUnlockDef,
     getRecipeDef,
     getTowerFloorDef,
     getTowerFloorSummaries,
     getZoneDef,
+    normalizeMercStarLevel,
 } from './azit-game.catalog.js';
 
 export class AzitGameError extends Error {
@@ -227,6 +232,12 @@ export interface AzitMercenaryRecord {
     subSkill: AzitMercSkillSnapshot;
     upgradeLevel: number;
     maxUpgradeLevel: number;
+    starLevel: number;
+    maxStarLevel: number;
+    starMultiplier: number;
+    nextStarMultiplier: number | null;
+    isSpecial: boolean;
+    obtainMethod: 'hire' | 'gacha';
     passiveSkillLevel: number;
     passiveSkill: AzitMercSkillSnapshot & {
         trigger: AzitPassiveTrigger;
@@ -347,6 +358,46 @@ export interface AzitFarmerLogRecord {
     createdAt: string;
 }
 
+export interface AzitGachaRateEntry {
+    mercCode: AzitMercCode;
+    name: string;
+    emoji: string;
+    isSpecial: boolean;
+    chancePct: number;
+}
+
+export interface AzitGachaConfigSummary {
+    singleCost: number;
+    tenPullCost: number;
+    pityThreshold: number;
+    currentPityCount: number;
+    specialMercCode: AzitMercCode;
+    rates: AzitGachaRateEntry[];
+}
+
+export interface AzitGachaPullItem {
+    pullIndex: number;
+    mercCode: AzitMercCode;
+    name: string;
+    emoji: string;
+    isSpecial: boolean;
+    outcome: 'new' | 'star_up' | 'max_refund';
+    previousStarLevel: number;
+    newStarLevel: number;
+    triggeredPity: boolean;
+    refundPoints: number;
+    refundMaterials: Array<{ materialId: AzitMaterialId; name: string; emoji: string; qty: number }>;
+}
+
+export interface AzitGachaPullResponse {
+    message: string;
+    pullCount: 1 | 10;
+    totalCost: number;
+    results: AzitGachaPullItem[];
+    pityCountAfter: number;
+    state: AzitFullGameState;
+}
+
 export interface AzitFullGameState {
     profile: {
         userId: number;
@@ -387,6 +438,7 @@ export interface AzitFullGameState {
     recentLedger: AzitLedgerRecord[];
     farmers: AzitFarmerRecord[];
     farmerLogs: AzitFarmerLogRecord[];
+    gachaConfig: AzitGachaConfigSummary;
     catalog: {
         crops: typeof AZIT_CROPS;
         fertilizers: typeof AZIT_FERTILIZERS;
@@ -687,6 +739,7 @@ export class AzitGameService {
                 level INTEGER NOT NULL DEFAULT 1,
                 xp INTEGER NOT NULL DEFAULT 0,
                 status TEXT NOT NULL DEFAULT 'idle',
+                star_level INTEGER NOT NULL DEFAULT 1,
                 is_deleted INTEGER NOT NULL DEFAULT 0,
                 deleted_at DATETIME,
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
@@ -817,6 +870,16 @@ export class AzitGameService {
                 created_at DATETIME DEFAULT CURRENT_TIMESTAMP
             );`,
             `CREATE INDEX IF NOT EXISTS idx_azit_tower_runs_user ON azit_tower_runs(user_id, floor, id DESC);`,
+            `CREATE TABLE IF NOT EXISTS azit_gacha_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id INTEGER NOT NULL,
+                pull_count INTEGER NOT NULL,
+                total_cost INTEGER NOT NULL,
+                pity_after INTEGER NOT NULL,
+                results_json TEXT NOT NULL,
+                created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            );`,
+            `CREATE INDEX IF NOT EXISTS idx_azit_gacha_logs_user ON azit_gacha_logs(user_id, id DESC);`,
         ];
 
         for (const sql of statements) {
@@ -827,6 +890,7 @@ export class AzitGameService {
             ['unlocked_plots', 'ALTER TABLE azit_profiles ADD COLUMN unlocked_plots INTEGER NOT NULL DEFAULT 6;'],
             ['fertilizer_qty', 'ALTER TABLE azit_profiles ADD COLUMN fertilizer_qty INTEGER NOT NULL DEFAULT 0;'],
             ['camp_overhaul_v2', 'ALTER TABLE azit_profiles ADD COLUMN camp_overhaul_v2 INTEGER NOT NULL DEFAULT 0;'],
+            ['gacha_pity_count', 'ALTER TABLE azit_profiles ADD COLUMN gacha_pity_count INTEGER NOT NULL DEFAULT 0;'],
         ]);
 
         await this.ensureColumns('azit_garden_plots', [
@@ -845,6 +909,7 @@ export class AzitGameService {
             ['sub_skill_level', 'ALTER TABLE azit_mercenaries ADD COLUMN sub_skill_level INTEGER NOT NULL DEFAULT 1;'],
             ['upgrade_level', 'ALTER TABLE azit_mercenaries ADD COLUMN upgrade_level INTEGER NOT NULL DEFAULT 0;'],
             ['passive_skill_level', 'ALTER TABLE azit_mercenaries ADD COLUMN passive_skill_level INTEGER NOT NULL DEFAULT 1;'],
+            ['star_level', 'ALTER TABLE azit_mercenaries ADD COLUMN star_level INTEGER NOT NULL DEFAULT 1;'],
             ['died_at', 'ALTER TABLE azit_mercenaries ADD COLUMN died_at DATETIME;'],
             ['death_zone_id', 'ALTER TABLE azit_mercenaries ADD COLUMN death_zone_id TEXT;'],
         ]);
@@ -1528,7 +1593,7 @@ export class AzitGameService {
         });
 
         const mercRes = await pool.query(
-            `SELECT merc_code, level, xp, status, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, died_at, death_zone_id
+            `SELECT merc_code, level, xp, status, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, star_level, died_at, death_zone_id
              FROM azit_mercenaries
              WHERE user_id = $1 AND is_deleted = 0
              ORDER BY id ASC`,
@@ -1545,13 +1610,17 @@ export class AzitGameService {
             const subSkillLevel = Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(r.sub_skill_level ?? 1)));
             const upgradeLevel = Math.max(0, Math.min(MAX_MERC_UPGRADE_LEVEL, Number(r.upgrade_level ?? 0)));
             const passiveSkillLevel = Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(r.passive_skill_level ?? 1)));
+            const starLevel = normalizeMercStarLevel(Number(r.star_level ?? 1));
+            const starMultiplier = getMercStarMultiplier(starLevel);
+            const nextStarMultiplier = getNextMercStarMultiplier(starLevel);
             const stats = getMercenaryCombatStats(
                 code,
                 level,
                 mainSkillLevel,
                 subSkillLevel,
                 upgradeLevel,
-                passiveSkillLevel
+                passiveSkillLevel,
+                starLevel
             );
             const upgradeBundle = getMercUpgradeCostsBundle({
                 mercCode: code,
@@ -1560,6 +1629,7 @@ export class AzitGameService {
                 mainSkillLevel,
                 subSkillLevel,
                 passiveSkillLevel,
+                starLevel,
             });
             const rawMercStatus = String(r.status ?? 'idle');
             const status: 'idle' | 'expedition' | 'dead' =
@@ -1577,6 +1647,7 @@ export class AzitGameService {
                     mainSkillLevel,
                     subSkillLevel,
                     passiveSkillLevel,
+                    starLevel,
                     unitId: `ally-${code}`,
                 })
             );
@@ -1591,7 +1662,8 @@ export class AzitGameService {
                     upgradeLevel,
                     mainSkillLevel,
                     subSkillLevel,
-                    passiveSkillLevel
+                    passiveSkillLevel,
+                    starLevel
                 ),
                 status,
                 upgradeCost: null,
@@ -1627,6 +1699,12 @@ export class AzitGameService {
                 },
                 upgradeLevel,
                 maxUpgradeLevel: MAX_MERC_UPGRADE_LEVEL,
+                starLevel,
+                maxStarLevel: MAX_MERC_STAR_LEVEL,
+                starMultiplier,
+                nextStarMultiplier,
+                isSpecial: Boolean(def.isSpecial),
+                obtainMethod: def.obtainMethod ?? 'hire',
                 passiveSkillLevel,
                 passiveSkill: {
                     id: def.passiveSkill.id,
@@ -1984,6 +2062,28 @@ export class AzitGameService {
             recentLedger,
             farmers,
             farmerLogs,
+            gachaConfig: {
+                singleCost: AZIT_GACHA_CONFIG.singleCost,
+                tenPullCost: AZIT_GACHA_CONFIG.tenPullCost,
+                pityThreshold: AZIT_GACHA_CONFIG.pityThreshold,
+                currentPityCount: Math.max(0, Number(pRow.gacha_pity_count ?? 0)),
+                specialMercCode: AZIT_GACHA_CONFIG.specialMercCode,
+                rates: AZIT_MERCENARIES.map((m) => ({
+                    mercCode: m.mercCode,
+                    name: m.name,
+                    emoji: m.emoji,
+                    isSpecial: Boolean(m.isSpecial),
+                    chancePct:
+                        m.mercCode === AZIT_GACHA_CONFIG.specialMercCode
+                            ? AZIT_GACHA_CONFIG.specialRatePct
+                            : Number(
+                                  (
+                                      (100 - AZIT_GACHA_CONFIG.specialRatePct) /
+                                      AZIT_GACHA_CONFIG.regularMercCodes.length
+                                  ).toFixed(2)
+                              ),
+                })),
+            },
             catalog: {
                 crops: AZIT_CROPS,
                 fertilizers: AZIT_FERTILIZERS,
@@ -4255,6 +4355,13 @@ export class AzitGameService {
             if (!def) {
                 throw new AzitGameError('존재하지 않는 용병입니다.', 400);
             }
+            if (def.obtainMethod === 'gacha') {
+                throw new AzitGameError(
+                    `[${def.name}] 용병은 상점 용병 뽑기에서만 획득할 수 있는 스페셜 용병입니다.`,
+                    400,
+                    'SPECIAL_MERC_GACHA_ONLY'
+                );
+            }
 
             const profileRes = await pool.query('SELECT azit_xp FROM azit_profiles WHERE user_id = $1', [userId]);
             const levelInfo = getAzitLevelInfo(Number(profileRes.rows[0]?.azit_xp ?? 0));
@@ -4290,9 +4397,9 @@ export class AzitGameService {
             try {
                 await pool.query(
                     `INSERT INTO azit_mercenaries (
-                        user_id, merc_code, level, xp, status, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, died_at, death_zone_id, is_deleted, deleted_at
+                        user_id, merc_code, level, xp, status, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, star_level, died_at, death_zone_id, is_deleted, deleted_at
                      )
-                     VALUES ($1, $2, 1, 0, 'idle', 1, 1, 0, 1, NULL, NULL, 0, NULL)
+                     VALUES ($1, $2, 1, 0, 'idle', 1, 1, 0, 1, 1, NULL, NULL, 0, NULL)
                      ON CONFLICT (user_id, merc_code) DO UPDATE SET
                         is_deleted = 0,
                         deleted_at = NULL,
@@ -4303,6 +4410,7 @@ export class AzitGameService {
                         sub_skill_level = 1,
                         upgrade_level = 0,
                         passive_skill_level = 1,
+                        star_level = 1,
                         died_at = NULL,
                         death_zone_id = NULL,
                         updated_at = CURRENT_TIMESTAMP`,
@@ -4785,7 +4893,7 @@ export class AzitGameService {
             }
 
             const mercRowsRes = await pool.query(
-                `SELECT merc_code, level, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, status
+                `SELECT merc_code, level, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, star_level, status
                  FROM azit_mercenaries
                  WHERE user_id = $1 AND is_deleted = 0`,
                 [userId]
@@ -4797,6 +4905,7 @@ export class AzitGameService {
                 mainSkillLevel: number;
                 subSkillLevel: number;
                 passiveSkillLevel: number;
+                starLevel: number;
             }> = [];
             for (const code of uniqueParty) {
                 const row = mercRowsRes.rows.find((r) => r.merc_code === code);
@@ -4821,6 +4930,7 @@ export class AzitGameService {
                     mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.main_skill_level ?? 1))),
                     subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.sub_skill_level ?? 1))),
                     passiveSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.passive_skill_level ?? 1))),
+                    starLevel: normalizeMercStarLevel(Number(row.star_level ?? 1)),
                 });
             }
 
@@ -4858,6 +4968,7 @@ export class AzitGameService {
                     mainSkillLevel: m.mainSkillLevel,
                     subSkillLevel: m.subSkillLevel,
                     passiveSkillLevel: m.passiveSkillLevel,
+                    starLevel: m.starLevel,
                     unitId: `ally-${idx}-${m.mercCode}`,
                 })
             );
@@ -5060,7 +5171,7 @@ export class AzitGameService {
             }
 
             const mercRowsRes = await pool.query(
-                `SELECT merc_code, level, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level
+                `SELECT merc_code, level, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, star_level
                  FROM azit_mercenaries
                  WHERE user_id = $1 AND is_deleted = 0`,
                 [userId]
@@ -5072,6 +5183,7 @@ export class AzitGameService {
                 mainSkillLevel: number;
                 subSkillLevel: number;
                 passiveSkillLevel: number;
+                starLevel: number;
             }> = [];
             for (const code of uniqueParty) {
                 const row = mercRowsRes.rows.find((r) => r.merc_code === code);
@@ -5086,6 +5198,7 @@ export class AzitGameService {
                     mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.main_skill_level ?? 1))),
                     subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.sub_skill_level ?? 1))),
                     passiveSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.passive_skill_level ?? 1))),
+                    starLevel: normalizeMercStarLevel(Number(row.star_level ?? 1)),
                 });
             }
 
@@ -5107,6 +5220,7 @@ export class AzitGameService {
                     mainSkillLevel: m.mainSkillLevel,
                     subSkillLevel: m.subSkillLevel,
                     passiveSkillLevel: m.passiveSkillLevel,
+                    starLevel: m.starLevel,
                     unitId: `sim-ally-${idx}-${m.mercCode}`,
                 })
             );
@@ -5147,7 +5261,8 @@ export class AzitGameService {
                         m.upgradeLevel,
                         m.mainSkillLevel,
                         m.subSkillLevel,
-                        m.passiveSkillLevel
+                        m.passiveSkillLevel,
+                        m.starLevel
                     );
                     const def = getMercDef(m.mercCode);
                     if (def) {
@@ -5284,7 +5399,7 @@ export class AzitGameService {
 
                 if (allies.length === 0) {
                     const mercRes = await pool.query(
-                        `SELECT merc_code, level, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level
+                        `SELECT merc_code, level, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, star_level
                          FROM azit_mercenaries
                          WHERE user_id = $1 AND is_deleted = 0`,
                         [userId]
@@ -5298,6 +5413,7 @@ export class AzitGameService {
                             mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row?.main_skill_level ?? 1))),
                             subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row?.sub_skill_level ?? 1))),
                             passiveSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row?.passive_skill_level ?? 1))),
+                            starLevel: normalizeMercStarLevel(Number(row?.star_level ?? 1)),
                             unitId: `ally-${idx}-${code}`,
                         });
                     });
@@ -5815,6 +5931,213 @@ export class AzitGameService {
         });
     }
 
+    static async pullMercGacha(userId: number, count: 1 | 10): Promise<AzitGachaPullResponse> {
+        const pullCount: 1 | 10 = count === 10 ? 10 : 1;
+        const totalCost = pullCount === 10 ? AZIT_GACHA_CONFIG.tenPullCost : AZIT_GACHA_CONFIG.singleCost;
+
+        return this.runWithUserLock(userId, async () => {
+            await this.ensureUserInitialized(userId);
+            await this.processFarmerAutomationInternal(userId, Date.now());
+
+            const { results, pityAfter } = await runSerializedTransaction(async () => {
+                await this.deductVeraPoints({
+                    userId,
+                    amount: totalCost,
+                    txType: 'merc_gacha',
+                    refId: `gacha-${pullCount}`,
+                    description: `🎰 스페셜 용병 뽑기 (${pullCount}회)`,
+                });
+
+                const profileRes = await pool.query(
+                    `SELECT gacha_pity_count FROM azit_profiles WHERE user_id = $1`,
+                    [userId]
+                );
+                let pity = Math.max(0, Number(profileRes.rows[0]?.gacha_pity_count ?? 0));
+
+                const ownedRes = await pool.query(
+                    `SELECT merc_code, star_level
+                     FROM azit_mercenaries
+                     WHERE user_id = $1 AND is_deleted = 0`,
+                    [userId]
+                );
+                const ownedStars = new Map<AzitMercCode, number>();
+                for (const r of ownedRes.rows) {
+                    const code = String(r.merc_code) as AzitMercCode;
+                    ownedStars.set(code, normalizeMercStarLevel(Number(r.star_level ?? 1)));
+                }
+
+                const pullResults: AzitGachaPullItem[] = [];
+                let totalRefundPoints = 0;
+                const totalRefundMats = new Map<AzitMaterialId, number>();
+
+                for (let i = 0; i < pullCount; i += 1) {
+                    let triggeredPity = false;
+                    let pickedCode: AzitMercCode;
+                    if (pity + 1 >= AZIT_GACHA_CONFIG.pityThreshold) {
+                        pickedCode = AZIT_GACHA_CONFIG.specialMercCode;
+                        triggeredPity = true;
+                        pity = 0;
+                    } else {
+                        const roll = crypto.randomInt(0, 100_000);
+                        const specialThreshold = Math.round(AZIT_GACHA_CONFIG.specialRatePct * 1000);
+                        if (roll < specialThreshold) {
+                            pickedCode = AZIT_GACHA_CONFIG.specialMercCode;
+                            pity = 0;
+                        } else {
+                            const regPool = AZIT_GACHA_CONFIG.regularMercCodes;
+                            pickedCode = regPool[crypto.randomInt(0, regPool.length)];
+                            pity += 1;
+                        }
+                    }
+
+                    const def = getMercDef(pickedCode) ?? AZIT_MERCENARIES[0];
+                    const prevStar = ownedStars.get(def.mercCode) ?? 0;
+
+                    if (prevStar === 0) {
+                        // 뽑기 획득 용병은 maxMercs 제한 없이 즉시 합류
+                        await pool.query(
+                            `INSERT INTO azit_mercenaries (
+                                user_id, merc_code, level, xp, status, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, star_level, died_at, death_zone_id, is_deleted, deleted_at
+                             )
+                             VALUES ($1, $2, 1, 0, 'idle', 1, 1, 0, 1, 1, NULL, NULL, 0, NULL)
+                             ON CONFLICT (user_id, merc_code) DO UPDATE SET
+                                is_deleted = 0,
+                                deleted_at = NULL,
+                                level = 1,
+                                xp = 0,
+                                status = 'idle',
+                                main_skill_level = 1,
+                                sub_skill_level = 1,
+                                upgrade_level = 0,
+                                passive_skill_level = 1,
+                                star_level = 1,
+                                died_at = NULL,
+                                death_zone_id = NULL,
+                                updated_at = CURRENT_TIMESTAMP`,
+                            [userId, def.mercCode]
+                        );
+                        ownedStars.set(def.mercCode, 1);
+                        pullResults.push({
+                            pullIndex: i + 1,
+                            mercCode: def.mercCode,
+                            name: def.name,
+                            emoji: def.emoji,
+                            isSpecial: Boolean(def.isSpecial),
+                            outcome: 'new',
+                            previousStarLevel: 0,
+                            newStarLevel: 1,
+                            triggeredPity,
+                            refundPoints: 0,
+                            refundMaterials: [],
+                        });
+                    } else if (prevStar < MAX_MERC_STAR_LEVEL) {
+                        const nextStar = prevStar + 1;
+                        await pool.query(
+                            `UPDATE azit_mercenaries
+                             SET star_level = $1,
+                                 updated_at = CURRENT_TIMESTAMP
+                             WHERE user_id = $2 AND merc_code = $3 AND is_deleted = 0`,
+                            [nextStar, userId, def.mercCode]
+                        );
+                        ownedStars.set(def.mercCode, nextStar);
+                        pullResults.push({
+                            pullIndex: i + 1,
+                            mercCode: def.mercCode,
+                            name: def.name,
+                            emoji: def.emoji,
+                            isSpecial: Boolean(def.isSpecial),
+                            outcome: 'star_up',
+                            previousStarLevel: prevStar,
+                            newStarLevel: nextStar,
+                            triggeredPity,
+                            refundPoints: 0,
+                            refundMaterials: [],
+                        });
+                    } else {
+                        const refundRule = def.isSpecial
+                            ? AZIT_GACHA_CONFIG.maxStarRefund.special
+                            : AZIT_GACHA_CONFIG.maxStarRefund.regular;
+                        totalRefundPoints += refundRule.points;
+                        const refundMaterials = refundRule.materials.map((rm) => {
+                            totalRefundMats.set(rm.materialId, (totalRefundMats.get(rm.materialId) ?? 0) + rm.qty);
+                            const mDef = getMaterialDef(rm.materialId);
+                            return {
+                                materialId: rm.materialId,
+                                name: mDef?.name ?? rm.materialId,
+                                emoji: mDef?.emoji ?? '💠',
+                                qty: rm.qty,
+                            };
+                        });
+                        pullResults.push({
+                            pullIndex: i + 1,
+                            mercCode: def.mercCode,
+                            name: def.name,
+                            emoji: def.emoji,
+                            isSpecial: Boolean(def.isSpecial),
+                            outcome: 'max_refund',
+                            previousStarLevel: MAX_MERC_STAR_LEVEL,
+                            newStarLevel: MAX_MERC_STAR_LEVEL,
+                            triggeredPity,
+                            refundPoints: refundRule.points,
+                            refundMaterials,
+                        });
+                    }
+                }
+
+                if (totalRefundPoints > 0) {
+                    await this.creditVeraPoints({
+                        userId,
+                        amount: totalRefundPoints,
+                        txType: 'merc_gacha_refund',
+                        refId: `gacha-${pullCount}`,
+                        description: `✨ 7★ MAX 중복 뽑기 환급`,
+                        countAsActivity: false,
+                    });
+                }
+                for (const [matId, qty] of totalRefundMats.entries()) {
+                    await this.creditMaterialInventory(userId, matId, qty);
+                }
+
+                await pool.query(
+                    `UPDATE azit_profiles
+                     SET gacha_pity_count = $1,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $2`,
+                    [pity, userId]
+                );
+
+                await pool.query(
+                    `INSERT INTO azit_gacha_logs (user_id, pull_count, total_cost, pity_after, results_json)
+                     VALUES ($1, $2, $3, $4, $5)`,
+                    [userId, pullCount, totalCost, pity, JSON.stringify(pullResults)]
+                );
+
+                return { results: pullResults, pityAfter: pity };
+            });
+
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const kainHits = results.filter((r) => r.mercCode === AZIT_GACHA_CONFIG.specialMercCode).length;
+            const starUps = results.filter((r) => r.outcome === 'star_up').length;
+            const newHits = results.filter((r) => r.outcome === 'new').length;
+            const summaryParts: string[] = [];
+            if (kainHits > 0) summaryParts.push(`☀️ 스페셜 용병 카인 ×${kainHits} 획득`);
+            if (newHits > 0) summaryParts.push(`신규 합류 ${newHits}명`);
+            if (starUps > 0) summaryParts.push(`성급 승급 ${starUps}회`);
+
+            return {
+                message:
+                    summaryParts.length > 0
+                        ? `🎰 용병 ${pullCount}회 뽑기 완료! (${summaryParts.join(' · ')})`
+                        : `🎰 용병 ${pullCount}회 뽑기 완료!`,
+                pullCount,
+                totalCost,
+                results,
+                pityCountAfter: pityAfter,
+                state,
+            };
+        });
+    }
+
     static async craftItem(userId: number, recipeId: string, rawQty = 1) {
         return this.runWithUserLock(userId, async () => {
             await this.ensureUserInitialized(userId);
@@ -6059,7 +6382,7 @@ export class AzitGameService {
             }
 
             const mercRowsRes = await pool.query(
-                `SELECT merc_code, level, xp, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, status
+                `SELECT merc_code, level, xp, main_skill_level, sub_skill_level, upgrade_level, passive_skill_level, star_level, status
                  FROM azit_mercenaries
                  WHERE user_id = $1 AND is_deleted = 0`,
                 [userId]
@@ -6072,6 +6395,7 @@ export class AzitGameService {
                 mainSkillLevel: number;
                 subSkillLevel: number;
                 passiveSkillLevel: number;
+                starLevel: number;
                 maxLevel: number;
             }> = [];
             for (const code of uniqueParty) {
@@ -6098,6 +6422,7 @@ export class AzitGameService {
                     mainSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.main_skill_level ?? 1))),
                     subSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.sub_skill_level ?? 1))),
                     passiveSkillLevel: Math.max(1, Math.min(MAX_SKILL_LEVEL, Number(row.passive_skill_level ?? 1))),
+                    starLevel: normalizeMercStarLevel(Number(row.star_level ?? 1)),
                     maxLevel: mDef.maxLevel,
                 });
             }
@@ -6127,6 +6452,7 @@ export class AzitGameService {
                     mainSkillLevel: m.mainSkillLevel,
                     subSkillLevel: m.subSkillLevel,
                     passiveSkillLevel: m.passiveSkillLevel,
+                    starLevel: m.starLevel,
                     unitId: `ally-${idx}-${m.mercCode}`,
                 })
             );

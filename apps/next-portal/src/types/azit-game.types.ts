@@ -55,7 +55,8 @@ export type AzitMercCode =
     | 'merc-kael'
     | 'merc-serena'
     | 'merc-garr'
-    | 'merc-aria';
+    | 'merc-aria'
+    | 'merc-kain';
 
 export type AzitZoneId =
     | 'zone-slime'
@@ -165,6 +166,7 @@ export type AzitCombatStatusKind =
     | 'defUp'
     | 'defDown'
     | 'burn'
+    | 'solar_burn'
     | 'stun';
 
 export type AzitCombatSkillEffectKind =
@@ -179,6 +181,7 @@ export type AzitCombatSkillEffectKind =
 export type AzitCombatTargetScope =
     | 'enemy_single'
     | 'enemy_aoe'
+    | 'enemy_all'
     | 'ally_lowest'
     | 'ally_all'
     | 'self';
@@ -454,6 +457,8 @@ export interface AzitMercenaryCatalogItem {
     mainSkill?: AzitCombatSkillSpec;
     subSkill?: AzitCombatSkillSpec;
     passiveSkill?: AzitPassiveSkillSpec;
+    isSpecial?: boolean;
+    obtainMethod?: 'hire' | 'gacha';
 }
 
 export interface AzitZoneUpgradeMaterialDropDef {
@@ -621,6 +626,12 @@ export interface AzitMercenaryRecord {
     };
     upgradeLevel?: number;
     maxUpgradeLevel?: number;
+    starLevel?: number;
+    maxStarLevel?: number;
+    starMultiplier?: number;
+    nextStarMultiplier?: number | null;
+    isSpecial?: boolean;
+    obtainMethod?: 'hire' | 'gacha';
     attributes?: AzitMercAttributes;
     bodyUpgradeCost?: AzitMercUpgradeCost | null;
     nextBodyStatDelta?: AzitMercStatDelta | null;
@@ -747,6 +758,8 @@ export interface AzitCombatVfxEvent {
         | 'meteor'
         | 'whirlwind'
         | 'dash'
+        | 'solar_wave'
+        | 'solar_explosion'
         | 'hit'
         | 'status';
     fromX: number;
@@ -887,6 +900,46 @@ export interface AzitTowerBattleResponse {
     state: AzitFullGameState;
 }
 
+export interface AzitGachaRateEntry {
+    mercCode: AzitMercCode;
+    name: string;
+    emoji: string;
+    isSpecial: boolean;
+    chancePct: number;
+}
+
+export interface AzitGachaConfigSummary {
+    singleCost: number;
+    tenPullCost: number;
+    pityThreshold: number;
+    currentPityCount: number;
+    specialMercCode: AzitMercCode;
+    rates: AzitGachaRateEntry[];
+}
+
+export interface AzitGachaPullItem {
+    pullIndex: number;
+    mercCode: AzitMercCode;
+    name: string;
+    emoji: string;
+    isSpecial: boolean;
+    outcome: 'new' | 'star_up' | 'max_refund';
+    previousStarLevel: number;
+    newStarLevel: number;
+    triggeredPity: boolean;
+    refundPoints: number;
+    refundMaterials: Array<{ materialId: AzitMaterialId; name: string; emoji: string; qty: number }>;
+}
+
+export interface AzitGachaPullResponse {
+    message: string;
+    pullCount: 1 | 10;
+    totalCost: number;
+    results: AzitGachaPullItem[];
+    pityCountAfter: number;
+    state: AzitFullGameState;
+}
+
 export interface AzitFullGameState {
     profile: {
         userId: number;
@@ -927,6 +980,7 @@ export interface AzitFullGameState {
     recentLedger: AzitLedgerRecord[];
     farmers: OwnedFarmer[];
     farmerLogs: FarmerActionLog[];
+    gachaConfig?: AzitGachaConfigSummary;
     catalog: {
         crops: AzitCropCatalogItem[];
         fertilizers: AzitFertilizerCatalogItem[];
@@ -990,6 +1044,7 @@ export interface UseAzitGameController {
     reviveMercenary?: (mercCode: AzitMercCode, itemId: AzitItemId) => Promise<boolean>;
     upgradeMercSkill?: (mercCode: AzitMercCode, skillSlot: 'main' | 'sub' | 'passive') => Promise<boolean>;
     buyShopItem?: (itemId: AzitItemId, qty?: number) => Promise<boolean>;
+    pullMercGacha?: (count: 1 | 10) => Promise<AzitGachaPullResponse | null>;
     craftItem?: (recipeId: string, qty?: number) => Promise<boolean>;
     battleTowerFloor?: (payload: {
         floor: number;
@@ -1001,6 +1056,7 @@ export interface UseAzitGameController {
 
 export const MERC_GOLD_UPGRADE_ENABLED = false;
 export const MAX_MERC_UPGRADE_LEVEL = 10;
+export const MAX_MERC_STAR_LEVEL = 7;
 export const MAX_SKILL_LEVEL = 10;
 export const MAX_TOWER_FLOOR = 200;
 export const ARENA_WIDTH = 800;

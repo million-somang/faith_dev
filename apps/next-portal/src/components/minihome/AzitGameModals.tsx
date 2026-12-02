@@ -27,6 +27,7 @@ import {
     formatDurationCompact,
     getDishEffectiveBuffs,
     getDishSellPrice,
+    MAX_MERC_STAR_LEVEL,
     MAX_SKILL_LEVEL,
 } from '@/types/azit-game.types';
 import {
@@ -42,6 +43,7 @@ import {
 import { estimateExpeditionWinRate } from '@/utils/azitCombatEngine';
 import { renderMonsterPortraitDataUrl } from '@/utils/azitMonsterRenderer';
 import { AzitMercDetailModal } from './AzitMercDetailModal';
+import { AzitMercGachaPanel } from './AzitMercGachaPanel';
 
 export type AzitModalKind = 'market' | 'farmers' | 'chefs' | 'mercs' | 'expedition' | null;
 
@@ -112,6 +114,7 @@ function buildPreviewAllyUnit(
 
     const lv = Math.max(1, owned?.level ?? 1);
     const upgradeLv = Math.max(0, owned?.upgradeLevel ?? 0);
+    const starMult = owned?.starMultiplier ?? 1;
     const base = def?.baseStats;
     const computed = owned?.computedStats;
     const lvFactor = 1 + (lv - 1) * 0.14;
@@ -128,9 +131,9 @@ function buildPreviewAllyUnit(
         level: lv,
         upgradeLevel: upgradeLv,
         attributes: owned?.attributes ?? def?.baseAttributes,
-        maxHp: computed?.hp ?? owned?.maxHp ?? Math.round((base?.hp ?? 320) * lvFactor * bodyScale),
-        atk: computed?.atk ?? owned?.atk ?? Math.round((base?.atk ?? 40) * lvFactor * bodyScale),
-        def: computed?.def ?? owned?.def ?? Math.round((base?.def ?? 16) * defFactor * bodyScale),
+        maxHp: computed?.hp ?? owned?.maxHp ?? Math.round((base?.hp ?? 320) * lvFactor * bodyScale * starMult),
+        atk: computed?.atk ?? owned?.atk ?? Math.round((base?.atk ?? 40) * lvFactor * bodyScale * starMult),
+        def: computed?.def ?? owned?.def ?? Math.round((base?.def ?? 16) * defFactor * bodyScale * starMult),
         moveSpeed: computed?.moveSpeed ?? owned?.spd ?? base?.moveSpeed ?? 120,
         attackIntervalMs: computed?.attackIntervalMs ?? base?.attackIntervalMs ?? 950,
         range: computed?.range ?? owned?.range ?? base?.range ?? 72,
@@ -1440,11 +1443,11 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                     onClick={() => setMercModalTab('shop_craft')}
                                     className={`px-3 py-1.5 rounded-xl text-[11px] font-black cursor-pointer transition-all ${
                                         mercModalTab === 'shop_craft'
-                                            ? 'bg-indigo-600 text-white shadow-xs'
-                                            : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                                            ? 'bg-amber-600 text-white shadow-xs'
+                                            : 'bg-amber-50 text-amber-800 border border-amber-300 hover:bg-amber-100'
                                     }`}
                                 >
-                                    ⚗️ 상점 · 연금 제작
+                                    🎰 뽑기 · 상점 · 연금
                                 </button>
                             </div>
 
@@ -1558,6 +1561,10 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
 
                                         const herbQty = itemQtyMap.get('item-revival-herb') ?? 0;
                                         const featherQty = itemQtyMap.get('item-phoenix-feather') ?? 0;
+                                        const isSpecialMerc = Boolean(merc.isSpecial || owned?.isSpecial);
+                                        const isGachaOnly = (merc.obtainMethod ?? owned?.obtainMethod) === 'gacha';
+                                        const starLevel = owned?.starLevel ?? 1;
+                                        const starMultiplier = owned?.starMultiplier ?? 1;
 
                                         return (
                                             <div
@@ -1566,9 +1573,11 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                 className={`p-3.5 rounded-2xl border flex flex-col justify-between gap-2.5 min-w-0 ${
                                                     isDead
                                                         ? 'bg-rose-50/75 border-rose-300'
-                                                        : owned
-                                                          ? 'bg-indigo-50/70 border-indigo-300'
-                                                          : 'bg-slate-50 border-slate-200'
+                                                        : isSpecialMerc
+                                                          ? 'bg-gradient-to-br from-amber-50 via-yellow-50/70 to-white border-amber-300 shadow-xs'
+                                                          : owned
+                                                            ? 'bg-indigo-50/70 border-indigo-300'
+                                                            : 'bg-slate-50 border-slate-200'
                                                 }`}
                                             >
                                                 <div className="space-y-2 min-w-0">
@@ -1606,6 +1615,16 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                     >
                                                                         {roleBadge.emoji} {roleBadge.label}
                                                                     </span>
+                                                                    {isSpecialMerc && (
+                                                                        <span className="text-[10px] font-black text-white bg-gradient-to-r from-amber-500 to-orange-500 px-1.5 py-0.5 rounded">
+                                                                            ☀️ SPECIAL
+                                                                        </span>
+                                                                    )}
+                                                                    {owned && (
+                                                                        <span className="text-[10px] font-black px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 border border-amber-300 font-mono">
+                                                                            ★{starLevel}/{MAX_MERC_STAR_LEVEL} (×{starMultiplier.toFixed(2)})
+                                                                        </span>
+                                                                    )}
                                                                     {isDead && (
                                                                         <span className="text-[10px] font-black text-white bg-rose-600 px-1.5 py-0.5 rounded">
                                                                             💀 전투불능
@@ -1819,6 +1838,15 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                     : '🏕️ 대기 중 · 전투 경험치 & 전용재료 강화'}
                                                             </div>
                                                         )
+                                                    ) : isGachaOnly ? (
+                                                        <button
+                                                            type="button"
+                                                            data-testid={`azit-merc-go-gacha-${merc.mercCode}`}
+                                                            onClick={() => setMercModalTab('shop_craft')}
+                                                            className="w-full py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-white text-xs font-black cursor-pointer shadow-xs"
+                                                        >
+                                                            ☀️ 상점 뽑기에서 획득 →
+                                                        </button>
                                                     ) : (
                                                         <button
                                                             type="button"
@@ -2092,6 +2120,9 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
 
                             {mercModalTab === 'shop_craft' && (
                                 <div className="space-y-5">
+                                    {/* Special Mercenary & 7-Star Gacha */}
+                                    <AzitMercGachaPanel gameState={gameState} azitGame={azitGame} />
+
                                     {/* Azit Item Shop */}
                                     <div className="space-y-2">
                                         <div className="flex flex-wrap items-center justify-between gap-2">

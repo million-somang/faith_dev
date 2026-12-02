@@ -10,7 +10,7 @@ import type {
     AzitPassiveTrigger,
     UseAzitGameController,
 } from '@/types/azit-game.types';
-import { MAX_MERC_UPGRADE_LEVEL, MAX_SKILL_LEVEL } from '@/types/azit-game.types';
+import { MAX_MERC_STAR_LEVEL, MAX_MERC_UPGRADE_LEVEL, MAX_SKILL_LEVEL } from '@/types/azit-game.types';
 import {
     getMaterialVisualMeta,
     getMercRoleBadge,
@@ -118,6 +118,11 @@ export const AzitMercDetailModal: React.FC<AzitMercDetailModalProps> = ({
     const isOut = owned?.status === 'expedition';
     const upgradeLevel = owned?.upgradeLevel ?? 0;
     const maxUpgradeLevel = owned?.maxUpgradeLevel ?? MAX_MERC_UPGRADE_LEVEL;
+    const starLevel = owned?.starLevel ?? 1;
+    const maxStarLevel = owned?.maxStarLevel ?? MAX_MERC_STAR_LEVEL;
+    const starMultiplier = owned?.starMultiplier ?? 1;
+    const nextStarMultiplier = owned?.nextStarMultiplier ?? (starLevel < MAX_MERC_STAR_LEVEL ? null : null);
+    const isSpecialMerc = Boolean(merc.isSpecial || owned?.isSpecial);
     const bodyPct = Math.min(100, Math.round((upgradeLevel / Math.max(1, maxUpgradeLevel)) * 100));
 
     const attributes: AzitMercAttributes | null =
@@ -300,8 +305,16 @@ export const AzitMercDetailModal: React.FC<AzitMercDetailModalProps> = ({
                                 >
                                     {roleBadge.emoji} {roleBadge.label}
                                 </span>
+                                {isSpecialMerc && (
+                                    <span className="px-2 py-0.5 rounded-full bg-gradient-to-r from-amber-500 to-orange-500 text-white text-[10px] font-black shrink-0">
+                                        ☀️ SPECIAL
+                                    </span>
+                                )}
                                 {owned ? (
                                     <>
+                                        <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black font-mono shrink-0">
+                                            ★{starLevel}/{maxStarLevel} (×{starMultiplier.toFixed(2)})
+                                        </span>
                                         <span className="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-black font-mono shrink-0">
                                             Lv.{owned.level}/{merc.maxLevel}
                                         </span>
@@ -376,6 +389,30 @@ export const AzitMercDetailModal: React.FC<AzitMercDetailModalProps> = ({
                     <p className="text-xs text-slate-600 font-semibold leading-relaxed break-words">
                         {merc.description}
                     </p>
+
+                    {/* 0. 7-Star Progression Card */}
+                    <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-50 to-orange-50/60 border border-amber-200 flex flex-wrap items-center justify-between gap-2">
+                        <div className="space-y-0.5">
+                            <div className="flex items-center gap-1.5 text-xs font-black text-amber-950">
+                                <span>⭐ 성급 등급</span>
+                                <span className="tracking-tight text-amber-500">
+                                    {Array.from({ length: maxStarLevel }, (_, idx) =>
+                                        idx < (owned ? starLevel : 1) ? '★' : '☆'
+                                    ).join('')}
+                                </span>
+                                <span className="font-mono text-[11px] text-amber-800">
+                                    ({owned ? starLevel : 1}성 / {maxStarLevel}성 · 스탯 ×{starMultiplier.toFixed(2)})
+                                </span>
+                            </div>
+                            <p className="text-[10.5px] font-semibold text-amber-800">
+                                {owned && starLevel >= maxStarLevel
+                                    ? '🏆 최고 성급 7성(MAX) 달성! (HP·ATK·DEF·전투력 ×14.50배)'
+                                    : nextStarMultiplier
+                                      ? `상점 뽑기에서 동일 용병 획득 시 자동 +1성 승급! (다음 성급 배율 ×${nextStarMultiplier.toFixed(2)})`
+                                      : '상점 용병 뽑기에서 획득 후 동일 용병 중복 획득 시 7성까지 대폭 승급합니다.'}
+                            </p>
+                        </div>
+                    </div>
 
                     {/* 1. Core Attributes (STR / AGI / INT / WIS) */}
                     <div className="p-3.5 rounded-2xl bg-white border border-slate-200 shadow-xs space-y-2.5 min-w-0">

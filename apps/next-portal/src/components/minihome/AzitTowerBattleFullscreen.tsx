@@ -24,6 +24,7 @@ import {
     getUnitOverheadOffsetY,
 } from '@/utils/azitMonsterRenderer';
 import {
+    drawSolarHaloGlow,
     drawUnitNameplate,
     drawVfxEvent,
 } from '@/utils/azitBattleCanvasRenderer';
@@ -72,6 +73,7 @@ const STATUS_BADGE_META: Record<AzitCombatStatusKind, { label: string; cls: stri
     defUp: { label: '방어↑', cls: 'bg-blue-500/25 text-blue-200 border-blue-400/50' },
     defDown: { label: '방어↓', cls: 'bg-rose-500/25 text-rose-200 border-rose-400/50' },
     burn: { label: '화상', cls: 'bg-orange-500/25 text-orange-200 border-orange-400/50' },
+    solar_burn: { label: '태양불꽃', cls: 'bg-amber-500/30 text-amber-200 border-amber-400/60' },
     stun: { label: '기절', cls: 'bg-yellow-500/25 text-yellow-200 border-yellow-400/50' },
 };
 
@@ -413,6 +415,10 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                             const spriteMeta =
                                 getMercSpriteMeta(mercCode) ?? getMercSpriteMeta('merc-leo');
                             const img = spriteCacheRef.current.get(unit.code);
+
+                            if (unit.alive && mercCode === 'merc-kain') {
+                                drawSolarHaloGlow(ctx, timeSec);
+                            }
 
                             if (unit.action === 'skill_main' || unit.action === 'skill_sub') {
                                 ctx.strokeStyle =

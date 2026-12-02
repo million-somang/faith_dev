@@ -23,6 +23,7 @@ const MERC_CAMP_COORDS: Array<{ gridX: number; gridY: number }> = [
     { gridX: 3.5, gridY: 5.2 },
     { gridX: 5.9, gridY: 3.6 },
     { gridX: 5.2, gridY: 4.7 },
+    { gridX: 4.3, gridY: 3.1 },
 ];
 
 type CampDepthEntity =
@@ -119,6 +120,17 @@ function computeMercTrainingAnim(mercCode: AzitMercCode, animSec: number, idx: n
                 dx: dash * 5.5,
                 dy: -Math.abs(dash) * 4.2,
                 tiltDeg: dash * 7.5,
+                isBurst: true,
+                burstPhase: p,
+            };
+        }
+        case 'merc-kain': {
+            // 태양의 화신 위엄 부양 + 대검 태양검무
+            const flare = Math.sin(p * Math.PI * 2);
+            return {
+                dx: flare * 4.5,
+                dy: -5 - Math.abs(flare) * 4.5,
+                tiltDeg: flare * 6.5,
                 isBurst: true,
                 burstPhase: p,
             };
@@ -274,6 +286,52 @@ function renderMercSkillFx(mercCode: AzitMercCode, anim: MercTrainingAnimState, 
                 </g>
             );
         }
+        case 'merc-kain': {
+            const solarP = (p * 2) % 1;
+            const rot = (animSec * 90) % 360;
+            return (
+                <g pointerEvents="none">
+                    <circle
+                        cx="0"
+                        cy="-36"
+                        r={26 + Math.sin(animSec * 4) * 2}
+                        fill="none"
+                        stroke="#fbbf24"
+                        strokeWidth="1.8"
+                        strokeDasharray="6 4"
+                        transform={`rotate(${rot} 0 -36)`}
+                        opacity="0.72"
+                    />
+                    <ellipse
+                        cx="0"
+                        cy="4"
+                        rx={18 + solarP * 24}
+                        ry={7 + solarP * 10}
+                        fill="none"
+                        stroke="#f59e0b"
+                        strokeWidth="2"
+                        opacity={1 - solarP}
+                    />
+                    <path
+                        d="M-20,-48 Q12,-34 28,-14"
+                        fill="none"
+                        stroke="#fef08a"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                        opacity={Math.sin(solarP * Math.PI)}
+                    />
+                    <text
+                        x={18 + solarP * 10}
+                        y={-48 - solarP * 14}
+                        fontSize="12"
+                        textAnchor="middle"
+                        opacity={Math.sin(solarP * Math.PI)}
+                    >
+                        ☀️
+                    </text>
+                </g>
+            );
+        }
     }
 }
 
@@ -359,7 +417,10 @@ export const AzitCampIsoScene: React.FC<AzitCampIsoSceneProps> = ({
             gameState.mercenaries.some(
                 (m) =>
                     m.status === 'idle' &&
-                    (m.mercCode === 'merc-leo' || m.mercCode === 'merc-garr' || m.mercCode === 'merc-aria')
+                    (m.mercCode === 'merc-leo' ||
+                        m.mercCode === 'merc-garr' ||
+                        m.mercCode === 'merc-aria' ||
+                        m.mercCode === 'merc-kain')
             ),
         [gameState.mercenaries]
     );
@@ -802,12 +863,12 @@ export const AzitCampIsoScene: React.FC<AzitCampIsoSceneProps> = ({
                                         stroke="#ffffff"
                                         strokeWidth="0.8"
                                     />
-                                    <text x="3" y="22.5" textAnchor="middle" fill="#ffffff" fontSize="8.5" fontWeight="800">
+                                    <text x="3" y="22.5" textAnchor="middle" fill="#ffffff" fontSize="8.2" fontWeight="800">
                                         {isDead
                                             ? `💀 ${meta?.name || merc.mercCode} (불능)`
                                             : isOut
                                               ? `⚔️ ${roleBadge.label} 원정 중`
-                                              : `${roleBadge.label}·${meta?.name || merc.mercCode} Lv.${merc.level}`}
+                                              : `${roleBadge.label}·${meta?.name || merc.mercCode} ${merc.starLevel ?? 1}★ Lv.${merc.level}`}
                                     </text>
                                 </>
                             );

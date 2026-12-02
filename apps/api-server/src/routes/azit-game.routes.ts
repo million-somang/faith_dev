@@ -44,6 +44,7 @@ azitGameRoutes.post('/api/azit-game/expeditions/simulate', (c) => AzitGameContro
 azitGameRoutes.post('/api/azit-game/expeditions/preview', (c) => AzitGameController.simulateExpedition(c));
 azitGameRoutes.post('/api/azit-game/expeditions/claim', (c) => AzitGameController.claimExpedition(c));
 azitGameRoutes.post('/api/azit-game/shop/buy', (c) => AzitGameController.buyShopItem(c));
+azitGameRoutes.post('/api/azit-game/shop/gacha', (c) => AzitGameController.pullMercGacha(c));
 azitGameRoutes.post('/api/azit-game/craft', (c) => AzitGameController.craftItem(c));
 azitGameRoutes.get('/api/azit-game/tower/floors', (c) => AzitGameController.getTowerFloors(c));
 azitGameRoutes.post('/api/azit-game/tower/battle', (c) => AzitGameController.battleTowerFloor(c));

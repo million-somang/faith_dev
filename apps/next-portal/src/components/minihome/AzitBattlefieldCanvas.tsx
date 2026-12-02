@@ -28,6 +28,7 @@ import {
     getUnitOverheadOffsetY,
 } from '@/utils/azitMonsterRenderer';
 import {
+    drawSolarHaloGlow,
     drawUnitNameplate,
     drawVfxEvent,
 } from '@/utils/azitBattleCanvasRenderer';
@@ -96,6 +97,7 @@ const FALLBACK_BASE_STATS: Record<AzitMercCode, AzitMercBaseCombatStats> = {
     'merc-serena': { combatRole: 'healer', hp: 360, atk: 42, def: 18, moveSpeed: 110, attackIntervalMs: 1000, range: 220, critPct: 8 },
     'merc-garr': { combatRole: 'dealer', hp: 460, atk: 64, def: 18, moveSpeed: 124, attackIntervalMs: 920, range: 66, critPct: 20 },
     'merc-aria': { combatRole: 'dealer', hp: 440, atk: 60, def: 22, moveSpeed: 130, attackIntervalMs: 860, range: 76, critPct: 16 },
+    'merc-kain': { combatRole: 'dealer', hp: 460, atk: 62, def: 24, moveSpeed: 148, attackIntervalMs: 820, range: 84, critPct: 20 },
 };
 
 function resolveThemeIdForZone(exp: AzitExpeditionRecord, zoneTheme?: AzitZoneThemeId): AzitZoneThemeId | undefined {
@@ -131,6 +133,7 @@ function buildFallbackAllies(
         const def = gameState.catalog.mercenaries.find((m) => m.mercCode === code);
         const lv = Math.max(1, owned?.level ?? 1);
         const upgradeLevel = Math.max(0, owned?.upgradeLevel ?? 0);
+        const starMult = owned?.starMultiplier ?? 1;
         const lvFactor = 1 + (lv - 1) * 0.14;
         const defFactor = 1 + (lv - 1) * 0.13;
         const bodyScale = 1 + upgradeLevel * 0.19 + (upgradeLevel >= 6 ? (upgradeLevel - 5) * 0.05 : 0);
@@ -151,9 +154,9 @@ function buildFallbackAllies(
             level: lv,
             upgradeLevel,
             attributes: owned?.attributes ?? def?.baseAttributes,
-            maxHp: computed?.hp ?? owned?.maxHp ?? Math.round(base.hp * lvFactor * bodyScale),
-            atk: computed?.atk ?? owned?.atk ?? Math.round(base.atk * lvFactor * bodyScale),
-            def: computed?.def ?? owned?.def ?? Math.round(base.def * defFactor * bodyScale),
+            maxHp: computed?.hp ?? owned?.maxHp ?? Math.round(base.hp * lvFactor * bodyScale * starMult),
+            atk: computed?.atk ?? owned?.atk ?? Math.round(base.atk * lvFactor * bodyScale * starMult),
+            def: computed?.def ?? owned?.def ?? Math.round(base.def * defFactor * bodyScale * starMult),
             moveSpeed: computed?.moveSpeed ?? owned?.spd ?? base.moveSpeed + Math.min(20, lv - 1),
             attackIntervalMs:
                 computed?.attackIntervalMs ??
@@ -613,6 +616,10 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                         const visual = getMercCombatVisual(mercCode) ?? getMercCombatVisual('merc-leo');
                         const spriteMeta = getMercSpriteMeta(mercCode) ?? getMercSpriteMeta('merc-leo');
                         const img = spriteCacheRef.current.get(unit.code);
+
+                        if (unit.alive && mercCode === 'merc-kain') {
+                            drawSolarHaloGlow(ctx, timeSec);
+                        }
 
                         if (unit.action === 'skill_main' || unit.action === 'skill_sub') {
                             ctx.strokeStyle =

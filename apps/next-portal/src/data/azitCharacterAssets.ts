@@ -142,6 +142,15 @@ export const AZIT_MERC_SPRITES: Record<AzitMercCode, AzitCharacterSpriteMeta> = 
         shadowRy: 10,
         accentRingColor: '#6366f1',
     },
+    'merc-kain': {
+        spriteUrl: '/images/minihome/azit/merc-kain.png',
+        spriteWidth: 94,
+        spriteHeight: 94,
+        spriteOffsetY: 10,
+        shadowRx: 23,
+        shadowRy: 10.5,
+        accentRingColor: '#f59e0b',
+    },
 };
 
 /** 요리사 코드에 대응하는 3D 미니미 스프라이트 메타 정보를 반환합니다. */
@@ -389,6 +398,7 @@ export function getMercRoleBadge(roleOrMercCode?: string | null): AzitMercRoleBa
         case '올라운더':
         case 'merc-garr':
         case 'merc-aria':
+        case 'merc-kain':
         case 'enemy-melee':
         case 'enemy-boss':
         default:
@@ -396,7 +406,7 @@ export function getMercRoleBadge(roleOrMercCode?: string | null): AzitMercRoleBa
     }
 }
 
-export type AzitWeaponVisualKind = 'shield_sword' | 'bow' | 'staff' | 'scepter' | 'twin_axe' | 'valkyrie_blade';
+export type AzitWeaponVisualKind = 'shield_sword' | 'bow' | 'staff' | 'scepter' | 'twin_axe' | 'valkyrie_blade' | 'solar_greatsword';
 
 export interface AzitMercCombatVisualMeta {
     mercCode: AzitMercCode;
@@ -573,6 +583,16 @@ export const AZIT_MERC_COMBAT_VISUALS: Record<AzitMercCode, AzitMercCombatVisual
         mainSkillColor: '#818cf8',
         subSkillColor: '#38bdf8',
         spriteMeta: AZIT_MERC_SPRITES['merc-aria'],
+    },
+    'merc-kain': {
+        mercCode: 'merc-kain',
+        combatRole: 'dealer',
+        weaponType: 'solar_greatsword',
+        roleColor: '#f59e0b',
+        projectileColor: '#fde047',
+        mainSkillColor: '#f59e0b',
+        subSkillColor: '#ef4444',
+        spriteMeta: AZIT_MERC_SPRITES['merc-kain'],
     },
 };
 

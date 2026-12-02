@@ -11,6 +11,7 @@ import type {
     AzitFarmerConfigurePayload,
     AzitFertilizerId,
     AzitFullGameState,
+    AzitGachaPullResponse,
     AzitItemId,
     AzitMercCode,
     AzitRecipeId,
@@ -373,6 +374,58 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
         [runAction]
     );
 
+    const pullMercGacha = useCallback(
+        async (count: 1 | 10): Promise<AzitGachaPullResponse | null> => {
+            if (!enabled || isActingRef.current) return null;
+            isActingRef.current = true;
+            setIsActing(true);
+            try {
+                const res = await fetch('/api/azit-game/shop/gacha', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    credentials: 'include',
+                    body: JSON.stringify({ count }),
+                });
+                const rawText = await res.text();
+                let json: AzitApiResponse<AzitGachaPullResponse> | null = null;
+                try {
+                    json = JSON.parse(rawText) as AzitApiResponse<AzitGachaPullResponse>;
+                } catch {
+                    json = null;
+                }
+                if (!json) {
+                    onToastRef.current?.('⚠️ 서버 응답이 지연되어 최신 상태를 동기화합니다...');
+                    await refreshState();
+                    return null;
+                }
+                if (!res.ok || !json.success || !json.data) {
+                    const errMsg = json.error?.message || '용병 뽑기에 실패했습니다.';
+                    onToastRef.current?.(`⚠️ ${errMsg}`);
+                    if (res.status === 409 || res.status >= 502) {
+                        await refreshState();
+                    }
+                    return null;
+                }
+                if (json.data.state) {
+                    applyState(json.data.state);
+                }
+                if (json.data.message) {
+                    onToastRef.current?.(json.data.message);
+                }
+                return json.data;
+            } catch (err) {
+                const errMsg = err instanceof Error ? err.message : '네트워크 오류가 발생했습니다.';
+                onToastRef.current?.(`⚠️ ${errMsg}`);
+                refreshState().catch(() => {});
+                return null;
+            } finally {
+                isActingRef.current = false;
+                setIsActing(false);
+            }
+        },
+        [enabled, applyState, refreshState]
+    );
+
     const craftItem = useCallback(
         (recipeId: string, qty = 1) => runAction('/api/azit-game/craft', { recipeId, qty }),
         [runAction]
@@ -478,6 +531,7 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
         reviveMercenary,
         upgradeMercSkill,
         buyShopItem,
+        pullMercGacha,
         craftItem,
         battleTowerFloor,
     };

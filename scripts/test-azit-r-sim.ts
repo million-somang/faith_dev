@@ -131,7 +131,7 @@ function main(): void {
     assert.ok(previewDragonRes.frames.length >= 2, 'Camp preview simulation must generate frames');
     const previewDragonEnemy = previewDragonRes.frames[0].units.find((u) => u.code === 'mon-dragon');
     assert.ok(previewDragonEnemy !== undefined, 'Preview must include mon-dragon');
-    assert.equal(previewDragonEnemy.level, 28, 'buildCampPreviewSimulation must preserve monster level (28), not hardcoded 1');
+    assert.equal(previewDragonEnemy.level, dragonZone.monsters.find((m) => m.monsterId === 'mon-dragon')!.level, 'buildCampPreviewSimulation must preserve monster level, not hardcoded 1');
     assert.equal(previewDragonEnemy.isBoss, true);
 
     const midTime = Math.floor(previewDragonRes.durationMs / 2);
@@ -164,9 +164,9 @@ function main(): void {
     });
     const strongRate = catalog.calculateExpeditionWinRate({
         mercenaries: [
-            { mercCode: 'merc-leo', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10 },
-            { mercCode: 'merc-aria', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10 },
-            { mercCode: 'merc-serena', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10 },
+            { mercCode: 'merc-leo', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 },
+            { mercCode: 'merc-aria', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 },
+            { mercCode: 'merc-serena', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 },
         ],
         recipeId: 'dish-dragon-elixir',
         zoneId: 'zone-dragon',
@@ -182,6 +182,7 @@ function main(): void {
         'merc-leo': { role: '탱커', combatRole: 'tank' },
         'merc-garr': { role: '딜러', combatRole: 'dealer' },
         'merc-aria': { role: '딜러', combatRole: 'dealer' },
+        'merc-kain': { role: '딜러', combatRole: 'dealer' },
         'merc-rina': { role: '원거리', combatRole: 'ranger' },
         'merc-kael': { role: '마법', combatRole: 'mage' },
         'merc-serena': { role: '힐러', combatRole: 'healer' },
@@ -485,7 +486,7 @@ function main(): void {
             mode: 'tower',
             seed: 4242,
             allies: [ally],
-            enemies: [dummyEnemy('m6-dummy')],
+            enemies: [{ ...dummyEnemy('m6-dummy'), maxHp: 500_000 }],
             maxDurationMs: 25_000,
         });
         const firstPos = sim.frames[0].units.find((u) => u.unitId === ally.unitId)!;
@@ -720,7 +721,7 @@ function main(): void {
             `Mono-DPS (no tank/healer) must fail 200F on seed ${s}`
         );
 
-        // Half-upgraded balanced fails 200F, while maxed balanced clears zone-dragon & 200F
+        // Half-upgraded & 1★ maxed balanced fail endgame zone-dragon & 200F (steep long-term difficulty)
         assert.equal(
             serverEngine.runCombatSimulation({ mode: 'tower', seed: s, allies: balancedHalf, enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!) }).won,
             false,
@@ -728,11 +729,26 @@ function main(): void {
         );
         assert.equal(
             serverEngine.runCombatSimulation({ mode: 'expedition', seed: s, allies: balancedMax, enemies: catalog.buildZoneEnemyUnits(dragonZone) }).won,
-            true,
-            `Maxed balanced party must clear zone-dragon on seed ${s}`
+            false,
+            `1-star Lv15+10 balanced party must fail overhauled zone-dragon on seed ${s}`
         );
-        const res200 = serverEngine.runCombatSimulation({ mode: 'tower', seed: s, allies: balancedMax, enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!) });
-        assert.equal(res200.won, true, `Maxed balanced party must clear 200F on seed ${s}`);
+        assert.equal(
+            serverEngine.runCombatSimulation({ mode: 'tower', seed: s, allies: balancedMax, enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!) }).won,
+            false,
+            `1-star Lv15+10 balanced party must fail overhauled 200F on seed ${s}`
+        );
+
+        // 7★ Lv15+10 + Kain balanced party conquers zone-dragon & 200F
+        const kainSevenStarParty = (['merc-leo', 'merc-kain', 'merc-serena'] as const).map((m) =>
+            catalog.buildMercCombatUnit({ mercCode: m, level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 })
+        );
+        assert.equal(
+            serverEngine.runCombatSimulation({ mode: 'expedition', seed: s, allies: kainSevenStarParty, enemies: catalog.buildZoneEnemyUnits(dragonZone) }).won,
+            true,
+            `7-star + Kain balanced party must clear zone-dragon on seed ${s}`
+        );
+        const res200 = serverEngine.runCombatSimulation({ mode: 'tower', seed: s, allies: kainSevenStarParty, enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!) });
+        assert.equal(res200.won, true, `7-star + Kain balanced party must clear 200F on seed ${s}`);
         assert.deepEqual(res200.casualties, []);
         assert.ok(res200.frames[0].units.every((u) => Number.isFinite(u.level) && u.level >= 1 && typeof u.combatRole === 'string' && typeof u.isBoss === 'boolean'));
     }
@@ -1035,6 +1051,61 @@ function main(): void {
     assert.deepEqual(firstMend.targetIds, [cvLeo.unitId], 'Critical <50% tank must be healed before 95% debuffed ally');
 
     step('T8: Iteration 2 & 3 regressions (Serena cleanse, Ranger wall/corner kite, single/multi-ally healer dead-zone)');
+
+    // =========================================================================
+    // T9: Special Mercenary Kain & 7-Star Progression Verification
+    // =========================================================================
+    const kainDef = catalog.getMercDef('merc-kain');
+    assert.ok(kainDef !== undefined && kainDef.isSpecial === true && kainDef.obtainMethod === 'gacha');
+    assert.equal(kainDef.mainSkill.targetScope, 'enemy_all');
+    assert.equal(kainDef.mainSkill.powerPct, 500);
+    assert.equal(kainDef.subSkill.powerPct, 1500);
+
+    // 300% STR/AGI/INT passive & 7-star monotonic scaling (1.0x -> 14.5x)
+    const kainStar1Attr = catalog.getMercAttributesAtLevel('merc-kain', 1, 0, 1);
+    assert.equal(kainStar1Attr.str, kainDef.baseAttributes.str * 3);
+    assert.equal(kainStar1Attr.agi, kainDef.baseAttributes.agi * 3);
+    assert.equal(kainStar1Attr.int, kainDef.baseAttributes.int * 3);
+    assert.equal(kainStar1Attr.wis, kainDef.baseAttributes.wis);
+
+    let prevPower = 0;
+    for (let star = 1; star <= catalog.MAX_MERC_STAR_LEVEL; star += 1) {
+        const pwr = catalog.getMercenaryEffectivePower('merc-kain', 15, 10, 10, 10, 10, star);
+        assert.ok(pwr > prevPower, `Power must strictly increase at ${star}★`);
+        prevPower = pwr;
+    }
+    const kainStat1 = catalog.getMercenaryCombatStats('merc-kain', 15, 10, 10, 10, 10, 1);
+    const kainStat7 = catalog.getMercenaryCombatStats('merc-kain', 15, 10, 10, 10, 10, 7);
+    assert.ok(kainStat7.hp > kainStat1.hp * 12 && kainStat7.atk > kainStat1.atk * 12);
+
+    // Kain combat skills: enemy_all cast anywhere, 10s solar_burn credited to Kain, 1s self-heal
+    const kainState = serverEngine.initCombatState({
+        mode: 'tower',
+        seed: 7777,
+        allies: [
+            catalog.buildMercCombatUnit({ mercCode: 'merc-kain', level: 10, upgradeLevel: 3, starLevel: 2 }),
+        ],
+        enemies: [
+            { ...dummyEnemy('kain-e1'), maxHp: 500_000, atk: 10, def: 10 },
+            { ...dummyEnemy('kain-e2'), maxHp: 500_000, atk: 10, def: 10 },
+        ],
+        maxDurationMs: 22_000,
+        recordFrames: true,
+        frameIntervalTicks: 5,
+    });
+    const kainUnit = kainState.units.find((u) => u.code === 'merc-kain')!;
+    kainUnit.hp = Math.round(kainUnit.maxHp * 0.5);
+    while (!kainState.finished) serverEngine.stepCombatTick(kainState);
+
+    const solarPowerEv = kainState.events.find((e) => e.skillName === '태양의 힘');
+    assert.ok(solarPowerEv !== undefined && solarPowerEv.targetIds.length === 2, '태양의 힘 must hit all enemies');
+    const solarFlameEv = kainState.events.find((e) => e.skillName === '태양의 불꽃' && e.statusKind === 'solar_burn');
+    assert.ok(solarFlameEv !== undefined && solarFlameEv.targetIds.length === 2, '태양의 불꽃 must trigger every 10s on all enemies');
+    const solarBurnTick = kainState.events.find((e) => e.statusKind === 'solar_burn' && e.message.includes('태양의 불꽃 피해'));
+    assert.ok(solarBurnTick !== undefined && solarBurnTick.sourceId === kainUnit.unitId, 'solar_burn ticks must be credited to Kain');
+    assert.ok(kainUnit.healingDone > 0, 'Kain passive must self-heal 10% ATK every second when injured');
+
+    step('T9: Kain skills (태양의 힘/불꽃/폭발/화신 300%+자가회복) & 7-star scaling verified');
     console.log(`\n🎉 ALL ${passed} AZIT M1 SIMULATION & CATALOG SUITES PASSED!`);
 }
 
