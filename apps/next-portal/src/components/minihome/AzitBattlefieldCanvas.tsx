@@ -28,6 +28,8 @@ import {
     getUnitOverheadOffsetY,
 } from '@/utils/azitMonsterRenderer';
 import {
+    drawMarsOrbitAura,
+    drawOrichalcumChessPiece,
     drawSolarHaloGlow,
     drawUnitNameplate,
     drawVfxEvent,
@@ -98,6 +100,7 @@ const FALLBACK_BASE_STATS: Record<AzitMercCode, AzitMercBaseCombatStats> = {
     'merc-garr': { combatRole: 'dealer', hp: 460, atk: 64, def: 18, moveSpeed: 124, attackIntervalMs: 920, range: 66, critPct: 20 },
     'merc-aria': { combatRole: 'dealer', hp: 440, atk: 60, def: 22, moveSpeed: 130, attackIntervalMs: 860, range: 76, critPct: 16 },
     'merc-kain': { combatRole: 'dealer', hp: 460, atk: 62, def: 24, moveSpeed: 148, attackIntervalMs: 820, range: 84, critPct: 20 },
+    'merc-jupiter': { combatRole: 'omni', hp: 490, atk: 56, def: 28, moveSpeed: 136, attackIntervalMs: 840, range: 210, critPct: 18 },
 };
 
 function resolveThemeIdForZone(exp: AzitExpeditionRecord, zoneTheme?: AzitZoneThemeId): AzitZoneThemeId | undefined {
@@ -636,6 +639,26 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                         ctx.ellipse(0, 4 - bobY, 18, 7, 0, 0, Math.PI * 2);
                         ctx.fill();
 
+                        if (unit.isSummon || unit.code.startsWith('summon-chess-')) {
+                            drawOrichalcumChessPiece(
+                                ctx,
+                                unit.chessPiece ?? 'pawn',
+                                timeSec,
+                                unit.summonUpgradeStack ?? 0,
+                                unit.facing
+                            );
+                            drawUnitNameplate(ctx, unit, {
+                                overheadY: -50,
+                                barW: 34,
+                                barH: 4,
+                                showRoleBadge: false,
+                                showLevel: false,
+                                isBoss: false,
+                            });
+                            ctx.restore();
+                            continue;
+                        }
+
                         const mercCode = unit.code as AzitMercCode;
                         const visual = getMercCombatVisual(mercCode) ?? getMercCombatVisual('merc-leo');
                         const spriteMeta = getMercSpriteMeta(mercCode) ?? getMercSpriteMeta('merc-leo');
@@ -643,6 +666,8 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
 
                         if (unit.alive && mercCode === 'merc-kain') {
                             drawSolarHaloGlow(ctx, timeSec);
+                        } else if (unit.alive && mercCode === 'merc-jupiter') {
+                            drawMarsOrbitAura(ctx, timeSec, unit.statuses.includes('shield'));
                         }
 
                         if (unit.action === 'skill_main' || unit.action === 'skill_sub') {

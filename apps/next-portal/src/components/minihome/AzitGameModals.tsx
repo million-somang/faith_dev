@@ -1615,11 +1615,17 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                     <span
                                                                         className={`text-[10px] font-black px-1.5 py-0.5 rounded border ${roleBadge.bgClass} ${roleBadge.textClass} ${roleBadge.borderClass}`}
                                                                     >
-                                                                        {roleBadge.emoji} {roleBadge.label}
+                                                                        {roleBadge.emoji} {roleBadge.displayLabel ?? roleBadge.label}
                                                                     </span>
                                                                     {isSpecialMerc && (
-                                                                        <span className="text-[10px] font-black text-white bg-gradient-to-r from-amber-500 to-orange-500 px-1.5 py-0.5 rounded">
-                                                                            ☀️ SPECIAL
+                                                                        <span
+                                                                            className={`text-[10px] font-black text-white px-1.5 py-0.5 rounded ${
+                                                                                merc.mercCode === 'merc-jupiter'
+                                                                                    ? 'bg-gradient-to-r from-cyan-600 to-indigo-600'
+                                                                                    : 'bg-gradient-to-r from-amber-500 to-orange-500'
+                                                                            }`}
+                                                                        >
+                                                                            {merc.mercCode === 'merc-jupiter' ? '🪐 SPECIAL' : '☀️ SPECIAL'}
                                                                         </span>
                                                                     )}
                                                                     {owned && (
@@ -1967,7 +1973,7 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                             <span
                                                                                 className={`px-1 rounded text-[9px] font-black ${roleBadge.bgClass} ${roleBadge.textClass}`}
                                                                             >
-                                                                                {roleBadge.label}
+                                                                                {roleBadge.displayLabel ?? roleBadge.label}
                                                                             </span>
                                                                             <span>{def?.name ?? code}</span>
                                                                             {owned?.status === 'dead' && <span>💀</span>}
@@ -2106,7 +2112,7 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                             : `${roleBadge.bgClass} ${roleBadge.textClass}`
                                                                     }`}
                                                                 >
-                                                                    {roleBadge.label}
+                                                                    {roleBadge.displayLabel ?? roleBadge.label}
                                                                 </span>
                                                                 {merc.status === 'dead' && <span>💀</span>}
                                                                 {merc.status === 'expedition' && <span>⚔️</span>}
@@ -2698,7 +2704,7 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                                                 : `${roleBadge.bgClass} ${roleBadge.textClass}`
                                                         }`}
                                                     >
-                                                        {roleBadge.label}
+                                                        {roleBadge.displayLabel ?? roleBadge.label}
                                                     </span>
                                                     <span className="text-[10px] opacity-85">
                                                         {isDead ? '💀사망' : !isIdle ? '⚔️출정중' : `⚔️${merc.power}`}

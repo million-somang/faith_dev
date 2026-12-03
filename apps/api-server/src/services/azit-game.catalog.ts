@@ -65,7 +65,8 @@ export type AzitMercCode =
     | 'merc-serena'
     | 'merc-garr'
     | 'merc-aria'
-    | 'merc-kain';
+    | 'merc-kain'
+    | 'merc-jupiter';
 
 export type AzitZoneId =
     | 'zone-slime'
@@ -378,7 +379,7 @@ export interface AzitTowerFloorSummary {
 export interface AzitMercenaryDef {
     mercCode: AzitMercCode;
     name: string;
-    role: AzitMercRoleLabel;
+    role: AzitMercRoleLabel | '만능';
     emoji: string;
     hireCost: number;
     requiredAzitLevel: number;
@@ -489,7 +490,8 @@ export const AZIT_GACHA_CONFIG = {
     tenPullCost: 13500,
     pityThreshold: 30,
     specialMercCode: 'merc-kain' as AzitMercCode,
-    specialRatePct: 5,
+    specialMercCodes: ['merc-kain', 'merc-jupiter'] as readonly AzitMercCode[],
+    specialRatePct: 8,
     regularMercCodes: [
         'merc-leo',
         'merc-rina',
@@ -1702,6 +1704,84 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
             description:
                 '카인의 힘·민첩성·지능이 300%의 효과를 발휘하며, 전투 중 매초마다 공격력의 10%씩 체력을 회복합니다.',
             effectSummary: '힘·민첩·지능 300% 효과 + 매초 공격력 10% 체력 회복',
+        },
+    },
+    {
+        mercCode: 'merc-jupiter',
+        name: '쥬피터',
+        role: '만능',
+        emoji: '🪐',
+        hireCost: 0,
+        requiredAzitLevel: 1,
+        basePower: 500,
+        partyWinBonusPct: 0,
+        bossRewardBonusPct: 25,
+        maxLevel: 15,
+        isSpecial: true,
+        obtainMethod: 'gacha',
+        description:
+            '오리하르콘 병사들과 아공간 방어 위성 마르스를 지휘하는 만능 스페셜 용병. 총을 주무기로 싸우며 체스말 7기를 소환해 진형을 구축하고, 무한의 검으로 적 전체를 타격하며 방어력을 30% 낮춥니다.',
+        combatRole: 'omni',
+        baseStats: {
+            combatRole: 'omni',
+            hp: 490,
+            atk: 56,
+            def: 28,
+            moveSpeed: 136,
+            attackIntervalMs: 840,
+            range: 210,
+            critPct: 18,
+        },
+        baseAttributes: { str: 20, agi: 21, int: 21, wis: 18 },
+        attributesPerLevel: { str: 2.9, agi: 3.1, int: 3.1, wis: 2.4 },
+        attributesPerUpgrade: { str: 4.2, agi: 4.4, int: 4.4, wis: 3.2 },
+        mainSkill: {
+            id: 'skill-jupiter-chess-summon',
+            name: '오리하르콘 병사 소환',
+            emoji: '♟️',
+            slot: 'main',
+            effectKind: 'summon',
+            targetScope: 'self',
+            cooldownMs: 12000,
+            powerPct: 100,
+            perLevelPct: 5,
+            range: 240,
+            aoeRadius: 0,
+            description:
+                '쥬피터 능력치의 1/2을 지닌 7개의 체스말(킹·퀸·비숍·캐슬·나이트·폰×2)을 소환합니다. 다음 주스킬 시전까지 생존한 체스말은 체력을 100% 회복하고 공격력이 업그레이드(+30%, 최대 5중첩)됩니다.',
+        },
+        subSkill: {
+            id: 'skill-jupiter-infinite-swords',
+            name: '전능의 검: 무한의 검',
+            emoji: '⚔️',
+            slot: 'sub',
+            effectKind: 'aoe_damage',
+            targetScope: 'enemy_all',
+            cooldownMs: 9500,
+            powerPct: 500,
+            perLevelPct: 35,
+            range: 999,
+            aoeRadius: 0,
+            description:
+                '전장에 수많은 전능의 검을 쏟아부어 적 전체에 공격력의 500% 피해를 입히고, 적의 방어력을 6초간 30% 낮춥니다.',
+            statusEffect: {
+                kind: 'defDown',
+                durationMs: 6000,
+                value: 30,
+            },
+        },
+        passiveSkill: {
+            id: 'passive-jupiter-mars',
+            name: '아공간 마르스',
+            emoji: '🛰️',
+            trigger: 'always',
+            baseValuePct: 3,
+            perLevelPct: 0,
+            secondaryBasePct: 5,
+            secondaryPerLevelPct: 0,
+            description:
+                '아공간 방어 위성이 쥬피터에게 날아오는 원거리 공격을 1초에 1회 완전 차단합니다. 또한 10초마다 아공간 에너지 공급으로 공격력·방어력이 3%씩 영구 상승하며, 매초 최대 HP의 5%를 회복합니다.',
+            effectSummary: '1초당 원거리 1회 차단 + 10초마다 공·방 +3% + 매초 HP 5% 회복',
         },
     },
 ];
@@ -3379,6 +3459,8 @@ export function getMercenaryCombatStats(
         atkBonusFromAttr = attributes.int * 1.1 + attributes.wis * 0.35;
     } else if (def.combatRole === 'ranger') {
         atkBonusFromAttr = attributes.agi * 1.0 + attributes.str * 0.35;
+    } else if (def.combatRole === 'omni') {
+        atkBonusFromAttr = (attributes.str + attributes.agi + attributes.int) * 0.45 + attributes.wis * 0.25;
     }
     const atk = Math.round((def.baseStats.atk * lvFactor * bodyScale + atkBonusFromAttr) * starMult);
     const defense = Math.round((def.baseStats.def * defFactor * bodyScale + attributes.str * 0.45 + attributes.wis * 0.25) * starMult);

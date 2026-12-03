@@ -1629,12 +1629,27 @@ async function main() {
         step('S9: Standalone CLI scripts/reset-azit-camp.ts (--dry-run & live) verified');
 
         // =====================================================================
-        // S10: Special Mercenary Kain Direct-Hire Block & Shop Gacha + 7-Star
+        // S10: Special Mercenaries (Kain & Jupiter) Direct-Hire Block & Gacha + 7-Star
         // =====================================================================
         const directKain = await callApi<unknown>('POST', '/api/azit-game/mercenaries/hire', lootSession, {
             mercCode: 'merc-kain',
         });
         assert.equal(directKain.status, 400, 'Direct hire of gacha-only merc-kain must be rejected');
+
+        const directJupiter = await callApi<unknown>('POST', '/api/azit-game/mercenaries/hire', lootSession, {
+            mercCode: 'merc-jupiter',
+        });
+        assert.equal(directJupiter.status, 400, 'Direct hire of gacha-only merc-jupiter must be rejected');
+
+        const stateBeforeGacha = await callApi<serviceMod.AzitFullGameState>('GET', '/api/azit-game/state', lootSession);
+        assert.equal(stateBeforeGacha.status, 200);
+        const gachaRates = stateBeforeGacha.json.data!.gachaConfig?.rates ?? [];
+        const kainRate = gachaRates.find((r) => r.mercCode === 'merc-kain');
+        const jupiterRate = gachaRates.find((r) => r.mercCode === 'merc-jupiter');
+        assert.equal(kainRate?.chancePct, 4, 'Kain gacha rate must be 4%');
+        assert.equal(jupiterRate?.chancePct, 4, 'Jupiter gacha rate must be 4%');
+        const totalRatePct = gachaRates.reduce((acc, r) => acc + r.chancePct, 0);
+        assert.ok(Math.abs(totalRatePct - 100) < 0.2, `Gacha rates must sum to ~100% (got ${totalRatePct})`);
 
         await pool.query(
             `INSERT INTO user_points (user_id, points, pending_amount, attendance_points, activity_points)
@@ -1651,23 +1666,26 @@ async function main() {
         assert.equal(gacha1.json.data!.totalCost, catalog.AZIT_GACHA_CONFIG.singleCost);
         assert.equal(gacha1.json.data!.results.length, 1);
 
-        let obtainedKain = gacha1.json.data!.results.some((r) => r.mercCode === 'merc-kain');
-        for (let batch = 0; batch < 3 && !obtainedKain; batch += 1) {
+        const specialCodes = new Set<catalog.AzitMercCode>(catalog.AZIT_GACHA_CONFIG.specialMercCodes);
+        let obtainedSpecialCode: catalog.AzitMercCode | null =
+            gacha1.json.data!.results.find((r) => specialCodes.has(r.mercCode))?.mercCode ?? null;
+        for (let batch = 0; batch < 3 && !obtainedSpecialCode; batch += 1) {
             const g10 = await callApi<serviceMod.AzitGachaPullResponse>('POST', '/api/azit-game/shop/gacha', lootSession, {
                 count: 10,
             });
             assert.equal(g10.status, 200);
             assert.equal(g10.json.data!.results.length, 10);
-            if (g10.json.data!.results.some((r) => r.mercCode === 'merc-kain')) {
-                obtainedKain = true;
+            const hit = g10.json.data!.results.find((r) => specialCodes.has(r.mercCode));
+            if (hit) {
+                obtainedSpecialCode = hit.mercCode;
             }
         }
-        assert.equal(obtainedKain, true, 'Must obtain merc-kain within 30 gacha pulls (pity guarantee)');
+        assert.ok(obtainedSpecialCode !== null, 'Must obtain a special merc (Kain or Jupiter) within 30 gacha pulls');
         const stateAfterGacha = await callApi<serviceMod.AzitFullGameState>('GET', '/api/azit-game/state', lootSession);
         assert.equal(stateAfterGacha.status, 200);
-        const kainRec = stateAfterGacha.json.data!.mercenaries.find((m) => m.mercCode === 'merc-kain');
-        assert.ok(kainRec !== undefined && kainRec.starLevel >= 1 && kainRec.isSpecial === true);
-        step('S10: Shop gacha, Kain pity guarantee, duplicate star-up & direct-hire guard verified');
+        const specialRec = stateAfterGacha.json.data!.mercenaries.find((m) => m.mercCode === obtainedSpecialCode);
+        assert.ok(specialRec !== undefined && specialRec.starLevel >= 1 && specialRec.isSpecial === true);
+        step('S10: Double-special gacha rates (4%+4%), pity guarantee, duplicate star-up & direct-hire guard verified');
 
         console.log(`\n🎉 ALL ${passed} AZIT M2 API & INTEGRATION SUITES PASSED!`);
     } finally {

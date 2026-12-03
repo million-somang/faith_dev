@@ -24,6 +24,8 @@ import {
     getUnitOverheadOffsetY,
 } from '@/utils/azitMonsterRenderer';
 import {
+    drawMarsOrbitAura,
+    drawOrichalcumChessPiece,
     drawSolarHaloGlow,
     drawUnitNameplate,
     drawVfxEvent,
@@ -419,6 +421,26 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                             ctx.ellipse(0, 4 - bobY, 18, 7, 0, 0, Math.PI * 2);
                             ctx.fill();
 
+                            if (unit.isSummon || unit.code.startsWith('summon-chess-')) {
+                                drawOrichalcumChessPiece(
+                                    ctx,
+                                    unit.chessPiece ?? 'pawn',
+                                    timeSec,
+                                    unit.summonUpgradeStack ?? 0,
+                                    unit.facing
+                                );
+                                drawUnitNameplate(ctx, unit, {
+                                    overheadY: -50,
+                                    barW: 34,
+                                    barH: 4,
+                                    showRoleBadge: false,
+                                    showLevel: false,
+                                    isBoss: false,
+                                });
+                                ctx.restore();
+                                continue;
+                            }
+
                             const mercCode = unit.code as AzitMercCode;
                             const visual =
                                 getMercCombatVisual(mercCode) ?? getMercCombatVisual('merc-leo');
@@ -428,6 +450,8 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
 
                             if (unit.alive && mercCode === 'merc-kain') {
                                 drawSolarHaloGlow(ctx, timeSec);
+                            } else if (unit.alive && mercCode === 'merc-jupiter') {
+                                drawMarsOrbitAura(ctx, timeSec, unit.statuses.includes('shield'));
                             }
 
                             if (unit.action === 'skill_main' || unit.action === 'skill_sub') {
@@ -552,7 +576,13 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
     const totalDurationMs = Math.max(battleResponse.durationMs, lastFrameMs);
     const activeFrame = hudFrame ?? battleResponse.frames[0] ?? null;
     const activeUnits = activeFrame?.units ?? [];
-    const allyUnits = activeUnits.filter((u) => u.side === 'ally');
+    const allAllyUnits = activeUnits.filter((u) => u.side === 'ally');
+    const allyUnits = allAllyUnits.filter(
+        (u) => !u.isSummon && !u.code.startsWith('summon-chess-')
+    );
+    const activeChessSummonCount = allAllyUnits.filter(
+        (u) => (u.isSummon || u.code.startsWith('summon-chess-')) && u.alive
+    ).length;
     const enemyUnits = activeUnits.filter((u) => u.side === 'enemy');
     const currentWave = activeFrame?.wave ?? 1;
     const totalWaves = activeFrame?.totalWaves ?? 1;
@@ -877,9 +907,17 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                 <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-2 min-w-0">
                     {/* Allies */}
                     <div className="space-y-1 min-w-0">
-                        <div className="text-[10px] font-black text-indigo-300">🛡️ 아군 용병</div>
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="text-[10px] font-black text-indigo-300">🛡️ 아군 용병</div>
+                            {activeChessSummonCount > 0 && (
+                                <span className="px-1.5 py-0.5 rounded bg-cyan-950/90 border border-cyan-500/40 text-cyan-200 text-[9px] font-black">
+                                    ♟️ 오리하르콘 체스 ×{activeChessSummonCount}
+                                </span>
+                            )}
+                        </div>
                         <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5">
                             {allyUnits.map((u) => {
+                                const roleMeta = getMercRoleBadge(u.combatRole ?? u.code);
                                 const hpPct = Math.max(
                                     0,
                                     Math.min(100, Math.round((u.hp / Math.max(1, u.maxHp)) * 100))
@@ -909,11 +947,9 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                                                     Lv.{u.level || 1}
                                                 </span>
                                                 <span
-                                                    className={`px-1 rounded text-[8.5px] font-black ${
-                                                        getMercRoleBadge(u.combatRole ?? u.code).bgClass
-                                                    } ${getMercRoleBadge(u.combatRole ?? u.code).textClass}`}
+                                                    className={`px-1 rounded text-[8.5px] font-black ${roleMeta.bgClass} ${roleMeta.textClass}`}
                                                 >
-                                                    {getMercRoleBadge(u.combatRole ?? u.code).label}
+                                                    {roleMeta.displayLabel ?? roleMeta.label}
                                                 </span>
                                                 {!u.alive && (
                                                     <span className="text-[9px] font-black text-rose-400">

@@ -194,7 +194,7 @@ function main(): void {
     // =========================================================================
     // T2: 5-Role Classification & Role AI Behavioral Differentiation (R2)
     // =========================================================================
-    const expectedRoleMap: Record<catalog.AzitMercCode, { role: catalog.AzitMercRoleLabel; combatRole: catalog.AzitMercCombatRole }> = {
+    const expectedRoleMap: Record<catalog.AzitMercCode, { role: catalog.AzitMercRoleLabel | '만능'; combatRole: catalog.AzitMercCombatRole }> = {
         'merc-leo': { role: '탱커', combatRole: 'tank' },
         'merc-garr': { role: '딜러', combatRole: 'dealer' },
         'merc-aria': { role: '딜러', combatRole: 'dealer' },
@@ -202,6 +202,7 @@ function main(): void {
         'merc-rina': { role: '원거리', combatRole: 'ranger' },
         'merc-kael': { role: '마법', combatRole: 'mage' },
         'merc-serena': { role: '힐러', combatRole: 'healer' },
+        'merc-jupiter': { role: '만능', combatRole: 'omni' },
     };
     for (const merc of catalog.AZIT_MERCENARIES) {
         const exp = expectedRoleMap[merc.mercCode];
@@ -1224,6 +1225,154 @@ function main(): void {
     assert.equal(tower200S1Sim.won, false, '1★ standard party must fail hardcore Tower 200F');
 
     step('T10: Multi-wave armies (4-18 monsters, Wave 1->2->3) & hardcore progression verified');
+
+    // =========================================================================
+    // T11: Special Omni Mercenary Jupiter (오리하르콘 병사 7체 + 무한의 검 + 아공간 마르스)
+    // =========================================================================
+    const jupDef = catalog.getMercDef('merc-jupiter');
+    assert.ok(jupDef !== undefined && jupDef.isSpecial === true && jupDef.obtainMethod === 'gacha');
+    assert.equal(jupDef.role, '만능');
+    assert.equal(jupDef.combatRole, 'omni');
+    assert.equal(jupDef.mainSkill.id, 'skill-jupiter-chess-summon');
+    assert.equal(jupDef.subSkill.id, 'skill-jupiter-infinite-swords');
+    assert.equal(jupDef.subSkill.powerPct, 500);
+
+    // 1) Basic bullet VFX + 7-piece Chess Summon at 1/2 Jupiter HP/ATK/DEF
+    //    + Infinite Swords AoE 500% with 30% defDown + Mars 1/s ranged intercept + 1s 5% regen + 10s +3% ATK/DEF
+    const jupState = serverEngine.initCombatState({
+        mode: 'tower',
+        seed: 9090,
+        allies: [
+            catalog.buildMercCombatUnit({ mercCode: 'merc-jupiter', level: 10, upgradeLevel: 3, starLevel: 2 }),
+        ],
+        enemies: [
+            {
+                ...dummyEnemy('jup-ranged-1', 'ranger'),
+                maxHp: 900_000,
+                atk: 320,
+                def: 40,
+                range: 360,
+                attackIntervalMs: 850,
+            },
+            {
+                ...dummyEnemy('jup-melee-2', 'tank'),
+                maxHp: 900_000,
+                atk: 20,
+                def: 100,
+                range: 64,
+                attackIntervalMs: 1200,
+            },
+        ],
+        maxDurationMs: 26_500,
+        recordFrames: true,
+        frameIntervalTicks: 1,
+    });
+    const jupUnit = jupState.units.find((u) => u.code === 'merc-jupiter')!;
+    jupUnit.hp = Math.round(jupUnit.maxHp * 0.45);
+    let deadPawn2Id = '';
+
+    // Step tick-by-tick through 26.5s so main skill fires multiple times
+    let checkedFirstSummon = false;
+    let damagedAndKilledSummon = false;
+    while (!jupState.finished) {
+        serverEngine.stepCombatTick(jupState);
+        const summonsNow = jupState.units.filter((u) => u.isSummon && u.summonerUnitId === jupUnit.unitId && u.alive);
+        if (!checkedFirstSummon && summonsNow.length === 7) {
+            checkedFirstSummon = true;
+            const pieceKinds = summonsNow.map((s) => s.chessPiece).sort();
+            assert.deepEqual(pieceKinds, ['bishop', 'king', 'knight', 'pawn', 'pawn', 'queen', 'rook']);
+            for (const s of summonsNow) {
+                assert.ok(Math.abs(s.maxHp - Math.round(jupUnit.maxHp * 0.5)) <= 2, 'Summon maxHp must be 1/2 Jupiter');
+                assert.ok(
+                    s.atk >= Math.round(jupUnit.atk * 0.5) && s.atk <= Math.round(jupUnit.atk * 0.75),
+                    `Summon ATK (${s.atk}) must be ~1/2 effective Jupiter ATK (base ${jupUnit.atk})`
+                );
+                assert.ok(
+                    s.def >= Math.round(jupUnit.def * 0.5) && s.def <= Math.round(jupUnit.def * 0.75),
+                    `Summon DEF (${s.def}) must be ~1/2 effective Jupiter DEF (base ${jupUnit.def})`
+                );
+            }
+        }
+        // After t=5s, injure survivor pawn-1 to 40% HP and kill pawn-2 to test heal+upgrade & re-summon on 2nd cast
+        if (checkedFirstSummon && !damagedAndKilledSummon && jupState.timeMs >= 5000) {
+            damagedAndKilledSummon = true;
+            const pawn1 = jupState.units.find((u) => u.summonSlotKey === 'pawn-1')!;
+            const pawn2 = jupState.units.find((u) => u.summonSlotKey === 'pawn-2')!;
+            deadPawn2Id = pawn2.unitId;
+            pawn1.hp = Math.max(1, Math.round(pawn1.maxHp * 0.4));
+            pawn2.hp = 0;
+            pawn2.alive = false;
+        }
+    }
+
+    assert.equal(checkedFirstSummon, true, 'Jupiter must summon 7 Orichalcum chess pieces');
+    assert.equal(damagedAndKilledSummon, true);
+
+    const survivorUpgraded = jupState.units.filter((u) => u.isSummon && (u.summonUpgradeStack ?? 0) >= 1 && u.alive);
+    assert.ok(survivorUpgraded.length >= 6, `Surviving chess pieces must keep upgrade stacks (${survivorUpgraded.length})`);
+    const pawn1After = jupState.units.find((u) => u.summonSlotKey === 'pawn-1' && u.alive)!;
+    const pawn2Resummoned = [...jupState.units].reverse().find((u) => u.summonSlotKey === 'pawn-2' && u.alive);
+    assert.ok(pawn1After && (pawn1After.hp === pawn1After.maxHp || (pawn1After.summonUpgradeStack ?? 0) >= 1), 'Surviving pawn-1 healed & upgraded');
+    assert.ok(
+        pawn2Resummoned !== undefined &&
+            pawn2Resummoned.alive === true &&
+            pawn2Resummoned.unitId !== deadPawn2Id &&
+            (pawn2Resummoned.summonUpgradeStack ?? 0) < (pawn1After.summonUpgradeStack ?? 0),
+        'Killed pawn-2 slot must be freshly re-summoned with fewer upgrade stacks than unkilled pawn-1'
+    );
+
+    const allJupEffects = jupState.frames.flatMap((f) => f.effects);
+    const bulletVfx = allJupEffects.some((v) => v.kind === 'bullet');
+    assert.equal(bulletVfx, true, 'Jupiter basic attack must emit bullet VFX');
+    const infiniteSwordVfx = allJupEffects.some((v) => v.kind === 'infinite_swords');
+    assert.equal(infiniteSwordVfx, true, 'Infinite Swords sub-skill must emit infinite_swords VFX');
+    const swordCastEv = jupState.events.find(
+        (e) => e.sourceId === jupUnit.unitId && e.skillName === '전능의 검: 무한의 검'
+    );
+    const enemyHadDefDown = jupState.frames.some((f) =>
+        f.units.some((u) => u.side === 'enemy' && u.statuses.includes('defDown'))
+    );
+    assert.ok(
+        swordCastEv !== undefined && swordCastEv.targetIds.length === 2 && enemyHadDefDown,
+        'Infinite Swords must hit all enemies and apply defDown (-30% DEF)'
+    );
+
+    // Mars intercept & 10s +3% ATK/DEF + 1s 5% maxHP regen
+    const marsIntercepts = jupState.events.filter(
+        (e) => e.skillName === '아공간 마르스' && e.type === 'status' && e.message.includes('차단')
+    );
+    const marsInterceptVfx = allJupEffects.some((v) => v.kind === 'mars_intercept');
+    assert.ok(marsIntercepts.length >= 1 && marsInterceptVfx, 'Mars passive must intercept ranged attacks targeting Jupiter (1/s)');
+    const marsEnergyEvents = jupState.events.filter(
+        (e) => e.skillName === '아공간 마르스' && e.type === 'status' && e.message.includes('에너지 공급')
+    );
+    assert.ok(jupUnit.marsEnergyStacks >= 2 && marsEnergyEvents.length >= 2, 'Mars energy supply must stack >=2 times in 26.5s (every 10s, +3% ATK/DEF)');
+    assert.ok(jupUnit.healingDone > jupUnit.maxHp * 0.3, 'Mars passive must heal 5% maxHP every second');
+
+    // Summon damage credited to Jupiter + casualty excludes summons (even if summon takes lethal hit)
+    assert.ok(jupUnit.damageDealt > 0, 'Jupiter + Orichalcum summons must credit damageDealt to Jupiter');
+    const jupCasualtyCheck = serverEngine.runCombatSimulation({
+        mode: 'tower',
+        seed: 9091,
+        allies: [
+            catalog.buildMercCombatUnit({ mercCode: 'merc-jupiter', level: 10, upgradeLevel: 3, starLevel: 2 }),
+        ],
+        enemies: [
+            {
+                ...dummyEnemy('jup-summon-killer', 'dealer'),
+                maxHp: 900_000,
+                atk: 3000,
+                def: 10,
+                range: 80,
+                attackIntervalMs: 500,
+            },
+        ],
+        maxDurationMs: 2500,
+        recordFrames: false,
+    });
+    assert.equal(jupCasualtyCheck.casualties.length, 0, 'Summoned chess pieces dying must not count in ally hero casualties');
+
+    step('T11: Jupiter omni kit (7 chess summon/heal/upgrade, infinite swords 500%+30% defDown, Mars intercept/regen/energy, gun) verified');
     console.log(`\n🎉 ALL ${passed} AZIT M1 SIMULATION & CATALOG SUITES PASSED!`);
 }
 

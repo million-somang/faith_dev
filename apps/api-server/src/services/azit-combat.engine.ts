@@ -1,4 +1,6 @@
-export type CombatMercRole = 'tank' | 'dealer' | 'ranger' | 'mage' | 'healer';
+export type CombatMercRole = 'tank' | 'dealer' | 'ranger' | 'mage' | 'healer' | 'omni';
+
+export type CombatChessPieceKind = 'king' | 'queen' | 'bishop' | 'rook' | 'knight' | 'pawn';
 
 /** @deprecated Legacy aliases normalized to 'dealer' inside the combat engine */
 export type CombatLegacyMercRole = 'berserker' | 'allrounder';
@@ -55,7 +57,8 @@ export type CombatSkillEffectKind =
     | 'heal_all'
     | 'buff'
     | 'debuff'
-    | 'shield';
+    | 'shield'
+    | 'summon';
 
 export type CombatTargetScope =
     | 'enemy_single'
@@ -108,6 +111,10 @@ export interface CombatUnitInput {
     critPct?: number;
     isBoss?: boolean;
     wave?: number;
+    isSummon?: boolean;
+    summonerUnitId?: string;
+    chessPiece?: CombatChessPieceKind;
+    summonSlotKey?: string;
     attributes?: CombatMercAttributes;
     upgradeLevel?: number;
     hitPct?: number;
@@ -152,6 +159,11 @@ export interface CombatUnitState extends CombatUnitInput {
     periodicTimerMs: number;
     auraTimerMs: number;
     solarFlameTimerMs: number;
+    marsShieldCooldownMs: number;
+    marsEnergyTimerMs: number;
+    marsEnergyStacks: number;
+    baseSummonAtk?: number;
+    summonUpgradeStack?: number;
     passiveCooldownMs: number;
     tauntRemainingMs: number;
     tauntedByUnitId: string | null;
@@ -174,6 +186,9 @@ export interface CombatFrameUnit {
     combatRole: CombatRole;
     level: number;
     isBoss: boolean;
+    isSummon?: boolean;
+    chessPiece?: CombatChessPieceKind;
+    summonUpgradeStack?: number;
     x: number;
     y: number;
     hp: number;
@@ -197,6 +212,10 @@ export type CombatVfxKind =
     | 'dash'
     | 'solar_wave'
     | 'solar_explosion'
+    | 'bullet'
+    | 'infinite_swords'
+    | 'mars_intercept'
+    | 'summon_chess'
     | 'hit'
     | 'status';
 
@@ -456,6 +475,13 @@ export function resolveUnitAttributes(u: CombatUnitInput): CombatMercAttributes 
                 int: Math.round(14 + lv * 2.2),
                 wis: Math.round(16 + lv * 2.6),
             };
+        case 'omni':
+            return {
+                str: Math.round(14 + lv * 2.2),
+                agi: Math.round(14 + lv * 2.1),
+                int: Math.round(14 + lv * 2.2),
+                wis: Math.round(14 + lv * 2.1),
+            };
         case 'enemy-boss':
         default:
             return {
@@ -604,6 +630,9 @@ function getAtkMultiplier(unit: CombatUnitState): number {
             bonusPct += s.value;
         }
     }
+    if (unit.marsEnergyStacks > 0) {
+        bonusPct += unit.marsEnergyStacks * 3;
+    }
     const role = normalizeCombatRole(unit.combatRole);
     const attr = unit.resolvedAttributes;
     const isMagicCaster = role === 'mage' || role === 'healer';
@@ -653,6 +682,9 @@ function getDefMultiplier(unit: CombatUnitState): number {
     for (const s of unit.statuses) {
         if (s.kind === 'defUp') deltaPct += s.value;
         if (s.kind === 'defDown') deltaPct -= s.value;
+    }
+    if (unit.marsEnergyStacks > 0) {
+        deltaPct += unit.marsEnergyStacks * 3;
     }
     return Math.max(0.3, 1 + deltaPct / 100);
 }
@@ -752,7 +784,9 @@ function getEffectiveDefense(attacker: CombatUnitState | null, target: CombatUni
 
 function snapshotFrame(state: CombatState, effects: CombatVfxEvent[]): CombatFrame {
     const visibleUnits = state.units.filter(
-        (u) => u.side === 'ally' || Math.max(1, Math.round(u.wave ?? 1)) === state.currentWave
+        (u) =>
+            (u.side === 'ally' && (!u.isSummon || u.alive)) ||
+            Math.max(1, Math.round(u.wave ?? 1)) === state.currentWave
     );
     const units: CombatFrameUnit[] = visibleUnits.map((u) => {
         const uniqueStatuses: CombatStatusKind[] = [];
@@ -770,6 +804,11 @@ function snapshotFrame(state: CombatState, effects: CombatVfxEvent[]): CombatFra
             combatRole: normalizeCombatRole(u.combatRole),
             level: Math.max(1, Math.round(u.level || 1)),
             isBoss: Boolean(u.isBoss),
+            ...(u.isSummon ? { isSummon: true } : {}),
+            ...(u.chessPiece ? { chessPiece: u.chessPiece } : {}),
+            ...(typeof u.summonUpgradeStack === 'number' && u.summonUpgradeStack > 0
+                ? { summonUpgradeStack: u.summonUpgradeStack }
+                : {}),
             x: Math.round(u.x * 10) / 10,
             y: Math.round(u.y * 10) / 10,
             hp: u.hp,
@@ -1112,6 +1151,12 @@ function selectPriorityHealTarget(
 }
 
 function getBasicAttackVfxKind(unit: CombatUnitState): { kind: CombatVfxKind; color: string } {
+    if (unit.code === 'merc-jupiter') {
+        return { kind: 'bullet', color: '#38bdf8' };
+    }
+    if (unit.chessPiece === 'queen' || unit.chessPiece === 'bishop') {
+        return { kind: 'arrow', color: '#38bdf8' };
+    }
     const role = normalizeCombatRole(unit.combatRole);
     if (role === 'ranger' || role === 'enemy-ranged') {
         return { kind: 'arrow', color: unit.side === 'ally' ? '#22c55e' : '#f59e0b' };
@@ -1369,6 +1414,245 @@ function executeOnSkillPassive(
     });
 }
 
+function isRangedAttack(attacker: CombatUnitState | null, skill?: CombatSkillSpec): boolean {
+    if (!attacker) return false;
+    if (skill && skill.range >= 130) return true;
+    const role = normalizeCombatRole(attacker.combatRole);
+    if (role === 'enemy-ranged' || role === 'ranger' || role === 'mage' || role === 'omni') {
+        return true;
+    }
+    return attacker.range >= 130;
+}
+
+function tryInterceptWithMarsSatellite(
+    state: CombatState,
+    attacker: CombatUnitState | null,
+    target: CombatUnitState,
+    effects: CombatVfxEvent[],
+    skill?: CombatSkillSpec
+): boolean {
+    if (!target.alive) return false;
+    if (target.passiveSkill?.id !== 'passive-jupiter-mars' && target.code !== 'merc-jupiter') {
+        return false;
+    }
+    if (target.marsShieldCooldownMs > 0) return false;
+    if (!isRangedAttack(attacker, skill)) return false;
+
+    target.marsShieldCooldownMs = 1000;
+    effects.push({
+        kind: 'mars_intercept',
+        fromX: attacker ? attacker.x : target.x + 80,
+        fromY: attacker ? attacker.y : target.y,
+        toX: target.x,
+        toY: target.y,
+        color: '#38bdf8',
+        radius: 34,
+        label: '마르스 차단!',
+    });
+    state.events.push({
+        tick: state.tick,
+        elapsedMs: state.timeMs,
+        type: 'status',
+        sourceId: target.unitId,
+        targetIds: attacker ? [attacker.unitId] : [],
+        skillName: '아공간 마르스',
+        x: target.x,
+        y: target.y,
+        message: `🛰️ ${target.name}의 [아공간 마르스] 방어 위성이 원거리 공격을 차단했습니다!`,
+    });
+    return true;
+}
+
+const JUPITER_CHESS_ROSTER: ReadonlyArray<{
+    key: string;
+    piece: CombatChessPieceKind;
+    name: string;
+    emoji: string;
+    combatRole: CombatMercRole;
+    range: number;
+    moveSpeed: number;
+    attackIntervalMs: number;
+    offsetX: number;
+    offsetY: number;
+}> = [
+    { key: 'king', piece: 'king', name: '오리하르콘 킹', emoji: '♔', combatRole: 'tank', range: 66, moveSpeed: 118, attackIntervalMs: 980, offsetX: 52, offsetY: 0 },
+    { key: 'queen', piece: 'queen', name: '오리하르콘 퀸', emoji: '♕', combatRole: 'mage', range: 210, moveSpeed: 120, attackIntervalMs: 920, offsetX: 24, offsetY: -44 },
+    { key: 'bishop', piece: 'bishop', name: '오리하르콘 비숍', emoji: '♗', combatRole: 'ranger', range: 220, moveSpeed: 118, attackIntervalMs: 960, offsetX: 24, offsetY: 44 },
+    { key: 'rook', piece: 'rook', name: '오리하르콘 캐슬', emoji: '♖', combatRole: 'tank', range: 64, moveSpeed: 108, attackIntervalMs: 1020, offsetX: 66, offsetY: -36 },
+    { key: 'knight', piece: 'knight', name: '오리하르콘 나이트', emoji: '♘', combatRole: 'dealer', range: 70, moveSpeed: 142, attackIntervalMs: 840, offsetX: 66, offsetY: 36 },
+    { key: 'pawn-1', piece: 'pawn', name: '오리하르콘 폰 A', emoji: '♙', combatRole: 'dealer', range: 58, moveSpeed: 124, attackIntervalMs: 940, offsetX: 88, offsetY: -22 },
+    { key: 'pawn-2', piece: 'pawn', name: '오리하르콘 폰 B', emoji: '♙', combatRole: 'dealer', range: 58, moveSpeed: 124, attackIntervalMs: 940, offsetX: 88, offsetY: 22 },
+];
+
+function executeJupiterChessSummon(
+    state: CombatState,
+    caster: CombatUnitState,
+    skill: CombatSkillSpec,
+    effects: CombatVfxEvent[]
+): void {
+    const forwardDir = caster.side === 'ally' ? 1 : -1;
+    const halfHp = Math.max(20, Math.round(caster.maxHp * 0.5));
+    const halfAtk = Math.max(5, Math.round(caster.atk * getAtkMultiplier(caster) * 0.5));
+    const halfDef = Math.max(1, Math.round(caster.def * getDefMultiplier(caster) * 0.5));
+
+    let summonedCount = 0;
+    let upgradedCount = 0;
+    const impactedIds: string[] = [];
+
+    for (const slot of JUPITER_CHESS_ROSTER) {
+        const existing = state.units.find(
+            (u) =>
+                u.isSummon &&
+                u.summonerUnitId === caster.unitId &&
+                u.summonSlotKey === slot.key &&
+                u.alive
+        );
+        if (existing) {
+            const healed = Math.max(0, existing.maxHp - existing.hp);
+            existing.hp = existing.maxHp;
+            if (healed > 0) {
+                caster.healingDone += healed;
+            }
+            const nextStack = Math.min(5, (existing.summonUpgradeStack ?? 0) + 1);
+            existing.summonUpgradeStack = nextStack;
+            const baseAtk = existing.baseSummonAtk ?? halfAtk;
+            existing.atk = Math.max(1, Math.round(baseAtk * (1 + nextStack * 0.30)));
+            upgradedCount += 1;
+            impactedIds.push(existing.unitId);
+            effects.push({
+                kind: 'summon_chess',
+                fromX: caster.x,
+                fromY: caster.y,
+                toX: existing.x,
+                toY: existing.y,
+                color: '#fbbf24',
+                radius: 26,
+                label: `⬆️ 강화 +${nextStack}`,
+            });
+            continue;
+        }
+
+        const spawnX = clamp(caster.x + slot.offsetX * forwardDir, ARENA_BOUNDS.minX, ARENA_BOUNDS.maxX);
+        const spawnY = clamp(caster.y + slot.offsetY, ARENA_BOUNDS.minY, ARENA_BOUNDS.maxY);
+        const unitId = `${caster.unitId}-chess-${slot.key}-t${state.tick}`;
+        const pieceMainSkill: CombatSkillSpec = {
+            id: `skill-chess-${slot.piece}-strike`,
+            name: `${slot.name} 일격`,
+            emoji: slot.emoji,
+            slot: 'main',
+            effectKind: 'damage',
+            targetScope: 'enemy_single',
+            cooldownMs: 7500,
+            powerPct: 145,
+            perLevelPct: 0,
+            range: slot.range + 20,
+            aoeRadius: 0,
+            description: '오리하르콘 체스말의 정교한 협공 일격입니다.',
+        };
+        const pieceSubSkill: CombatSkillSpec = {
+            id: `skill-chess-${slot.piece}-guard`,
+            name: '오리하르콘 결계',
+            emoji: '🛡️',
+            slot: 'sub',
+            effectKind: 'shield',
+            targetScope: 'self',
+            cooldownMs: 8500,
+            powerPct: 100,
+            perLevelPct: 0,
+            range: 80,
+            aoeRadius: 0,
+            description: '체스말 표면에 오리하르콘 보호막을 두릅니다.',
+            statusEffect: { kind: 'shield', durationMs: 3000, value: 18 },
+        };
+
+        const summonUnit: CombatUnitState = {
+            unitId,
+            side: caster.side,
+            code: `summon-chess-${slot.piece}`,
+            name: slot.name,
+            emoji: slot.emoji,
+            combatRole: slot.combatRole,
+            level: caster.level,
+            maxHp: halfHp,
+            atk: halfAtk,
+            def: halfDef,
+            moveSpeed: slot.moveSpeed,
+            attackIntervalMs: slot.attackIntervalMs,
+            range: slot.range,
+            critPct: Math.max(10, Math.round((caster.critPct ?? 14) * 0.7)),
+            isBoss: false,
+            isSummon: true,
+            summonerUnitId: caster.unitId,
+            chessPiece: slot.piece,
+            summonSlotKey: slot.key,
+            baseSummonAtk: halfAtk,
+            summonUpgradeStack: 0,
+            mainSkill: pieceMainSkill,
+            subSkill: pieceSubSkill,
+            mainSkillLevel: 1,
+            subSkillLevel: 1,
+            passiveSkillLevel: 1,
+            spawnIndex: state.nextSpawnIndex,
+            x: spawnX,
+            y: spawnY,
+            facing: caster.facing,
+            hp: halfHp,
+            alive: true,
+            attackCooldownMs: 200,
+            mainSkillCooldownMs: 2800,
+            subSkillCooldownMs: 3600,
+            periodicTimerMs: 0,
+            auraTimerMs: 0,
+            solarFlameTimerMs: 0,
+            marsShieldCooldownMs: 0,
+            marsEnergyTimerMs: 0,
+            marsEnergyStacks: 0,
+            passiveCooldownMs: 0,
+            tauntRemainingMs: 0,
+            tauntedByUnitId: null,
+            basicAttackCounter: 0,
+            resolvedAttributes: {
+                str: Math.max(10, Math.round(caster.resolvedAttributes.str * 0.5)),
+                agi: Math.max(10, Math.round(caster.resolvedAttributes.agi * 0.5)),
+                int: Math.max(10, Math.round(caster.resolvedAttributes.int * 0.5)),
+                wis: Math.max(10, Math.round(caster.resolvedAttributes.wis * 0.5)),
+            },
+            statuses: [],
+            damageDealt: 0,
+            healingDone: 0,
+            kills: 0,
+            action: 'idle',
+        };
+        state.nextSpawnIndex += 1;
+        state.units.push(summonUnit);
+        summonedCount += 1;
+        impactedIds.push(unitId);
+        effects.push({
+            kind: 'summon_chess',
+            fromX: caster.x,
+            fromY: caster.y,
+            toX: spawnX,
+            toY: spawnY,
+            color: '#38bdf8',
+            radius: 26,
+            label: slot.emoji,
+        });
+    }
+
+    state.events.push({
+        tick: state.tick,
+        elapsedMs: state.timeMs,
+        type: 'skill',
+        sourceId: caster.unitId,
+        targetIds: impactedIds,
+        skillSlot: skill.slot,
+        skillName: skill.name,
+        x: caster.x,
+        y: caster.y,
+        message: `${skill.emoji} ${caster.name}의 [${skill.name}]! (신규 소환 ${summonedCount}기 · 생존 유지 풀회복/강화 ${upgradedCount}기)`,
+    });
+}
+
 function executeSkill(
     state: CombatState,
     caster: CombatUnitState,
@@ -1429,6 +1713,12 @@ function executeSkill(
 
     const impactedIds: string[] = [];
     let totalAmount = 0;
+
+    if (effectiveEffect === 'summon' || skill.id === 'skill-jupiter-chess-summon') {
+        executeJupiterChessSummon(state, caster, skill, effects);
+        executeOnSkillPassive(state, caster, skill, allies, effects);
+        return true;
+    }
 
     if (effectiveEffect === 'heal' || effectiveEffect === 'heal_all') {
         const targets = effectiveScope === 'ally_all' ? allies : [targetForCast];
@@ -1531,17 +1821,21 @@ function executeSkill(
             ? 'solar_wave'
             : skill.id === 'skill-kain-solar-explosion'
               ? 'solar_explosion'
-              : skill.id.includes('meteor')
-                ? 'meteor'
-                : skill.id.includes('whirlwind')
-                  ? 'whirlwind'
-                  : skill.id.includes('valkyrie')
-                    ? 'dash'
-                    : skill.id.includes('volley') || skill.id.includes('pierce')
-                      ? 'arrow'
-                      : skill.id.includes('flame') || skill.id.includes('fire')
-                        ? 'fireball'
-                        : 'slash';
+              : skill.id === 'skill-jupiter-infinite-swords'
+                ? 'infinite_swords'
+                : skill.id.includes('meteor')
+                  ? 'meteor'
+                  : skill.id.includes('whirlwind')
+                    ? 'whirlwind'
+                    : skill.id.includes('valkyrie')
+                      ? 'dash'
+                      : skill.id.includes('volley') || skill.id.includes('pierce')
+                        ? 'arrow'
+                        : skill.id.includes('flame') || skill.id.includes('fire')
+                          ? 'fireball'
+                          : caster.code === 'merc-jupiter'
+                            ? 'bullet'
+                            : 'slash';
 
     const vfxOrigin =
         effectiveScope === 'enemy_all'
@@ -1573,6 +1867,9 @@ function executeSkill(
     let totalDamage = 0;
 
     for (const enemyTarget of hitTargets) {
+        if (tryInterceptWithMarsSatellite(state, caster, enemyTarget, effects, skill)) {
+            continue;
+        }
         const roll = computeHitAndCrit(
             state,
             caster,
@@ -1634,18 +1931,22 @@ function executeSkill(
                 skill.statusEffect.kind === 'defDown' ||
                 skill.statusEffect.kind === 'stun';
             if (isHarmful) {
-                const statusVal =
-                    skill.statusEffect.kind === 'burn'
-                        ? Math.round(caster.atk * ((30 + lvOffset * 4) / 100) * (1 + Math.max(0, caster.resolvedAttributes.int - 10) * 0.006))
-                        : skill.statusEffect.value + Math.round(lvOffset * 1.5);
-                applyHarmfulStatusWithResist(
-                    state,
-                    enemyTarget,
-                    skill.statusEffect.kind,
-                    skill.statusEffect.durationMs,
-                    statusVal,
-                    chance
-                );
+                if (skill.id === 'skill-jupiter-infinite-swords' && skill.statusEffect.kind === 'defDown') {
+                    addOrRefreshStatus(enemyTarget, 'defDown', skill.statusEffect.durationMs, skill.statusEffect.value);
+                } else {
+                    const statusVal =
+                        skill.statusEffect.kind === 'burn'
+                            ? Math.round(caster.atk * ((30 + lvOffset * 4) / 100) * (1 + Math.max(0, caster.resolvedAttributes.int - 10) * 0.006))
+                            : skill.statusEffect.value + Math.round(lvOffset * 1.5);
+                    applyHarmfulStatusWithResist(
+                        state,
+                        enemyTarget,
+                        skill.statusEffect.kind,
+                        skill.statusEffect.durationMs,
+                        statusVal,
+                        chance
+                    );
+                }
             }
         }
 
@@ -1724,6 +2025,7 @@ function getRoleSpawnAnchorX(role: CombatRole, side: 'ally' | 'enemy', roleIdx: 
     let baseAllyX = 158;
     if (norm === 'tank' || norm === 'enemy-melee') baseAllyX = 198;
     else if (norm === 'dealer' || norm === 'enemy-boss') baseAllyX = 158;
+    else if (norm === 'omni') baseAllyX = 136;
     else if (norm === 'mage' || norm === 'enemy-ranged') baseAllyX = 108;
     else if (norm === 'ranger' || norm === 'healer') baseAllyX = 76;
 
@@ -1773,6 +2075,9 @@ function buildEnemyUnitState(
         periodicTimerMs: 0,
         auraTimerMs: 0,
         solarFlameTimerMs: 0,
+        marsShieldCooldownMs: 0,
+        marsEnergyTimerMs: 0,
+        marsEnergyStacks: 0,
         passiveCooldownMs: 0,
         tauntRemainingMs: 0,
         tauntedByUnitId: null,
@@ -1856,7 +2161,11 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
         let passiveHpMult = 1;
         let passiveAtkMult = 1;
         let passiveDefMult = 1;
-        if (u.passiveSkill?.trigger === 'always' && u.passiveSkill.id !== 'passive-kain-solar') {
+        if (
+            u.passiveSkill?.trigger === 'always' &&
+            u.passiveSkill.id !== 'passive-kain-solar' &&
+            u.passiveSkill.id !== 'passive-jupiter-mars'
+        ) {
             const { primary } = getPassiveScaledValue(u.passiveSkill, u.passiveSkillLevel ?? 1);
             passiveHpMult += (primary * 0.6) / 100;
             passiveAtkMult += primary / 100;
@@ -1893,11 +2202,16 @@ export function initCombatState(input: CombatSimulationInput): CombatState {
             hp: safeMaxHp,
             alive: true,
             attackCooldownMs: Math.round(safeInterval * 0.15),
-            mainSkillCooldownMs: Math.round(u.mainSkill.cooldownMs * cdScale * 0.35),
+            mainSkillCooldownMs: Math.round(
+                u.mainSkill.cooldownMs * cdScale * (u.mainSkill.effectKind === 'summon' ? 0.15 : 0.35)
+            ),
             subSkillCooldownMs: Math.round(u.subSkill.cooldownMs * cdScale * 0.2),
             periodicTimerMs: 0,
             auraTimerMs: 0,
             solarFlameTimerMs: 0,
+            marsShieldCooldownMs: 0,
+            marsEnergyTimerMs: 0,
+            marsEnergyStacks: 0,
             passiveCooldownMs: 0,
             tauntRemainingMs: 0,
             tauntedByUnitId: null,
@@ -1979,6 +2293,9 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
         u.activeSkillName = undefined;
 
         u.passiveCooldownMs = Math.max(0, u.passiveCooldownMs - safeDtMs);
+        if (u.marsShieldCooldownMs > 0) {
+            u.marsShieldCooldownMs = Math.max(0, u.marsShieldCooldownMs - safeDtMs);
+        }
         if (u.tauntRemainingMs > 0) {
             u.tauntRemainingMs = Math.max(0, u.tauntRemainingMs - safeDtMs);
             if (u.tauntRemainingMs <= 0) {
@@ -2041,6 +2358,49 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
             if (u.alive && u.passiveSkill?.id === 'passive-kain-solar' && u.hp < u.maxHp) {
                 const selfHealAmt = Math.max(1, Math.round(u.atk * 0.10));
                 applyHealToUnit(u, u, selfHealAmt, effects);
+            }
+            if (
+                u.alive &&
+                (u.passiveSkill?.id === 'passive-jupiter-mars' || u.code === 'merc-jupiter') &&
+                u.hp < u.maxHp
+            ) {
+                const marsHealAmt = Math.max(1, Math.round(u.maxHp * 0.05));
+                applyHealToUnit(u, u, marsHealAmt, effects);
+            }
+        }
+
+        if (
+            u.alive &&
+            (u.passiveSkill?.id === 'passive-jupiter-mars' || u.code === 'merc-jupiter')
+        ) {
+            u.marsEnergyTimerMs += safeDtMs;
+            while (u.marsEnergyTimerMs >= 10_000) {
+                u.marsEnergyTimerMs -= 10_000;
+                if (u.marsEnergyStacks < 12) {
+                    u.marsEnergyStacks += 1;
+                    const boostPct = u.marsEnergyStacks * 3;
+                    effects.push({
+                        kind: 'status',
+                        fromX: u.x,
+                        fromY: u.y,
+                        toX: u.x,
+                        toY: u.y,
+                        color: '#38bdf8',
+                        radius: 32,
+                        label: `⚡ 마르스 +${boostPct}%`,
+                    });
+                    state.events.push({
+                        tick: state.tick,
+                        elapsedMs: state.timeMs,
+                        type: 'status',
+                        sourceId: u.unitId,
+                        targetIds: [u.unitId],
+                        skillName: '아공간 마르스',
+                        x: u.x,
+                        y: u.y,
+                        message: `🛰️ ${u.name}의 [아공간 마르스] 에너지 공급! 공격력·방어력 +${boostPct}%`,
+                    });
+                }
             }
         }
 
@@ -2207,6 +2567,9 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
                 });
             } else {
                 u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+                if (tryInterceptWithMarsSatellite(state, u, primaryEnemy, effects)) {
+                    continue;
+                }
                 const roll = computeHitAndCrit(state, u, primaryEnemy, false, 0);
                 const vfx = getBasicAttackVfxKind(u);
                 if (!roll.hit) {
@@ -2325,6 +2688,25 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
             moveDx = (awayX / len) * stepPx;
             moveDy = (awayY / len) * stepPx;
             u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+        } else if (role === 'omni') {
+            if (nearestEnemyDist < 65) {
+                const awayX = u.x - nearestEnemy.x;
+                const awayY = u.y - nearestEnemy.y + (204 - u.y) * 0.25;
+                const len = Math.max(1, Math.hypot(awayX, awayY));
+                moveDx = (awayX / len) * stepPx;
+                moveDy = (awayY / len) * stepPx;
+                u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+            } else {
+                const desiredRange = Math.max(48, u.range - 10);
+                if (distToEnemy > desiredRange) {
+                    const toX = primaryEnemy.x - u.x;
+                    const toY = primaryEnemy.y - u.y;
+                    const len = Math.max(1, Math.hypot(toX, toY));
+                    moveDx = (toX / len) * stepPx;
+                    moveDy = (toY / len) * stepPx;
+                    u.facing = primaryEnemy.x >= u.x ? 1 : -1;
+                }
+            }
         } else if (role === 'healer') {
             if (nearestEnemyDist < 125) {
                 const awayX = u.x - nearestEnemy.x;
@@ -2429,7 +2811,7 @@ export function stepCombatTick(state: CombatState, dtMs = COMBAT_TICK_MS): Comba
         }
     }
 
-    const aliveAllies = state.units.filter((u) => u.side === 'ally' && u.alive).length;
+    const aliveAllies = state.units.filter((u) => u.side === 'ally' && !u.isSummon && u.alive).length;
     const aliveEnemies = state.units.filter((u) => u.side === 'enemy' && u.alive).length;
 
     if (aliveAllies === 0 || state.timeMs >= state.maxDurationMs) {
@@ -2500,9 +2882,10 @@ function buildCombatBattleLog(
     state: CombatState,
     won: boolean,
     casualties: string[],
-    mvpMercCode: string | null
+    mvpMercCode: string | null,
+    summonDamageBySummoner?: Map<string, number>
 ): string[] {
-    const allies = state.units.filter((u) => u.side === 'ally');
+    const allies = state.units.filter((u) => u.side === 'ally' && !u.isSummon);
     const enemies = state.units.filter((u) => u.side === 'enemy');
     const allyNames = allies.map((u) => u.name).join(', ');
     const totalEnemyCount = state.totalEnemyCount;
@@ -2527,9 +2910,12 @@ function buildCombatBattleLog(
 
     const durationSec = (state.timeMs / 1000).toFixed(1);
     const mvpUnit = mvpMercCode ? allies.find((a) => a.code === mvpMercCode) : null;
+    const mvpDmg = mvpUnit
+        ? mvpUnit.damageDealt + (summonDamageBySummoner?.get(mvpUnit.unitId) ?? 0)
+        : 0;
     if (won) {
         log.push(
-            `🏆 ${durationSec}초 만에 전투 승리!${mvpUnit ? ` (MVP: ${mvpUnit.name} · 피해 ${mvpUnit.damageDealt.toLocaleString()})` : ''}`
+            `🏆 ${durationSec}초 만에 전투 승리!${mvpUnit ? ` (MVP: ${mvpUnit.name} · 피해 ${mvpDmg.toLocaleString()})` : ''}`
         );
     } else {
         log.push(`⚠️ ${durationSec}초 교전 끝에 전열이 무너져 패배했습니다.`);
@@ -2554,7 +2940,8 @@ export function runCombatSimulation(input: CombatSimulationInput): CombatSimulat
     }
 
     const won = state.winner === 'ally';
-    const allies = state.units.filter((u) => u.side === 'ally');
+    const allies = state.units.filter((u) => u.side === 'ally' && !u.isSummon);
+    const summons = state.units.filter((u) => u.side === 'ally' && u.isSummon);
     const enemies = state.units.filter((u) => u.side === 'enemy');
 
     const casualties: string[] = [];
@@ -2576,11 +2963,24 @@ export function runCombatSimulation(input: CombatSimulationInput): CombatSimulat
     let bestScore = -1;
     let totalDamageDealt = 0;
     let totalHealingDone = 0;
+    const summonDamageBySummoner = new Map<string, number>();
+
+    for (const s of summons) {
+        totalDamageDealt += s.damageDealt;
+        totalHealingDone += s.healingDone;
+        if (s.summonerUnitId) {
+            summonDamageBySummoner.set(
+                s.summonerUnitId,
+                (summonDamageBySummoner.get(s.summonerUnitId) ?? 0) + s.damageDealt
+            );
+        }
+    }
 
     for (const ally of allies) {
         totalDamageDealt += ally.damageDealt;
         totalHealingDone += ally.healingDone;
-        const score = ally.damageDealt + ally.healingDone;
+        const summonBonus = summonDamageBySummoner.get(ally.unitId) ?? 0;
+        const score = ally.damageDealt + summonBonus + ally.healingDone;
         if (score > bestScore) {
             bestScore = score;
             mvpUnit = ally;
@@ -2588,21 +2988,23 @@ export function runCombatSimulation(input: CombatSimulationInput): CombatSimulat
     }
 
     const mvpMercCode = mvpUnit ? mvpUnit.code : null;
-    const battleLog = buildCombatBattleLog(state, won, casualties, mvpMercCode);
+    const battleLog = buildCombatBattleLog(state, won, casualties, mvpMercCode, summonDamageBySummoner);
 
     const unitOutcomes: CombatUnitOutcome[] = [
-        ...state.units.map((u) => ({
-            unitId: u.unitId,
-            code: u.code,
-            name: u.name,
-            side: u.side,
-            hp: u.hp,
-            maxHp: u.maxHp,
-            alive: u.alive,
-            damageDealt: u.damageDealt,
-            healingDone: u.healingDone,
-            kills: u.kills,
-        })),
+        ...state.units
+            .filter((u) => !u.isSummon)
+            .map((u) => ({
+                unitId: u.unitId,
+                code: u.code,
+                name: u.name,
+                side: u.side,
+                hp: u.hp,
+                maxHp: u.maxHp,
+                alive: u.alive,
+                damageDealt: u.damageDealt + (summonDamageBySummoner.get(u.unitId) ?? 0),
+                healingDone: u.healingDone,
+                kills: u.kills,
+            })),
         ...state.pendingEnemies.map((e) => {
             const safeMaxHp = Math.max(1, Math.round(clampFinite(e.maxHp, 100, 1, STAT_MAX_HP_CAP)));
             return {

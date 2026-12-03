@@ -151,6 +151,15 @@ export const AZIT_MERC_SPRITES: Record<AzitMercCode, AzitCharacterSpriteMeta> = 
         shadowRy: 10.5,
         accentRingColor: '#f59e0b',
     },
+    'merc-jupiter': {
+        spriteUrl: '/images/minihome/azit/merc-jupiter.png',
+        spriteWidth: 94,
+        spriteHeight: 94,
+        spriteOffsetY: 10,
+        shadowRx: 23,
+        shadowRy: 10.5,
+        accentRingColor: '#0ea5e9',
+    },
 };
 
 /** 요리사 코드에 대응하는 3D 미니미 스프라이트 메타 정보를 반환합니다. */
@@ -303,6 +312,7 @@ export type AzitFiveCombatRole = 'tank' | 'dealer' | 'ranger' | 'mage' | 'healer
 export interface AzitMercRoleBadgeMeta {
     role: AzitFiveCombatRole;
     label: '탱커' | '딜러' | '원거리' | '마법' | '힐러';
+    displayLabel?: string;
     emoji: string;
     accentHex: string;
     bgClass: string;
@@ -401,16 +411,40 @@ export function getMercRoleBadge(roleOrMercCode?: string | null): AzitMercRoleBa
         case 'merc-kain':
         case 'enemy-melee':
         case 'enemy-boss':
+            return AZIT_MERC_ROLE_BADGES.dealer;
+        case 'omni':
+        case '만능':
+        case 'merc-jupiter':
+            return {
+                role: 'dealer',
+                label: '딜러',
+                displayLabel: '만능',
+                emoji: '🪐',
+                accentHex: '#0ea5e9',
+                bgClass: 'bg-cyan-100',
+                textClass: 'text-cyan-800',
+                borderClass: 'border-cyan-300',
+                canvasBg: 'rgba(14, 165, 233, 0.92)',
+                canvasText: '#ecfeff',
+            };
         default:
             return AZIT_MERC_ROLE_BADGES.dealer;
     }
 }
 
-export type AzitWeaponVisualKind = 'shield_sword' | 'bow' | 'staff' | 'scepter' | 'twin_axe' | 'valkyrie_blade' | 'solar_greatsword';
+export type AzitWeaponVisualKind =
+    | 'shield_sword'
+    | 'bow'
+    | 'staff'
+    | 'scepter'
+    | 'twin_axe'
+    | 'valkyrie_blade'
+    | 'solar_greatsword'
+    | 'orichalcum_gun';
 
 export interface AzitMercCombatVisualMeta {
     mercCode: AzitMercCode;
-    combatRole?: AzitFiveCombatRole;
+    combatRole?: AzitFiveCombatRole | 'omni';
     weaponType: AzitWeaponVisualKind;
     roleColor: string;
     projectileColor: string;
@@ -593,6 +627,16 @@ export const AZIT_MERC_COMBAT_VISUALS: Record<AzitMercCode, AzitMercCombatVisual
         mainSkillColor: '#f59e0b',
         subSkillColor: '#ef4444',
         spriteMeta: AZIT_MERC_SPRITES['merc-kain'],
+    },
+    'merc-jupiter': {
+        mercCode: 'merc-jupiter',
+        combatRole: 'omni',
+        weaponType: 'orichalcum_gun',
+        roleColor: '#0ea5e9',
+        projectileColor: '#38bdf8',
+        mainSkillColor: '#f59e0b',
+        subSkillColor: '#6366f1',
+        spriteMeta: AZIT_MERC_SPRITES['merc-jupiter'],
     },
 };
 

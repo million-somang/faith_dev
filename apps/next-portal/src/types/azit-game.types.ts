@@ -56,7 +56,8 @@ export type AzitMercCode =
     | 'merc-serena'
     | 'merc-garr'
     | 'merc-aria'
-    | 'merc-kain';
+    | 'merc-kain'
+    | 'merc-jupiter';
 
 export type AzitZoneId =
     | 'zone-slime'
@@ -92,9 +93,12 @@ export type AzitTowerThemeId =
 
 export type AzitTowerFloorType = 'normal' | 'mini_boss' | 'major_boss';
 
-export type AzitMercCombatRole = 'tank' | 'dealer' | 'ranger' | 'mage' | 'healer';
+export type AzitMercCombatRole = 'tank' | 'dealer' | 'ranger' | 'mage' | 'healer' | 'omni';
 
 export type AzitMercRoleLabel = '탱커' | '딜러' | '원거리' | '마법' | '힐러';
+export type AzitMercDisplayRoleLabel = AzitMercRoleLabel | '만능';
+
+export type AzitChessPieceKind = 'king' | 'queen' | 'bishop' | 'rook' | 'knight' | 'pawn';
 
 /** @deprecated Legacy aliases retained strictly until M3 updates AzitBattlefieldCanvas fallback stats */
 export type AzitLegacyMercCombatRole = 'berserker' | 'allrounder';
@@ -176,7 +180,8 @@ export type AzitCombatSkillEffectKind =
     | 'heal_all'
     | 'buff'
     | 'debuff'
-    | 'shield';
+    | 'shield'
+    | 'summon';
 
 export type AzitCombatTargetScope =
     | 'enemy_single'
@@ -441,7 +446,7 @@ export interface AzitChefCatalogItem {
 export interface AzitMercenaryCatalogItem {
     mercCode: AzitMercCode;
     name: string;
-    role: AzitMercRoleLabel | AzitLegacyMercRoleLabel;
+    role: AzitMercDisplayRoleLabel | AzitLegacyMercRoleLabel;
     emoji: string;
     hireCost: number;
     requiredAzitLevel: number;
@@ -607,7 +612,7 @@ export interface AzitMercenaryRecord {
     power: number;
     status: 'idle' | 'expedition' | 'dead';
     upgradeCost: number | null;
-    role?: AzitMercRoleLabel | AzitLegacyMercRoleLabel;
+    role?: AzitMercDisplayRoleLabel | AzitLegacyMercRoleLabel;
     combatRole?: AzitMercCombatRole | AzitLegacyMercCombatRole;
     hp?: number;
     maxHp?: number;
@@ -692,6 +697,10 @@ export interface AzitCombatUnitTemplate {
     critPct?: number;
     isBoss?: boolean;
     wave?: number;
+    isSummon?: boolean;
+    summonerUnitId?: string;
+    chessPiece?: AzitChessPieceKind;
+    summonSlotKey?: string;
     attributes?: AzitMercAttributes;
     upgradeLevel?: number;
     hitPct?: number;
@@ -738,6 +747,9 @@ export interface AzitCombatFrameUnit {
     combatRole: AzitCombatRole;
     level: number;
     isBoss: boolean;
+    isSummon?: boolean;
+    chessPiece?: AzitChessPieceKind;
+    summonUpgradeStack?: number;
     x: number;
     y: number;
     hp: number;
@@ -762,6 +774,10 @@ export interface AzitCombatVfxEvent {
         | 'dash'
         | 'solar_wave'
         | 'solar_explosion'
+        | 'bullet'
+        | 'infinite_swords'
+        | 'mars_intercept'
+        | 'summon_chess'
         | 'hit'
         | 'status';
     fromX: number;
@@ -920,6 +936,7 @@ export interface AzitGachaConfigSummary {
     pityThreshold: number;
     currentPityCount: number;
     specialMercCode: AzitMercCode;
+    specialMercCodes?: AzitMercCode[];
     rates: AzitGachaRateEntry[];
 }
 

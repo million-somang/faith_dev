@@ -135,6 +135,17 @@ function computeMercTrainingAnim(mercCode: AzitMercCode, animSec: number, idx: n
                 burstPhase: p,
             };
         }
+        case 'merc-jupiter': {
+            // 아공간 마르스 사격 스텝 + 위성 회전 자세
+            const step = Math.sin(p * Math.PI * 2);
+            return {
+                dx: step * 3.8,
+                dy: -3.5 - Math.abs(step) * 3,
+                tiltDeg: step * 4.5,
+                isBurst: true,
+                burstPhase: p,
+            };
+        }
         default: {
             return {
                 dx: 0,
@@ -329,6 +340,61 @@ function renderMercSkillFx(mercCode: AzitMercCode, anim: MercTrainingAnimState, 
                     >
                         ☀️
                     </text>
+                </g>
+            );
+        }
+        case 'merc-jupiter': {
+            const shotP = (p * 2) % 1;
+            const orbAng = animSec * 2.6;
+            return (
+                <g pointerEvents="none">
+                    <ellipse
+                        cx="0"
+                        cy="-36"
+                        rx="28"
+                        ry="10"
+                        fill="none"
+                        stroke="#38bdf8"
+                        strokeWidth="1.4"
+                        strokeDasharray="5 3"
+                        opacity="0.72"
+                    />
+                    <circle
+                        cx={Math.cos(orbAng) * 28}
+                        cy={-36 + Math.sin(orbAng) * 10}
+                        r="3.6"
+                        fill="#e0f2fe"
+                        stroke="#0ea5e9"
+                        strokeWidth="1.2"
+                    />
+                    <circle
+                        cx={Math.cos(orbAng + Math.PI) * 28}
+                        cy={-36 + Math.sin(orbAng + Math.PI) * 10}
+                        r="3.6"
+                        fill="#e0f2fe"
+                        stroke="#fbbf24"
+                        strokeWidth="1.2"
+                    />
+                    <line
+                        x1={14 + shotP * 14}
+                        y1={-28}
+                        x2={24 + shotP * 24}
+                        y2={-28}
+                        stroke="#38bdf8"
+                        strokeWidth="2.4"
+                        strokeLinecap="round"
+                        opacity={Math.sin(shotP * Math.PI)}
+                    />
+                    <ellipse
+                        cx="0"
+                        cy="4"
+                        rx={16 + shotP * 18}
+                        ry={6 + shotP * 8}
+                        fill="none"
+                        stroke="#fbbf24"
+                        strokeWidth="1.6"
+                        opacity={1 - shotP}
+                    />
                 </g>
             );
         }
@@ -867,8 +933,8 @@ export const AzitCampIsoScene: React.FC<AzitCampIsoSceneProps> = ({
                                         {isDead
                                             ? `💀 ${meta?.name || merc.mercCode} (불능)`
                                             : isOut
-                                              ? `⚔️ ${roleBadge.label} 원정 중`
-                                              : `${roleBadge.label}·${meta?.name || merc.mercCode} ${merc.starLevel ?? 1}★ Lv.${merc.level}`}
+                                              ? `⚔️ ${roleBadge.displayLabel ?? roleBadge.label} 원정 중`
+                                              : `${roleBadge.displayLabel ?? roleBadge.label}·${meta?.name || merc.mercCode} ${merc.starLevel ?? 1}★ Lv.${merc.level}`}
                                     </text>
                                 </>
                             );
@@ -1053,7 +1119,7 @@ export const CampActionBubble: React.FC<CampActionBubbleProps> = ({
                                             key={`bubble-merc-${m.mercCode}`}
                                             className={`px-1.5 py-0.2 rounded text-[9.5px] font-black ${b.bgClass} ${b.textClass}`}
                                         >
-                                            {b.label} {def?.name ?? m.mercCode}
+                                            {b.displayLabel ?? b.label} {def?.name ?? m.mercCode}
                                         </span>
                                     );
                                 })}

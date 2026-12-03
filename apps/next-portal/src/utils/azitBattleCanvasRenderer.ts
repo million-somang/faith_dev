@@ -1,5 +1,9 @@
 import { getMercRoleBadge, getMonsterVisual } from '@/data/azitCharacterAssets';
-import type { AzitCombatStatusKind, AzitCombatVfxEvent } from '@/types/azit-game.types';
+import type {
+    AzitChessPieceKind,
+    AzitCombatStatusKind,
+    AzitCombatVfxEvent,
+} from '@/types/azit-game.types';
 import {
     getUnitOverheadOffsetY,
     type AzitRenderableCombatUnit,
@@ -376,6 +380,152 @@ export function drawVfxEvent(
             }
             break;
         }
+        case 'bullet': {
+            const sy = fx.fromY - 24;
+            const ty = fx.toY - 24;
+            const curX = fx.fromX + (fx.toX - fx.fromX) * p;
+            const curY = sy + (ty - sy) * p;
+            const dx = fx.toX - fx.fromX;
+            const dy = ty - sy;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const ux = dx / len;
+            const uy = dy / len;
+
+            // 총구 섬광
+            if (p < 0.35) {
+                ctx.fillStyle = '#fef08a';
+                ctx.beginPath();
+                ctx.arc(fx.fromX + ux * 10, sy + uy * 10, (1 - p / 0.35) * 9, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 마도 에너지 탄환 궤적
+            const tailX = curX - ux * 22;
+            const tailY = curY - uy * 22;
+            const bulletGrad = ctx.createLinearGradient(tailX, tailY, curX, curY);
+            bulletGrad.addColorStop(0, 'rgba(56, 189, 248, 0)');
+            bulletGrad.addColorStop(1, fx.color || '#38bdf8');
+            ctx.strokeStyle = bulletGrad;
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(tailX, tailY);
+            ctx.lineTo(curX, curY);
+            ctx.stroke();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(curX, curY, 3.6, 0, Math.PI * 2);
+            ctx.fill();
+            break;
+        }
+        case 'infinite_swords': {
+            const cx = fx.toX;
+            const cy = fx.toY - 10;
+            const sweep = Math.min(200, Math.max(85, fx.radius || 140));
+            const swordAngles = [-0.28, -0.14, 0, 0.14, 0.28];
+            const swordOffsets = [-sweep * 0.48, -sweep * 0.24, 0, sweep * 0.24, sweep * 0.48];
+
+            // 황금·청록 검기 충격파 링
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy + 4, sweep * (0.4 + p * 0.65), sweep * 0.28 * (0.4 + p * 0.65), 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            for (let i = 0; i < swordOffsets.length; i += 1) {
+                const sx = cx + swordOffsets[i];
+                const dropProgress = Math.max(0, Math.min(1, p * 1.4 - i * 0.08));
+                const tipY = cy + 6 - (1 - dropProgress) * 95;
+                ctx.save();
+                ctx.translate(sx, tipY);
+                ctx.rotate(swordAngles[i]);
+
+                // 검날
+                ctx.fillStyle = i % 2 === 0 ? '#e0f2fe' : '#fef08a';
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                ctx.lineTo(-4.5, -30);
+                ctx.lineTo(0, -40);
+                ctx.lineTo(4.5, -30);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.strokeStyle = i % 2 === 0 ? '#0ea5e9' : '#f59e0b';
+                ctx.lineWidth = 1.4;
+                ctx.stroke();
+
+                // 검코(크로스가드)
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 2.6;
+                ctx.beginPath();
+                ctx.moveTo(-7, -28);
+                ctx.lineTo(7, -28);
+                ctx.stroke();
+                ctx.restore();
+            }
+            break;
+        }
+        case 'mars_intercept': {
+            const cx = fx.toX;
+            const cy = fx.toY - 28;
+            const ringR = 24 + p * 14;
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx, cy, ringR, -Math.PI * 0.45, Math.PI * 0.45);
+            ctx.stroke();
+
+            // 육각 아공간 방어막 플래시
+            ctx.fillStyle = 'rgba(34, 211, 238, 0.24)';
+            ctx.beginPath();
+            for (let i = 0; i < 6; i += 1) {
+                const a = (i / 6) * Math.PI * 2;
+                const px = cx + 10 + Math.cos(a) * 16;
+                const py = cy + Math.sin(a) * 16;
+                if (i === 0) ctx.moveTo(px, py);
+                else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+
+            // 차단 스파크
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.moveTo(fx.fromX, fx.fromY - 22);
+            ctx.lineTo(cx + 12, cy);
+            ctx.stroke();
+            break;
+        }
+        case 'summon_chess': {
+            const cx = fx.toX;
+            const cy = fx.toY + 2;
+            const rad = 18 + p * 26;
+            const summonGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, rad);
+            summonGrad.addColorStop(0, 'rgba(254, 240, 138, 0.52)');
+            summonGrad.addColorStop(0.55, 'rgba(56, 189, 248, 0.32)');
+            summonGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = summonGrad;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rad, rad * 0.44, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = '#fbbf24';
+            ctx.lineWidth = 2.2;
+            ctx.beginPath();
+            ctx.ellipse(cx, cy, rad * 0.88, rad * 0.38, 0, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // 빛기둥
+            const pillarGrad = ctx.createLinearGradient(cx, cy, cx, cy - 58);
+            pillarGrad.addColorStop(0, 'rgba(186, 230, 253, 0.55)');
+            pillarGrad.addColorStop(1, 'rgba(254, 240, 138, 0)');
+            ctx.fillStyle = pillarGrad;
+            ctx.fillRect(cx - 10, cy - 58, 20, 58);
+            break;
+        }
         case 'hit': {
             const cx = fx.toX;
             const cy = fx.toY - 24;
@@ -456,6 +606,178 @@ export function drawSolarHaloGlow(
     ctx.beginPath();
     ctx.ellipse(0, 3, 24 * pulse, 9.5 * pulse, 0, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.restore();
+}
+
+export function drawMarsOrbitAura(
+    ctx: CanvasRenderingContext2D,
+    timeSec: number,
+    interceptActive?: boolean
+): void {
+    ctx.save();
+    const cy = -36;
+    const pulse = 1 + Math.sin(timeSec * 3.6) * 0.06;
+
+    // 아공간 마르스 사이언 궤도 링
+    ctx.strokeStyle = interceptActive ? 'rgba(34, 211, 238, 0.92)' : 'rgba(56, 189, 248, 0.55)';
+    ctx.lineWidth = interceptActive ? 2.2 : 1.3;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.ellipse(0, cy, 34 * pulse, 13 * pulse, -0.18, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 공전하는 방어 위성 2기
+    for (let i = 0; i < 2; i += 1) {
+        const angle = timeSec * 2.4 + i * Math.PI;
+        const sx = Math.cos(angle) * 34;
+        const sy = cy + Math.sin(angle) * 13;
+        ctx.save();
+        ctx.translate(sx, sy);
+
+        const glow = ctx.createRadialGradient(0, 0, 1, 0, 0, 9);
+        glow.addColorStop(0, 'rgba(224, 242, 254, 0.95)');
+        glow.addColorStop(0.5, 'rgba(14, 165, 233, 0.55)');
+        glow.addColorStop(1, 'rgba(14, 165, 233, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(0, 0, 9, 0, Math.PI * 2);
+        ctx.fill();
+
+        // 위성 코어 + 태양전지 날개
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(-6, -1.6, 12, 3.2);
+        ctx.fillStyle = '#e0f2fe';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
+export function drawOrichalcumChessPiece(
+    ctx: CanvasRenderingContext2D,
+    piece: AzitChessPieceKind,
+    timeSec: number,
+    upgradeStack = 0,
+    facing = 1
+): void {
+    ctx.save();
+    const bob = Math.sin(timeSec * 4.5) * 1.6;
+    const isRoyal = piece === 'king' || piece === 'queen';
+    const scale = isRoyal ? 1.05 : piece === 'pawn' ? 0.86 : 0.96;
+    ctx.scale(scale * facing, scale);
+    ctx.translate(0, bob);
+
+    // 바닥 마력진
+    ctx.strokeStyle = upgradeStack > 0 ? 'rgba(251, 191, 36, 0.82)' : 'rgba(56, 189, 248, 0.65)';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.ellipse(0, 2, 16, 6.2, 0, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // 오리하르콘 백금-금속 바디 그라데이션
+    const bodyGrad = ctx.createLinearGradient(-10, -40, 10, 0);
+    bodyGrad.addColorStop(0, '#f8fafc');
+    bodyGrad.addColorStop(0.45, '#cbd5e1');
+    bodyGrad.addColorStop(0.85, '#94a3b8');
+    bodyGrad.addColorStop(1, '#fbbf24');
+
+    // 받침대
+    ctx.fillStyle = '#475569';
+    ctx.strokeStyle = '#fbbf24';
+    ctx.lineWidth = 1.3;
+    drawRoundedRect(ctx, -12, -7, 24, 7, 3);
+    ctx.fill();
+    ctx.stroke();
+
+    // 몸통 기둥
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.moveTo(-9, -7);
+    ctx.lineTo(-5.5, -26);
+    ctx.lineTo(5.5, -26);
+    ctx.lineTo(9, -7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 말 종류별 헤드 심볼
+    ctx.fillStyle = bodyGrad;
+    if (piece === 'king') {
+        ctx.beginPath();
+        ctx.arc(0, -30, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -43);
+        ctx.lineTo(0, -35);
+        ctx.moveTo(-4, -39);
+        ctx.lineTo(4, -39);
+        ctx.stroke();
+    } else if (piece === 'queen') {
+        ctx.beginPath();
+        ctx.moveTo(-8, -26);
+        ctx.lineTo(-9, -37);
+        ctx.lineTo(-3.5, -32);
+        ctx.lineTo(0, -40);
+        ctx.lineTo(3.5, -32);
+        ctx.lineTo(9, -37);
+        ctx.lineTo(8, -26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+    } else if (piece === 'rook') {
+        ctx.fillRect(-8, -36, 16, 10);
+        ctx.strokeRect(-8, -36, 16, 10);
+        ctx.fillRect(-8, -40, 4, 4);
+        ctx.fillRect(-2, -40, 4, 4);
+        ctx.fillRect(4, -40, 4, 4);
+    } else if (piece === 'bishop') {
+        ctx.beginPath();
+        ctx.ellipse(0, -32, 6, 9, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(0, -42, 2.6, 0, Math.PI * 2);
+        ctx.fill();
+    } else if (piece === 'knight') {
+        ctx.beginPath();
+        ctx.moveTo(-6, -26);
+        ctx.lineTo(-7, -36);
+        ctx.lineTo(3, -41);
+        ctx.lineTo(9, -33);
+        ctx.lineTo(5, -29);
+        ctx.lineTo(6, -26);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+    } else {
+        ctx.beginPath();
+        ctx.arc(0, -31, 6, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+    }
+
+    // 코어 보석 + 업그레이드 중첩 글로우
+    ctx.fillStyle = upgradeStack > 0 ? '#fbbf24' : '#38bdf8';
+    ctx.beginPath();
+    ctx.arc(0, -17, 2.7, 0, Math.PI * 2);
+    ctx.fill();
+    if (upgradeStack > 0) {
+        ctx.scale(facing, 1);
+        ctx.font = 'bold 8.5px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText(`▲${upgradeStack}`, 0, -46);
+    }
     ctx.restore();
 }
 

@@ -218,7 +218,7 @@ export interface AzitMercenaryRecord {
     power: number;
     status: 'idle' | 'expedition' | 'dead';
     upgradeCost: number | null;
-    role: AzitMercRoleLabel;
+    role: AzitMercRoleLabel | '만능';
     combatRole: AzitMercCombatRole;
     hp: number;
     maxHp: number;
@@ -372,6 +372,7 @@ export interface AzitGachaConfigSummary {
     pityThreshold: number;
     currentPityCount: number;
     specialMercCode: AzitMercCode;
+    specialMercCodes?: AzitMercCode[];
     rates: AzitGachaRateEntry[];
 }
 
@@ -2068,20 +2069,25 @@ export class AzitGameService {
                 pityThreshold: AZIT_GACHA_CONFIG.pityThreshold,
                 currentPityCount: Math.max(0, Number(pRow.gacha_pity_count ?? 0)),
                 specialMercCode: AZIT_GACHA_CONFIG.specialMercCode,
+                specialMercCodes: [...AZIT_GACHA_CONFIG.specialMercCodes],
                 rates: AZIT_MERCENARIES.map((m) => ({
                     mercCode: m.mercCode,
                     name: m.name,
                     emoji: m.emoji,
                     isSpecial: Boolean(m.isSpecial),
-                    chancePct:
-                        m.mercCode === AZIT_GACHA_CONFIG.specialMercCode
-                            ? AZIT_GACHA_CONFIG.specialRatePct
-                            : Number(
-                                  (
-                                      (100 - AZIT_GACHA_CONFIG.specialRatePct) /
-                                      AZIT_GACHA_CONFIG.regularMercCodes.length
-                                  ).toFixed(2)
-                              ),
+                    chancePct: AZIT_GACHA_CONFIG.specialMercCodes.includes(m.mercCode)
+                        ? Number(
+                              (
+                                  AZIT_GACHA_CONFIG.specialRatePct /
+                                  Math.max(1, AZIT_GACHA_CONFIG.specialMercCodes.length)
+                              ).toFixed(2)
+                          )
+                        : Number(
+                              (
+                                  (100 - AZIT_GACHA_CONFIG.specialRatePct) /
+                                  AZIT_GACHA_CONFIG.regularMercCodes.length
+                              ).toFixed(2)
+                          ),
                 })),
             },
             catalog: {
@@ -5973,15 +5979,16 @@ export class AzitGameService {
                 for (let i = 0; i < pullCount; i += 1) {
                     let triggeredPity = false;
                     let pickedCode: AzitMercCode;
+                    const specialPool = AZIT_GACHA_CONFIG.specialMercCodes;
                     if (pity + 1 >= AZIT_GACHA_CONFIG.pityThreshold) {
-                        pickedCode = AZIT_GACHA_CONFIG.specialMercCode;
+                        pickedCode = specialPool[crypto.randomInt(0, specialPool.length)];
                         triggeredPity = true;
                         pity = 0;
                     } else {
                         const roll = crypto.randomInt(0, 100_000);
                         const specialThreshold = Math.round(AZIT_GACHA_CONFIG.specialRatePct * 1000);
                         if (roll < specialThreshold) {
-                            pickedCode = AZIT_GACHA_CONFIG.specialMercCode;
+                            pickedCode = specialPool[crypto.randomInt(0, specialPool.length)];
                             pity = 0;
                         } else {
                             const regPool = AZIT_GACHA_CONFIG.regularMercCodes;
@@ -6116,11 +6123,13 @@ export class AzitGameService {
             });
 
             const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
-            const kainHits = results.filter((r) => r.mercCode === AZIT_GACHA_CONFIG.specialMercCode).length;
+            const kainHits = results.filter((r) => r.mercCode === 'merc-kain').length;
+            const jupiterHits = results.filter((r) => r.mercCode === 'merc-jupiter').length;
             const starUps = results.filter((r) => r.outcome === 'star_up').length;
             const newHits = results.filter((r) => r.outcome === 'new').length;
             const summaryParts: string[] = [];
             if (kainHits > 0) summaryParts.push(`☀️ 스페셜 용병 카인 ×${kainHits} 획득`);
+            if (jupiterHits > 0) summaryParts.push(`🪐 스페셜 용병 쥬피터 ×${jupiterHits} 획득`);
             if (newHits > 0) summaryParts.push(`신규 합류 ${newHits}명`);
             if (starUps > 0) summaryParts.push(`성급 승급 ${starUps}회`);
 
