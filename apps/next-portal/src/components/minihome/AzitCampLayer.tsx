@@ -5,38 +5,57 @@ import type {
     AzitExpeditionRecord,
     AzitFullGameState,
     AzitMercCode,
-    AzitMercenaryRecord,
 } from '@/types/azit-game.types';
 import { formatCountdownLabel, formatDurationCompact } from '@/types/azit-game.types';
 import { getMercRoleBadge, getMercSpriteMeta } from '@/data/azitCharacterAssets';
 import { AzitBattlefieldCanvas } from '@/components/minihome/AzitBattlefieldCanvas';
 
-const ORIGIN_X = 400;
-const ORIGIN_Y = 236;
-const TILE_W = 66;
-const TILE_H = 33;
-
-const MERC_CAMP_COORDS: Array<{ gridX: number; gridY: number }> = [
-    { gridX: 1.5, gridY: 3.4 },
-    { gridX: 3.5, gridY: 2.3 },
-    { gridX: 1.9, gridY: 5.5 },
-    { gridX: 3.5, gridY: 5.2 },
-    { gridX: 5.9, gridY: 3.6 },
-    { gridX: 5.2, gridY: 4.7 },
-    { gridX: 4.3, gridY: 3.1 },
+const CAMP_COURTYARD_SLOTS: ReadonlyArray<{ x: number; y: number; scale: number }> = [
+    { x: 425, y: 492, scale: 0.86 },
+    { x: 555, y: 486, scale: 0.86 },
+    { x: 895, y: 492, scale: 0.86 },
+    { x: 355, y: 562, scale: 0.94 },
+    { x: 500, y: 556, scale: 0.94 },
+    { x: 645, y: 562, scale: 0.94 },
+    { x: 790, y: 558, scale: 0.94 },
+    { x: 940, y: 566, scale: 0.94 },
+    { x: 430, y: 636, scale: 1.02 },
+    { x: 585, y: 640, scale: 1.02 },
+    { x: 740, y: 634, scale: 1.02 },
+    { x: 895, y: 642, scale: 1.02 },
 ];
 
-type CampDepthEntity =
-    | { kind: 'dummy'; depth: number }
-    | { kind: 'campfire'; depth: number }
-    | { kind: 'target'; depth: number }
-    | {
-          kind: 'mercenary';
-          depth: number;
-          merc: AzitMercenaryRecord;
-          idx: number;
-          coord: { gridX: number; gridY: number };
-      };
+const RAIN_DROPS: ReadonlyArray<{ x: number; y: number }> = [
+    { x: 140, y: 60 },
+    { x: 260, y: 120 },
+    { x: 380, y: 45 },
+    { x: 510, y: 95 },
+    { x: 630, y: 50 },
+    { x: 760, y: 110 },
+    { x: 890, y: 70 },
+    { x: 1020, y: 130 },
+    { x: 1140, y: 65 },
+    { x: 200, y: 240 },
+    { x: 450, y: 210 },
+    { x: 700, y: 250 },
+    { x: 960, y: 220 },
+    { x: 1180, y: 260 },
+];
+
+const SNOW_FLAKES: ReadonlyArray<{ x: number; y: number; r: number }> = [
+    { x: 150, y: 75, r: 4 },
+    { x: 290, y: 140, r: 3.5 },
+    { x: 430, y: 65, r: 4.5 },
+    { x: 570, y: 125, r: 3.5 },
+    { x: 710, y: 80, r: 4 },
+    { x: 850, y: 145, r: 4.5 },
+    { x: 990, y: 70, r: 3.5 },
+    { x: 1130, y: 130, r: 4 },
+    { x: 220, y: 260, r: 3.5 },
+    { x: 490, y: 235, r: 4 },
+    { x: 780, y: 270, r: 3.5 },
+    { x: 1060, y: 245, r: 4 },
+];
 
 interface MercTrainingAnimState {
     dx: number;
@@ -401,66 +420,37 @@ function renderMercSkillFx(mercCode: AzitMercCode, anim: MercTrainingAnimState, 
     }
 }
 
-function getIsoCenter(gridX: number, gridY: number): { x: number; y: number } {
-    const x = ORIGIN_X + (gridX - gridY) * (TILE_W / 2);
-    const y = ORIGIN_Y + (gridX + gridY + 1) * (TILE_H / 2);
-    return { x, y };
-}
-
-function getIsoTilePolygon(gridX: number, gridY: number): string {
-    const topX = ORIGIN_X + (gridX - gridY) * (TILE_W / 2);
-    const topY = ORIGIN_Y + (gridX + gridY) * (TILE_H / 2);
-    return `${topX},${topY} ${topX + TILE_W / 2},${topY + TILE_H / 2} ${topX},${topY + TILE_H} ${topX - TILE_W / 2},${topY + TILE_H / 2}`;
-}
-
-export type CampNodeType = 'tent' | 'portal' | 'tower';
-
-interface AzitCampIsoSceneProps {
+export interface AzitCampPanoramaSceneProps {
     gameState: AzitFullGameState;
     nowMs: number;
-    selectedNode: CampNodeType | null;
-    onSelectNode: (node: CampNodeType) => void;
+    isNightWeather: boolean;
+    isRainWeather: boolean;
+    isSnowWeather: boolean;
+    isActing: boolean;
+    onOpenMercModal: () => void;
+    onOpenExpeditionModal: () => void;
+    onOpenTower: () => void;
+    onOpenMercDetail: (mercCode: AzitMercCode) => void;
+    onClaimExpedition: (expeditionId: number) => Promise<boolean>;
     onEnterIndoor: () => void;
     onEnterKitchen: () => void;
 }
 
-export const AzitCampIsoScene: React.FC<AzitCampIsoSceneProps> = ({
+export const AzitCampPanoramaScene: React.FC<AzitCampPanoramaSceneProps> = ({
     gameState,
     nowMs,
-    selectedNode,
-    onSelectNode,
+    isNightWeather,
+    isRainWeather,
+    isSnowWeather,
+    isActing,
+    onOpenMercModal,
+    onOpenExpeditionModal,
+    onOpenTower,
+    onOpenMercDetail,
+    onClaimExpedition,
     onEnterIndoor,
     onEnterKitchen,
 }) => {
-    const wallH = 110;
-    const floorThick = 18;
-    const top = { x: ORIGIN_X, y: ORIGIN_Y };
-    const right = { x: ORIGIN_X + 8 * (TILE_W / 2), y: ORIGIN_Y + 8 * (TILE_H / 2) };
-    const bottom = { x: ORIGIN_X, y: ORIGIN_Y + 8 * TILE_H };
-    const left = { x: ORIGIN_X - 8 * (TILE_W / 2), y: ORIGIN_Y + 8 * (TILE_H / 2) };
-
-    const mercCatalogMap = useMemo(() => {
-        const map = new Map<string, { name: string; emoji: string; role: string; combatRole?: string }>();
-        gameState.catalog.mercenaries.forEach((m) =>
-            map.set(m.mercCode, {
-                name: m.name,
-                emoji: m.emoji,
-                role: m.role,
-                combatRole: m.combatRole,
-            })
-        );
-        return map;
-    }, [gameState.catalog.mercenaries]);
-
-    const tentPos = getIsoCenter(1.7, 1.9);
-    const portalPos = getIsoCenter(5.6, 1.9);
-    const dummyPos = getIsoCenter(2.3, 2.9);
-    const targetPos = getIsoCenter(4.8, 2.7);
-    const firePos = getIsoCenter(3.7, 3.7);
-    const exitIndoorPos = getIsoCenter(0.9, 6.2);
-    const towerPos = getIsoCenter(3.9, 6.4);
-    const goKitchenPos = getIsoCenter(6.3, 5.9);
-
     const [animSec, setAnimSec] = useState<number>(0);
 
     useEffect(() => {
@@ -478,764 +468,442 @@ export const AzitCampIsoScene: React.FC<AzitCampIsoSceneProps> = ({
         return () => cancelAnimationFrame(rafId);
     }, []);
 
-    const hasMeleeTrainee = useMemo(
-        () =>
-            gameState.mercenaries.some(
-                (m) =>
-                    m.status === 'idle' &&
-                    (m.mercCode === 'merc-leo' ||
-                        m.mercCode === 'merc-garr' ||
-                        m.mercCode === 'merc-aria' ||
-                        m.mercCode === 'merc-kain')
-            ),
+    const mercCatalogMap = useMemo(() => {
+        const map = new Map<string, { name: string; emoji: string; role: string; combatRole?: string }>();
+        gameState.catalog.mercenaries.forEach((m) =>
+            map.set(m.mercCode, {
+                name: m.name,
+                emoji: m.emoji,
+                role: m.role,
+                combatRole: m.combatRole,
+            })
+        );
+        return map;
+    }, [gameState.catalog.mercenaries]);
+
+    const idleMercs = useMemo(
+        () => gameState.mercenaries.filter((m) => m.status === 'idle'),
         [gameState.mercenaries]
     );
-    const hasRangedTrainee = useMemo(
-        () =>
-            gameState.mercenaries.some(
-                (m) => m.status === 'idle' && (m.mercCode === 'merc-rina' || m.mercCode === 'merc-kael')
-            ),
+    const deadCount = useMemo(
+        () => gameState.mercenaries.filter((m) => m.status === 'dead').length,
         [gameState.mercenaries]
     );
 
-    const completedCount = gameState.activeExpeditions.filter((e) => e.endsAtMs <= nowMs).length;
+    const completedExp = gameState.activeExpeditions.filter((e) => e.endsAtMs <= nowMs);
+    const completedCount = completedExp.length;
     const runningCount = gameState.activeExpeditions.length;
-    const nextFinishExp = gameState.activeExpeditions[0] || null;
+    const nextFinishExp =
+        gameState.activeExpeditions
+            .filter((e) => e.endsAtMs > nowMs)
+            .sort((a, b) => a.endsAtMs - b.endsAtMs)[0] || null;
+    const highestClearedFloor = gameState.tower?.highestClearedFloor ?? 0;
 
-    const campDepthEntities = useMemo<CampDepthEntity[]>(() => {
-        const entities: CampDepthEntity[] = [
-            { kind: 'dummy', depth: 5.2 },
-            { kind: 'campfire', depth: 7.4 },
-            { kind: 'target', depth: 7.5 },
-        ];
-        gameState.mercenaries.forEach((merc, idx) => {
-            const coord = MERC_CAMP_COORDS[idx] || MERC_CAMP_COORDS[0];
-            entities.push({
-                kind: 'mercenary',
-                depth: coord.gridX + coord.gridY,
+    const placedIdleMercs = useMemo(() => {
+        return idleMercs
+            .slice(0, CAMP_COURTYARD_SLOTS.length)
+            .map((merc, idx) => ({
                 merc,
                 idx,
-                coord,
-            });
-        });
-        return entities.sort((a, b) => a.depth - b.depth);
-    }, [gameState.mercenaries]);
+                slot: CAMP_COURTYARD_SLOTS[idx],
+            }))
+            .sort((a, b) => a.slot.y - b.slot.y);
+    }, [idleMercs]);
 
     return (
-        <g>
-            {/* 야영지 목재 성책 뒷벽 */}
-            <polygon
-                points={`${left.x},${left.y} ${top.x},${top.y} ${top.x},${top.y - wallH} ${left.x},${left.y - wallH}`}
-                fill="#78350f"
-                stroke="#451a03"
-                strokeWidth="1.4"
-            />
-            <polygon
-                points={`${top.x},${top.y} ${right.x},${right.y} ${right.x},${right.y - wallH} ${top.x},${top.y - wallH}`}
-                fill="#92400e"
-                stroke="#451a03"
-                strokeWidth="1.4"
-            />
-            <polygon
-                points={`${left.x},${left.y - wallH} ${top.x},${top.y - wallH} ${top.x},${top.y - wallH - 12} ${left.x},${left.y - wallH - 12}`}
-                fill="#334155"
-            />
-            <polygon
-                points={`${top.x},${top.y - wallH} ${right.x},${right.y - wallH} ${right.x},${right.y - wallH - 12} ${top.x},${top.y - wallH - 12}`}
-                fill="#1e293b"
-            />
-
-            {/* 캠프 현판 */}
-            <g transform={`translate(${top.x - 115}, ${top.y - 54}) skewY(-26.5)`}>
-                <rect x="-56" y="-14" width="112" height="24" rx="6" fill="#1e1b4b" stroke="#a5b4fc" strokeWidth="1.4" />
-                <text x="0" y="2" textAnchor="middle" fill="#e0e7ff" fontSize="9.8" fontWeight="900">
-                    ⚔️ VERA GUILD CAMP
-                </text>
-            </g>
-
-            {/* 바닥 두께 */}
-            <polygon
-                points={`${left.x},${left.y} ${bottom.x},${bottom.y} ${bottom.x},${bottom.y + floorThick} ${left.x},${left.y + floorThick}`}
-                fill="#475569"
-            />
-            <polygon
-                points={`${bottom.x},${bottom.y} ${right.x},${right.y} ${right.x},${right.y + floorThick} ${bottom.x},${bottom.y + floorThick}`}
-                fill="#334155"
-            />
-
-            {/* 8x8 석재 광장 & 캠프 잔디 타일 */}
-            {Array.from({ length: 8 }).map((_, gy) =>
-                Array.from({ length: 8 }).map((__, gx) => {
-                    const isStoneCenter = gx >= 2 && gx <= 5 && gy >= 2 && gy <= 5;
-                    const isAlt = (gx + gy) % 2 === 0;
-                    const fill = isStoneCenter
-                        ? isAlt
-                            ? '#cbd5e1'
-                            : '#94a3b8'
-                        : isAlt
-                          ? '#86efac'
-                          : '#4ade80';
-                    const stroke = isStoneCenter ? '#64748b' : '#22c55e';
-                    return (
-                        <polygon
-                            key={`camp-tile-${gx}-${gy}`}
-                            points={getIsoTilePolygon(gx, gy)}
-                            fill={fill}
-                            stroke={stroke}
-                            strokeWidth="0.7"
-                        />
-                    );
-                })
-            )}
-
-            {/* 좌측 상단: 용병 길드 텐트 */}
-            <g
-                data-camp-node="tent"
-                transform={`translate(${tentPos.x}, ${tentPos.y})`}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectNode('tent');
-                }}
-                className="cursor-pointer"
-            >
-                {selectedNode === 'tent' && (
-                    <ellipse
-                        cx="0"
-                        cy="4"
-                        rx="54"
-                        ry="25"
-                        fill="rgba(99, 102, 241, 0.24)"
-                        stroke="#6366f1"
-                        strokeWidth="2.5"
-                    />
-                )}
-                <polygon points="-46,4 0,-56 46,4 0,18" fill="#4f46e5" stroke="#312e81" strokeWidth="1.8" />
-                <polygon points="0,-56 46,4 0,18" fill="#4338ca" />
-                <polygon points="-14,13 0,-22 14,13" fill="#1e1b4b" />
-                <line x1="0" y1="-56" x2="0" y2="-74" stroke="#facc15" strokeWidth="2.5" />
-                <polygon points="0,-74 24,-67 0,-60" fill="#f59e0b" />
-                <rect x="-48" y="-94" width="96" height="20" rx="10" fill="rgba(49, 46, 129, 0.94)" stroke="#c7d2fe" strokeWidth="1.2" />
-                <text x="0" y="-81" textAnchor="middle" fill="#ffffff" fontSize="9.5" fontWeight="900">
-                    🛡️ 용병 길드 ({gameState.mercenaries.length}/{gameState.profile.limits.maxMercs})
-                </text>
-            </g>
-
-            {/* 우측 상단: 몬스터 원정 차원 관문 */}
-            <g
-                data-camp-node="portal"
-                transform={`translate(${portalPos.x}, ${portalPos.y})`}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectNode('portal');
-                }}
-                className="cursor-pointer"
-            >
-                {selectedNode === 'portal' && (
-                    <ellipse
-                        cx="0"
-                        cy="4"
-                        rx="52"
-                        ry="24"
-                        fill="rgba(244, 63, 94, 0.24)"
-                        stroke="#f43f5e"
-                        strokeWidth="2.5"
-                    />
-                )}
-                <ellipse cx="0" cy="4" rx="40" ry="16" fill="#334155" stroke="#0f172a" strokeWidth="1.5" />
-                {/* 석재 아치 기둥 */}
-                <path
-                    d="M-32,4 L-32,-44 A32,32 0 0,1 32,-44 L32,4"
-                    fill="none"
-                    stroke="#64748b"
-                    strokeWidth="12"
-                    strokeLinecap="round"
-                />
-                {/* 포탈 내부 오라 */}
-                <ellipse
-                    cx="0"
-                    cy="-24"
-                    rx="22"
-                    ry="32"
-                    fill={completedCount > 0 ? '#f59e0b' : runningCount > 0 ? '#7c3aed' : '#0ea5e9'}
-                    opacity="0.82"
-                />
-                <ellipse cx="0" cy="-24" rx="13" ry="20" fill="#ffffff" opacity="0.45" />
-                <text x="0" y="-20" textAnchor="middle" fontSize="16">
-                    {completedCount > 0 ? '🏆' : runningCount > 0 ? '⚔️' : '🌀'}
-                </text>
-
-                <rect
-                    x="-50"
-                    y="-96"
-                    width="100"
-                    height="20"
-                    rx="10"
-                    fill={
-                        completedCount > 0
-                            ? '#f59e0b'
-                            : runningCount > 0
-                              ? 'rgba(109, 40, 217, 0.94)'
-                              : 'rgba(225, 29, 72, 0.94)'
+        <div className="relative w-full rounded-2xl overflow-hidden bg-slate-950 border border-slate-200/90 shadow-lg flex flex-col">
+            {/* 2D 와이드 파노라마 RPG 베이스캠프 스테이지 */}
+            <div className="relative w-full aspect-[16/10] sm:aspect-[16/9] min-h-[290px] sm:min-h-[400px] lg:min-h-[460px] overflow-hidden select-none">
+                <img
+                    src={
+                        isNightWeather
+                            ? '/images/minihome/azit/camp-bg-night.png'
+                            : '/images/minihome/azit/camp-bg-day.png'
                     }
-                    stroke="#ffffff"
-                    strokeWidth="1.2"
+                    alt="베라 용병 베이스캠프 배경"
+                    className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
                 />
-                <text
-                    x="0"
-                    y="-83"
-                    textAnchor="middle"
-                    fill={completedCount > 0 ? '#0f172a' : '#ffffff'}
-                    fontSize="9.5"
-                    fontWeight="900"
+
+                {/* 상·하단 HUD 가독성 그라디언트 */}
+                <div className="absolute inset-x-0 top-0 h-20 bg-gradient-to-b from-slate-950/55 to-transparent pointer-events-none" />
+                <div className="absolute inset-x-0 bottom-0 h-20 bg-gradient-to-t from-slate-950/70 to-transparent pointer-events-none" />
+
+                {/* 좌측 상단 플로팅 네비게이션 바 */}
+                <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-4 z-20 flex flex-wrap items-center gap-1.5">
+                    <span className="px-2.5 py-1 rounded-full bg-slate-950/80 backdrop-blur-xs border border-indigo-400/50 text-indigo-100 text-[10.5px] font-black tracking-wide shadow-md">
+                        ⚔️ VERA CAMP
+                    </span>
+                    <button
+                        type="button"
+                        onClick={onEnterIndoor}
+                        className="px-2.5 py-1 rounded-full bg-white/90 hover:bg-white text-slate-800 border border-white/80 text-[10.5px] font-black shadow-md cursor-pointer transition-all active:scale-95"
+                    >
+                        🏠 실내
+                    </button>
+                    <button
+                        type="button"
+                        onClick={onEnterKitchen}
+                        className="px-2.5 py-1 rounded-full bg-amber-50/95 hover:bg-white text-orange-800 border border-amber-200/80 text-[10.5px] font-black shadow-md cursor-pointer transition-all active:scale-95"
+                    >
+                        👨‍🍳 주방
+                    </button>
+                </div>
+
+                {/* SVG 오버레이: 날씨 · 모닥불 불티 · 대기 용병 훈련/스킬 FX */}
+                <svg
+                    viewBox="0 0 1280 720"
+                    preserveAspectRatio="xMidYMid slice"
+                    className="absolute inset-0 w-full h-full pointer-events-none z-10"
+                    aria-hidden="true"
                 >
-                    {completedCount > 0
-                        ? `🏆 전리품 수령 (${completedCount})`
-                        : nextFinishExp
-                          ? `⚔️ 원정 ${formatCountdownLabel(nextFinishExp.endsAtMs, nowMs)}`
-                          : '⚔️ 몬스터 원정 출발'}
-                </text>
-            </g>
+                    {/* 모닥불 불티 파티클 (화덕 중앙 좌표 x:746, y:396) */}
+                    <g transform="translate(746, 396)">
+                        {[0, 1, 2, 3, 4, 5].map((eIdx) => {
+                            const ep = (animSec * 0.75 + eIdx * 0.16) % 1;
+                            const ex = Math.sin(animSec * 3.6 + eIdx * 1.5) * (8 + ep * 12);
+                            const ey = -14 - ep * 65;
+                            return (
+                                <circle
+                                    key={`pano-ember-${eIdx}`}
+                                    cx={ex}
+                                    cy={ey}
+                                    r={2.8 - ep * 1.6}
+                                    fill={eIdx % 2 === 0 ? '#fde047' : '#fb923c'}
+                                    opacity={Math.sin(ep * Math.PI) * 0.9}
+                                />
+                            );
+                        })}
+                    </g>
 
-            {/* 훈련장 오브제 · 모닥불 · 고용 용병들 Z-depth 통합 배치 */}
-            {campDepthEntities.map((entity) => {
-                if (entity.kind === 'dummy') {
-                    const hitPulse = hasMeleeTrainee ? Math.max(0, Math.sin(animSec * 5.2)) : 0;
-                    const wobble = hasMeleeTrainee ? Math.sin(animSec * 16) * hitPulse * 6.5 : 0;
-                    return (
-                        <g
-                            key="camp-training-dummy"
-                            data-camp-training-dummy="true"
-                            transform={`translate(${dummyPos.x}, ${dummyPos.y})`}
-                        >
-                            <ellipse cx="0" cy="4" rx="16" ry="7.5" fill="rgba(15, 23, 42, 0.22)" />
-                            <g transform={`rotate(${wobble} 0 2)`}>
-                                {/* 나무 지지대 & 가로 팔 */}
-                                <rect x="-3" y="-38" width="6" height="40" rx="2" fill="#78350f" stroke="#451a03" strokeWidth="1" />
-                                <rect x="-15" y="-29" width="30" height="5" rx="2.5" fill="#92400e" stroke="#451a03" strokeWidth="1" />
-                                {/* 짚단 몸통 */}
-                                <rect x="-9" y="-36" width="18" height="22" rx="6" fill="#f59e0b" stroke="#92400e" strokeWidth="1.2" />
-                                <line x1="-8" y1="-26" x2="8" y2="-26" stroke="#78350f" strokeWidth="2" />
-                                {/* 머리 & 훈련 투구 */}
-                                <circle cx="0" cy="-44" r="7.5" fill="#fde68a" stroke="#92400e" strokeWidth="1.2" />
-                                <path d="M-8,-45 A8,7 0 0,1 8,-45 Z" fill="#64748b" stroke="#1e293b" strokeWidth="1.1" />
-                                {/* 나무 방패 장식 */}
-                                <ellipse cx="-10" cy="-24" rx="5.5" ry="7" fill="#b45309" stroke="#451a03" strokeWidth="1.2" />
-                            </g>
-                            {hasMeleeTrainee && hitPulse > 0.72 && (
-                                <g transform="translate(-8, -32)" opacity={(hitPulse - 0.72) * 3.5}>
-                                    <line x1="-6" y1="-6" x2="2" y2="2" stroke="#fde047" strokeWidth="2" strokeLinecap="round" />
-                                    <line x1="-8" y1="2" x2="2" y2="-4" stroke="#fb923c" strokeWidth="2" strokeLinecap="round" />
-                                    <circle cx="-2" cy="-2" r="3" fill="#fef08a" />
-                                </g>
-                            )}
-                        </g>
-                    );
-                }
-
-                if (entity.kind === 'target') {
-                    const hitWave = hasRangedTrainee ? Math.max(0, Math.sin(animSec * 3.8 + 0.8)) : 0;
-                    const shake = hasRangedTrainee && hitWave > 0.8 ? Math.sin(animSec * 32) * 2.5 : 0;
-                    return (
-                        <g
-                            key="camp-archery-target"
-                            data-camp-archery-target="true"
-                            transform={`translate(${targetPos.x + shake}, ${targetPos.y})`}
-                        >
-                            <ellipse cx="0" cy="4" rx="16" ry="7.5" fill="rgba(15, 23, 42, 0.22)" />
-                            {/* 나무 삼각대 */}
-                            <line x1="-10" y1="3" x2="0" y2="-36" stroke="#78350f" strokeWidth="3.2" strokeLinecap="round" />
-                            <line x1="10" y1="3" x2="0" y2="-36" stroke="#92400e" strokeWidth="3.2" strokeLinecap="round" />
-                            {/* 동심원 과녁 */}
-                            <circle cx="0" cy="-26" r="14" fill="#ef4444" stroke="#7f1d1d" strokeWidth="1.4" />
-                            <circle cx="0" cy="-26" r="9.5" fill="#ffffff" />
-                            <circle cx="0" cy="-26" r="5" fill="#ef4444" />
-                            <circle cx="0" cy="-26" r="2.2" fill="#facc15" />
-                            {/* 꽂힌 화살 */}
-                            <line x1="-14" y1="-34" x2="-1" y2="-26" stroke="#fde68a" strokeWidth="1.8" strokeLinecap="round" />
-                            <polygon points="-14,-34 -18,-37 -12,-36" fill="#22c55e" />
-                            {hasRangedTrainee && hitWave > 0.8 && (
-                                <g transform="translate(-2, -26)" opacity={(hitWave - 0.8) * 5}>
-                                    <circle cx="0" cy="0" r="6" fill="none" stroke="#fde047" strokeWidth="1.8" />
-                                    <text x="8" y="-12" fontSize="10" textAnchor="middle">
-                                        🎯
-                                    </text>
-                                </g>
-                            )}
-                        </g>
-                    );
-                }
-
-                if (entity.kind === 'campfire') {
-                    const flameSway = Math.sin(animSec * 7.5);
-                    const flameScaleY = 1 + Math.sin(animSec * 9.5) * 0.14;
-                    const glowR = 32 + Math.sin(animSec * 5) * 3;
-                    return (
-                        <g key="camp-central-fire" transform={`translate(${firePos.x}, ${firePos.y})`}>
-                            <ellipse cx="0" cy="3" rx={glowR} ry={glowR * 0.45} fill="rgba(251, 146, 60, 0.22)" />
-                            <ellipse cx="0" cy="4" rx="28" ry="13" fill="#475569" stroke="#1e293b" strokeWidth="1.5" />
-                            <ellipse cx="0" cy="2" rx="20" ry="9" fill="#334155" />
-                            <line x1="-14" y1="3" x2="14" y2="-1" stroke="#78350f" strokeWidth="5" strokeLinecap="round" />
-                            <line x1="-12" y1="-2" x2="12" y2="5" stroke="#92400e" strokeWidth="5" strokeLinecap="round" />
-                            <g transform={`scale(${1 + flameSway * 0.06}, ${flameScaleY}) skewX(${flameSway * 4})`}>
-                                <path d="M-9,0 C-10,-16 0,-26 0,-30 C6,-18 12,-14 9,0 Z" fill="#f97316" />
-                                <path d="M-5,0 C-5,-11 0,-18 0,-21 C4,-12 6,-9 5,0 Z" fill="#facc15" />
-                            </g>
-                            {/* 떠오르는 모닥불 불티 5개 */}
-                            {[0, 1, 2, 3, 4].map((eIdx) => {
-                                const ep = (animSec * 0.85 + eIdx * 0.2) % 1;
-                                const ex = Math.sin(animSec * 4 + eIdx * 1.4) * (5 + ep * 7);
-                                const ey = -16 - ep * 36;
+                    {/* 비 날씨 빗줄기 */}
+                    {isRainWeather && (
+                        <g stroke="#7dd3fc" strokeWidth="2.2" strokeLinecap="round" opacity="0.68">
+                            {RAIN_DROPS.map((drop, dIdx) => {
+                                const fall = ((animSec * 240 + dIdx * 37) % 180) - 40;
                                 return (
-                                    <circle
-                                        key={`campfire-ember-${eIdx}`}
-                                        cx={ex}
-                                        cy={ey}
-                                        r={2.2 - ep * 1.3}
-                                        fill={eIdx % 2 === 0 ? '#fde047' : '#fb923c'}
-                                        opacity={Math.sin(ep * Math.PI)}
+                                    <line
+                                        key={`pano-rain-${dIdx}`}
+                                        x1={drop.x - fall * 0.22}
+                                        y1={drop.y + fall}
+                                        x2={drop.x - fall * 0.22 - 7}
+                                        y2={drop.y + fall + 20}
                                     />
                                 );
                             })}
                         </g>
-                    );
-                }
+                    )}
 
-                const { merc, idx, coord } = entity;
-                const pos = getIsoCenter(coord.gridX, coord.gridY);
-                const meta = mercCatalogMap.get(merc.mercCode);
-                const sprite = getMercSpriteMeta(merc.mercCode) ?? getMercSpriteMeta('merc-leo');
-                const shadowRx = sprite?.shadowRx ?? 21;
-                const shadowRy = sprite?.shadowRy ?? 9.5;
-                const accentRingColor = sprite?.accentRingColor ?? '#3b82f6';
-                const spriteUrl = sprite?.spriteUrl ?? '/images/minihome/azit/merc-leo.png';
-                const spriteWidth = sprite?.spriteWidth ?? 86;
-                const spriteHeight = sprite?.spriteHeight ?? 86;
-                const spriteOffsetY = sprite?.spriteOffsetY ?? 10;
-                const isDead = merc.status === 'dead';
-                const isOut = merc.status === 'expedition';
-                const trainAnim = isOut || isDead
-                    ? { dx: 0, dy: 0, tiltDeg: 0, isBurst: false, burstPhase: 0 }
-                    : computeMercTrainingAnim(merc.mercCode, animSec, idx);
-
-                return (
-                    <g
-                        key={`merc-iso-${merc.mercCode}`}
-                        transform={`translate(${pos.x}, ${pos.y})`}
-                        opacity={isDead ? 0.42 : isOut ? 0.48 : 1}
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectNode('tent');
-                        }}
-                        className="cursor-pointer"
-                    >
-                        <ellipse
-                            cx="0"
-                            cy="5"
-                            rx={shadowRx}
-                            ry={shadowRy}
-                            fill={isDead ? 'rgba(153, 27, 27, 0.32)' : 'rgba(15, 23, 42, 0.26)'}
-                        />
-                        {isDead && (
-                            <ellipse
-                                cx="0"
-                                cy="5"
-                                rx={shadowRx + 5}
-                                ry={shadowRy + 2.5}
-                                fill="none"
-                                stroke="#dc2626"
-                                strokeWidth="1.6"
-                                strokeDasharray="4 3"
-                                opacity="0.85"
-                            />
-                        )}
-                        {trainAnim.isBurst && (
-                            <ellipse
-                                cx="0"
-                                cy="5"
-                                rx={shadowRx + 4 + Math.sin(animSec * 7) * 1.5}
-                                ry={shadowRy + 2 + Math.sin(animSec * 7) * 0.6}
-                                fill="none"
-                                stroke={accentRingColor}
-                                strokeWidth="1.5"
-                                opacity="0.65"
-                            />
-                        )}
-                        <g transform={`translate(${trainAnim.dx}, ${trainAnim.dy}) rotate(${trainAnim.tiltDeg} 0 -18)`}>
-                            <image
-                                href={spriteUrl}
-                                x={-spriteWidth / 2}
-                                y={-spriteHeight + spriteOffsetY}
-                                width={spriteWidth}
-                                height={spriteHeight}
-                                preserveAspectRatio="xMidYMax meet"
-                            />
+                    {/* 눈 날씨 눈송이 */}
+                    {isSnowWeather && (
+                        <g fill="#ffffff" stroke="#bae6fd" strokeWidth="1" opacity="0.88">
+                            {SNOW_FLAKES.map((flake, sIdx) => {
+                                const drift = ((animSec * 45 + sIdx * 29) % 140) - 30;
+                                const sway = Math.sin(animSec * 1.8 + sIdx) * 8;
+                                return (
+                                    <circle
+                                        key={`pano-snow-${sIdx}`}
+                                        cx={flake.x + sway}
+                                        cy={flake.y + drift}
+                                        r={flake.r}
+                                    />
+                                );
+                            })}
                         </g>
-                        {!isOut && !isDead && renderMercSkillFx(merc.mercCode, trainAnim, animSec)}
-                        {isDead && (
-                            <g transform={`translate(0, ${-spriteHeight + spriteOffsetY - 8})`}>
-                                <rect
-                                    x="-32"
-                                    y="-9"
-                                    width="64"
-                                    height="15"
-                                    rx="7.5"
-                                    fill="#dc2626"
-                                    stroke="#ffffff"
-                                    strokeWidth="1"
+                    )}
+
+                    {/* 광장 대기 중(idle) 용병들만 겹침 없이 배치 */}
+                    {placedIdleMercs.map(({ merc, idx, slot }) => {
+                        const meta = mercCatalogMap.get(merc.mercCode);
+                        const sprite =
+                            getMercSpriteMeta(merc.mercCode) ?? getMercSpriteMeta('merc-leo');
+                        const shadowRx = (sprite?.shadowRx ?? 21) * 1.25;
+                        const shadowRy = (sprite?.shadowRy ?? 9.5) * 1.25;
+                        const accentRingColor = sprite?.accentRingColor ?? '#3b82f6';
+                        const spriteUrl =
+                            sprite?.spriteUrl ?? '/images/minihome/azit/merc-leo.png';
+                        const spriteWidth = (sprite?.spriteWidth ?? 86) * 1.28;
+                        const spriteHeight = (sprite?.spriteHeight ?? 86) * 1.28;
+                        const spriteOffsetY = (sprite?.spriteOffsetY ?? 10) * 1.25;
+                        const trainAnim = computeMercTrainingAnim(merc.mercCode, animSec, idx);
+                        const roleBadge = getMercRoleBadge(
+                            merc.combatRole ?? meta?.combatRole ?? meta?.role ?? merc.mercCode
+                        );
+                        const shortName = meta?.name || merc.mercCode;
+
+                        return (
+                            <g
+                                key={`pano-merc-${merc.mercCode}`}
+                                transform={`translate(${slot.x}, ${slot.y}) scale(${slot.scale})`}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    onOpenMercDetail(merc.mercCode);
+                                }}
+                                className="pointer-events-auto cursor-pointer group"
+                            >
+                                <ellipse
+                                    cx="0"
+                                    cy="6"
+                                    rx={shadowRx}
+                                    ry={shadowRy}
+                                    fill="rgba(15, 23, 42, 0.34)"
                                 />
-                                <text x="0" y="1.5" textAnchor="middle" fill="#ffffff" fontSize="8.2" fontWeight="900">
-                                    💀 부활 필요
-                                </text>
-                            </g>
-                        )}
-                        {isOut && (
-                            <g transform={`translate(0, ${-spriteHeight + spriteOffsetY - 8})`}>
-                                <rect
-                                    x="-26"
-                                    y="-9"
-                                    width="52"
-                                    height="15"
-                                    rx="7.5"
-                                    fill="#7c3aed"
-                                    stroke="#ffffff"
-                                    strokeWidth="1"
-                                />
-                                <text x="0" y="1.5" textAnchor="middle" fill="#ffffff" fontSize="8.2" fontWeight="900">
-                                    ⚔️ 출정 중
-                                </text>
-                            </g>
-                        )}
-                        {(() => {
-                            const roleBadge = getMercRoleBadge(
-                                merc.combatRole ?? meta?.combatRole ?? meta?.role ?? merc.mercCode
-                            );
-                            return (
-                                <>
+                                {trainAnim.isBurst && (
+                                    <ellipse
+                                        cx="0"
+                                        cy="6"
+                                        rx={shadowRx + 5 + Math.sin(animSec * 7) * 1.8}
+                                        ry={shadowRy + 2.5 + Math.sin(animSec * 7) * 0.7}
+                                        fill="none"
+                                        stroke={accentRingColor}
+                                        strokeWidth="1.8"
+                                        opacity="0.7"
+                                    />
+                                )}
+                                <g
+                                    transform={`translate(${trainAnim.dx}, ${trainAnim.dy}) rotate(${trainAnim.tiltDeg} 0 -22)`}
+                                >
+                                    <image
+                                        href={spriteUrl}
+                                        x={-spriteWidth / 2}
+                                        y={-spriteHeight + spriteOffsetY}
+                                        width={spriteWidth}
+                                        height={spriteHeight}
+                                        preserveAspectRatio="xMidYMax meet"
+                                    />
+                                </g>
+                                {renderMercSkillFx(merc.mercCode, trainAnim, animSec)}
+
+                                {/* 초슬림 단일 1줄 이름표 */}
+                                <g transform="translate(0, 14)">
                                     <rect
-                                        x="-56"
-                                        y="11"
-                                        width="112"
-                                        height="17"
-                                        rx="8.5"
-                                        fill={isDead ? '#991b1b' : isOut ? '#7c3aed' : 'rgba(15, 23, 42, 0.88)'}
+                                        x="-48"
+                                        y="0"
+                                        width="96"
+                                        height="19"
+                                        rx="9.5"
+                                        fill="rgba(15, 23, 42, 0.86)"
                                         stroke="rgba(255, 255, 255, 0.35)"
-                                        strokeWidth="0.8"
+                                        strokeWidth="0.9"
                                     />
                                     <circle
-                                        cx="-46"
-                                        cy="19.5"
-                                        r="3.2"
+                                        cx="-37"
+                                        cy="9.5"
+                                        r="3.4"
                                         fill={roleBadge.accentHex}
                                         stroke="#ffffff"
                                         strokeWidth="0.8"
                                     />
-                                    <text x="3" y="22.5" textAnchor="middle" fill="#ffffff" fontSize="8.2" fontWeight="800">
-                                        {isDead
-                                            ? `💀 ${meta?.name || merc.mercCode} (불능)`
-                                            : isOut
-                                              ? `⚔️ ${roleBadge.displayLabel ?? roleBadge.label} 원정 중`
-                                              : `${roleBadge.displayLabel ?? roleBadge.label}·${meta?.name || merc.mercCode} ${merc.starLevel ?? 1}★ Lv.${merc.level}`}
+                                    <text
+                                        x="4"
+                                        y="12.5"
+                                        textAnchor="middle"
+                                        fill="#f8fafc"
+                                        fontSize="10"
+                                        fontWeight="800"
+                                    >
+                                        {shortName} Lv.{merc.level}
                                     </text>
-                                </>
-                            );
-                        })()}
-                    </g>
-                );
-            })}
-
-            {gameState.mercenaries.length === 0 && (
-                <g
-                    transform={`translate(${getIsoCenter(2.1, 4.4).x}, ${getIsoCenter(2.1, 4.4).y})`}
-                    onClick={(e) => {
-                        e.stopPropagation();
-                        onSelectNode('tent');
-                    }}
-                    className="cursor-pointer"
-                >
-                    <ellipse cx="0" cy="4" rx="22" ry="9" fill="rgba(15, 23, 42, 0.2)" />
-                    <rect x="-4" y="-26" width="8" height="28" fill="#78350f" />
-                    <rect x="-56" y="-56" width="112" height="32" rx="8" fill="#eef2ff" stroke="#4f46e5" strokeWidth="2" />
-                    <text x="0" y="-42" textAnchor="middle" fill="#312e81" fontSize="9.5" fontWeight="900">
-                        🛡️ 영입된 용병이 없습니다
-                    </text>
-                    <text x="0" y="-30" textAnchor="middle" fill="#4f46e5" fontSize="8.8" fontWeight="800">
-                        텐트 클릭해 첫 용병 영입 →
-                    </text>
-                </g>
-            )}
-
-            {/* 좌측 하단: 실내 아지트 복귀 */}
-            <g
-                transform={`translate(${exitIndoorPos.x}, ${exitIndoorPos.y})`}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onEnterIndoor();
-                }}
-                className="cursor-pointer"
-            >
-                <ellipse cx="0" cy="4" rx="40" ry="12" fill="#c7d2fe" stroke="#4f46e5" strokeWidth="1.4" />
-                <rect x="-44" y="-12" width="88" height="20" rx="10" fill="#4338ca" stroke="#e0e7ff" strokeWidth="1.2" />
-                <text x="0" y="1.5" textAnchor="middle" fill="#ffffff" fontSize="9.2" fontWeight="900">
-                    🏠 실내 아지트 복귀
-                </text>
-            </g>
-
-            {/* 우측 하단: 주방 이동 */}
-            <g
-                transform={`translate(${goKitchenPos.x}, ${goKitchenPos.y})`}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onEnterKitchen();
-                }}
-                className="cursor-pointer"
-            >
-                <ellipse cx="0" cy="4" rx="42" ry="12" fill="#fed7aa" stroke="#ea580c" strokeWidth="1.4" />
-                <rect x="-46" y="-12" width="92" height="20" rx="10" fill="#c2410c" stroke="#ffedd5" strokeWidth="1.2" />
-                <text x="0" y="1.5" textAnchor="middle" fill="#ffffff" fontSize="9.2" fontWeight="900">
-                    👨‍🍳 도시락 조리하기
-                </text>
-            </g>
-
-            {/* 중앙 하단: 베라의 탑 입구 첨탑 */}
-            <g
-                data-camp-node="tower"
-                transform={`translate(${towerPos.x}, ${towerPos.y})`}
-                onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectNode('tower');
-                }}
-                className="cursor-pointer"
-            >
-                {selectedNode === 'tower' && (
-                    <ellipse
-                        cx="0"
-                        cy="4"
-                        rx="44"
-                        ry="17"
-                        fill="rgba(99, 102, 241, 0.28)"
-                        stroke="#818cf8"
-                        strokeWidth="2.4"
-                    />
-                )}
-                <ellipse cx="0" cy="4" rx="28" ry="11" fill="#312e81" stroke="#a5b4fc" strokeWidth="1.3" />
-                <polygon points="-14,2 -10,-36 10,-36 14,2" fill="#4338ca" stroke="#1e1b4b" strokeWidth="1.3" />
-                <polygon points="-12,-36 0,-52 12,-36" fill="#6366f1" stroke="#e0e7ff" strokeWidth="1.1" />
-                <circle cx="0" cy="-22" r="6" fill="#38bdf8" opacity="0.9" />
-                <rect x="-54" y="-74" width="108" height="19" rx="9.5" fill="rgba(49, 46, 129, 0.94)" stroke="#c7d2fe" strokeWidth="1.1" />
-                <text x="0" y="-61.5" textAnchor="middle" fill="#ffffff" fontSize="9" fontWeight="900">
-                    🏰 베라의 탑 ({gameState.tower?.highestClearedFloor ?? 0}/200F)
-                </text>
-            </g>
-        </g>
-    );
-};
-
-interface CampActionBubbleProps {
-    node: CampNodeType;
-    gameState: AzitFullGameState;
-    nowMs: number;
-    isZoomed: boolean;
-    isActing: boolean;
-    onClose: () => void;
-    onOpenMercModal: () => void;
-    onOpenExpeditionModal: () => void;
-    onClaimExpedition: (expeditionId: number) => Promise<boolean>;
-    onOpenTower?: () => void;
-}
-
-export const CampActionBubble: React.FC<CampActionBubbleProps> = ({
-    node,
-    gameState,
-    nowMs,
-    isZoomed,
-    isActing,
-    onClose,
-    onOpenMercModal,
-    onOpenExpeditionModal,
-    onClaimExpedition,
-    onOpenTower,
-}) => {
-    const posClass = isZoomed
-        ? 'top-14 left-1/2 -translate-x-1/2'
-        : node === 'tent'
-          ? 'bottom-[46%] left-[44%] -translate-x-1/2'
-          : node === 'tower'
-            ? 'bottom-[24%] left-1/2 -translate-x-1/2'
-            : 'bottom-[46%] left-[64%] -translate-x-1/2';
-
-    const idleMercs = gameState.mercenaries.filter((m) => m.status === 'idle');
-    const deadMercs = gameState.mercenaries.filter((m) => m.status === 'dead');
-    const idlePower = idleMercs.reduce((sum, m) => sum + m.power, 0);
-    const completedExp = gameState.activeExpeditions.filter((e) => e.endsAtMs <= nowMs);
-    const canDispatchMore =
-        gameState.activeExpeditions.length < gameState.profile.limits.maxActiveExpeditions;
-    const highestClearedFloor = gameState.tower?.highestClearedFloor ?? 0;
-
-    return (
-        <div
-            data-camp-bubble="true"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-            className={`absolute z-30 ${posClass} w-[248px] sm:w-[276px] bg-slate-900/95 backdrop-blur-md text-white rounded-2xl border-2 border-indigo-400/90 shadow-2xl p-3 space-y-2.5`}
-        >
-            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-slate-700/80">
-                <span className="text-xs font-black text-indigo-200">
-                    {node === 'tent'
-                        ? '🛡️ 용병 길드 텐트'
-                        : node === 'tower'
-                          ? '🏰 베라의 탑 (200F)'
-                          : '🌀 몬스터 원정 관문'}
-                </span>
-                <button
-                    type="button"
-                    onClick={onClose}
-                    aria-label="말풍선 닫기"
-                    className="w-5 h-5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-300 hover:text-white text-xs font-black flex items-center justify-center cursor-pointer"
-                >
-                    ×
-                </button>
-            </div>
-
-            {node === 'tent' ? (
-                <div className="space-y-2">
-                    <div className="p-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-xs space-y-1">
-                        <div className="flex justify-between font-bold">
-                            <span className="text-slate-300">보유 용병</span>
-                            <span className="text-indigo-300 font-black">
-                                {gameState.mercenaries.length}/{gameState.profile.limits.maxMercs}명 (대기 {idleMercs.length})
-                            </span>
-                        </div>
-                        <div className="flex justify-between font-bold">
-                            <span className="text-slate-300">대기 전투력</span>
-                            <span className="text-amber-300 font-black">⚔️ {idlePower.toLocaleString()}</span>
-                        </div>
-                        {gameState.mercenaries.length > 0 && (
-                            <div className="pt-1 flex flex-wrap gap-1 border-t border-slate-700/70">
-                                {gameState.mercenaries.map((m) => {
-                                    const def = gameState.catalog.mercenaries.find((c) => c.mercCode === m.mercCode);
-                                    const b = getMercRoleBadge(m.combatRole ?? def?.combatRole ?? def?.role ?? m.mercCode);
-                                    return (
-                                        <span
-                                            key={`bubble-merc-${m.mercCode}`}
-                                            className={`px-1.5 py-0.2 rounded text-[9.5px] font-black ${b.bgClass} ${b.textClass}`}
-                                        >
-                                            {b.displayLabel ?? b.label} {def?.name ?? m.mercCode}
-                                        </span>
-                                    );
-                                })}
-                            </div>
-                        )}
-                        {deadMercs.length > 0 && (
-                            <div className="pt-1 flex justify-between items-center font-black text-rose-300 border-t border-slate-700/70">
-                                <span>전투불능 용병</span>
-                                <span className="px-1.5 py-0.5 rounded bg-rose-600/80 text-white text-[10px]">
-                                    💀 {deadMercs.length}명 부활 필요
-                                </span>
-                            </div>
-                        )}
-                    </div>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            onClose();
-                            onOpenMercModal();
-                        }}
-                        className="w-full py-2 px-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black cursor-pointer"
-                    >
-                        {deadMercs.length > 0
-                            ? '💀 부활 아이템·용병 길드 열기'
-                            : '🛡️ 용병·스킬·그룹 길드 열기'}
-                    </button>
-                </div>
-            ) : node === 'tower' ? (
-                <div className="space-y-2">
-                    <div className="p-2.5 rounded-xl bg-slate-800/90 border border-slate-700 text-xs space-y-1">
-                        <div className="flex justify-between font-bold">
-                            <span className="text-slate-300">최고 정복 층</span>
-                            <span className="text-indigo-300 font-black font-mono">
-                                {highestClearedFloor} / 200F
-                            </span>
-                        </div>
-                        <div className="flex justify-between font-bold">
-                            <span className="text-slate-300">누적 정복</span>
-                            <span className="text-emerald-300 font-black font-mono">
-                                {gameState.tower?.totalClears ?? 0}회
-                            </span>
-                        </div>
-                        <div className="pt-1 border-t border-slate-700/70 text-[10px] font-bold text-emerald-300">
-                            🛡️ 패배 시 사망 패널티 없이 전원 회복
-                        </div>
-                    </div>
-                    {onOpenTower && (
-                        <button
-                            type="button"
-                            onClick={() => {
-                                onClose();
-                                onOpenTower();
-                            }}
-                            className="w-full py-2 px-3 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black cursor-pointer"
-                        >
-                            🏰 베라의 탑 입장하기
-                        </button>
-                    )}
-                </div>
-            ) : (
-                <div className="space-y-2">
-                    {completedExp.map((exp) => {
-                        const zone = gameState.catalog.zones.find((z) => z.zoneId === exp.zoneId);
-                        return (
-                            <button
-                                key={`camp-bubble-claim-${exp.id}`}
-                                type="button"
-                                disabled={isActing}
-                                onClick={async () => {
-                                    const ok = await onClaimExpedition(exp.id);
-                                    if (ok) onClose();
-                                }}
-                                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-xs font-black cursor-pointer disabled:opacity-50"
-                            >
-                                🏆 [{zone?.emoji} {zone?.name}] 귀환 정산하기!
-                            </button>
+                                </g>
+                            </g>
                         );
                     })}
+                </svg>
 
-                    {gameState.activeExpeditions
-                        .filter((e) => e.endsAtMs > nowMs)
-                        .map((exp) => {
-                            const zone = gameState.catalog.zones.find((z) => z.zoneId === exp.zoneId);
-                            return (
-                                <div
-                                    key={`camp-bubble-run-${exp.id}`}
-                                    className="px-2.5 py-2 rounded-xl bg-violet-950/70 border border-violet-500/50 text-[11px] flex items-center justify-between"
-                                >
-                                    <span className="font-bold text-violet-200 truncate">
-                                        {zone?.emoji} {zone?.name}
-                                    </span>
-                                    <span className="font-mono font-black text-amber-300 shrink-0">
-                                        {formatCountdownLabel(exp.endsAtMs, nowMs)}
-                                    </span>
-                                </div>
-                            );
-                        })}
+                {/* 건물 인터랙티브 핫스팟 1: 좌측 용병 길드홀 */}
+                <button
+                    type="button"
+                    data-camp-node="tent"
+                    onClick={onOpenMercModal}
+                    className="group absolute left-[2%] top-[12%] w-[31%] h-[58%] z-20 cursor-pointer flex items-end justify-center pb-2 focus:outline-none"
+                    title="용병 길드 열기"
+                >
+                    <span className="px-2.5 sm:px-3 py-1 rounded-full bg-slate-950/85 group-hover:bg-indigo-600 backdrop-blur-xs border border-indigo-300/70 text-white text-[10px] sm:text-xs font-black shadow-lg transition-all group-hover:scale-105 flex items-center gap-1.5 whitespace-nowrap">
+                        <span>🛡️ 용병 길드</span>
+                        <span className="px-1.5 py-0.2 rounded-full bg-indigo-500/40 text-indigo-100 font-mono text-[9.5px]">
+                            {gameState.mercenaries.length}/{gameState.profile.limits.maxMercs}
+                        </span>
+                        {deadCount > 0 && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[9px] font-black">
+                                💀{deadCount}
+                            </span>
+                        )}
+                    </span>
+                </button>
 
-                    {canDispatchMore ? (
+                {/* 건물 인터랙티브 핫스팟 2: 우측 원경 베라의 탑 */}
+                <button
+                    type="button"
+                    data-camp-node="tower"
+                    onClick={onOpenTower}
+                    className="group absolute left-[69%] top-[9%] w-[15%] h-[36%] z-20 cursor-pointer flex items-end justify-center pb-1 focus:outline-none"
+                    title="베라의 탑 입장"
+                >
+                    <span className="px-2.5 py-1 rounded-full bg-slate-950/85 group-hover:bg-cyan-600 backdrop-blur-xs border border-cyan-300/70 text-white text-[10px] sm:text-[11px] font-black shadow-lg transition-all group-hover:scale-105 whitespace-nowrap">
+                        🏰 베라의 탑 {highestClearedFloor}/200F
+                    </span>
+                </button>
+
+                {/* 건물 인터랙티브 핫스팟 3: 우측 중경 원정 차원 관문 (+ 완료 시 1클릭 정산) */}
+                <div className="absolute left-[79%] top-[34%] w-[19%] h-[42%] z-20 flex flex-col items-center justify-end pb-1 pointer-events-none">
+                    {completedCount > 0 && (
                         <button
                             type="button"
-                            onClick={() => {
-                                onClose();
-                                onOpenExpeditionModal();
+                            disabled={isActing}
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                if (completedExp[0]) {
+                                    onClaimExpedition(completedExp[0].id);
+                                }
                             }}
-                            className="w-full py-2 px-3 rounded-xl bg-rose-500 hover:bg-rose-400 text-white text-xs font-black cursor-pointer"
+                            className="pointer-events-auto mb-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-amber-400 to-orange-500 hover:from-amber-300 hover:to-orange-400 text-slate-950 text-[10px] sm:text-[11px] font-black shadow-lg border border-white/80 cursor-pointer whitespace-nowrap disabled:opacity-50 transition-transform hover:scale-105"
                         >
-                            ⚔️ 새 몬스터 토벌 출정하기
+                            🏆 전리품 정산 ({completedCount})
                         </button>
-                    ) : (
-                        <div className="text-center text-[11px] font-bold text-slate-400 py-1">
-                            최대 원정대({gameState.profile.limits.maxActiveExpeditions}팀) 모두 출정 중입니다.
+                    )}
+                    <button
+                        type="button"
+                        data-camp-node="portal"
+                        onClick={onOpenExpeditionModal}
+                        className="group pointer-events-auto w-full flex-1 cursor-pointer flex items-end justify-center focus:outline-none"
+                        title="몬스터 토벌 원정 열기"
+                    >
+                        <span
+                            className={`px-2.5 sm:px-3 py-1 rounded-full backdrop-blur-xs border text-[10px] sm:text-xs font-black shadow-lg transition-all group-hover:scale-105 whitespace-nowrap ${
+                                runningCount > 0
+                                    ? 'bg-violet-950/90 group-hover:bg-violet-700 border-violet-300/80 text-white'
+                                    : 'bg-slate-950/85 group-hover:bg-rose-600 border-rose-300/75 text-white'
+                            }`}
+                        >
+                            {nextFinishExp
+                                ? `⚔️ 원정 ${runningCount}/${gameState.profile.limits.maxActiveExpeditions} · ${formatCountdownLabel(nextFinishExp.endsAtMs, nowMs)}`
+                                : runningCount > 0
+                                  ? `🏆 원정 귀환 대기 (${completedCount})`
+                                  : '🌀 몬스터 원정'}
+                        </span>
+                    </button>
+                </div>
+
+                {/* 광장 Empty State 안내 (보유 0명 또는 전원 출정/사망) */}
+                {gameState.mercenaries.length === 0 ? (
+                    <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none p-4">
+                        <div className="pointer-events-auto px-5 py-4 rounded-2xl bg-slate-950/85 backdrop-blur-md border border-indigo-400/60 text-center space-y-2 shadow-2xl max-w-xs">
+                            <p className="text-xs sm:text-sm font-black text-white">
+                                🛡️ 영입된 용병이 없습니다
+                            </p>
+                            <p className="text-[11px] font-semibold text-slate-300">
+                                용병 길드에서 첫 동료를 영입하고 몬스터 토벌에 나서보세요!
+                            </p>
+                            <button
+                                type="button"
+                                onClick={onOpenMercModal}
+                                className="px-4 py-1.5 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-black cursor-pointer"
+                            >
+                                용병 길드 열기 →
+                            </button>
                         </div>
+                    </div>
+                ) : (
+                    idleMercs.length === 0 && (
+                        <div className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none">
+                            <span
+                                className={`px-3.5 py-1.5 rounded-full backdrop-blur-md border text-[11px] font-black shadow-lg whitespace-nowrap ${
+                                    deadCount > 0
+                                        ? 'bg-rose-950/90 border-rose-400/70 text-rose-100'
+                                        : 'bg-violet-950/90 border-violet-400/70 text-violet-100'
+                                }`}
+                            >
+                                {deadCount > 0
+                                    ? `💀 부활이 필요한 용병 ${deadCount}명 · 아래 목록에서 선택`
+                                    : '⚔️ 전체 용병단 원정 출정 중'}
+                            </span>
+                        </div>
+                    )
+                )}
+            </div>
+
+            {/* 하단 전체 보유 용병 미니 초상화 HUD 스트립 */}
+            <div className="bg-slate-900/95 border-t border-slate-700/80 px-3 py-2 flex items-center gap-2.5">
+                <span className="text-[11px] font-black text-indigo-200 shrink-0 hidden sm:inline">
+                    🛡️ 용병단 ({gameState.mercenaries.length}/{gameState.profile.limits.maxMercs})
+                </span>
+
+                <div className="flex-1 min-w-0 flex items-center gap-1.5 overflow-x-auto py-0.5">
+                    {gameState.mercenaries.length === 0 ? (
+                        <span className="text-[11px] font-bold text-slate-400">
+                            영입된 용병이 없습니다.
+                        </span>
+                    ) : (
+                        gameState.mercenaries.map((merc) => {
+                            const meta = mercCatalogMap.get(merc.mercCode);
+                            const sprite =
+                                getMercSpriteMeta(merc.mercCode) ?? getMercSpriteMeta('merc-leo');
+                            const roleBadge = getMercRoleBadge(
+                                merc.combatRole ?? meta?.combatRole ?? meta?.role ?? merc.mercCode
+                            );
+                            const isDead = merc.status === 'dead';
+                            const isOut = merc.status === 'expedition';
+                            return (
+                                <button
+                                    key={`camp-strip-${merc.mercCode}`}
+                                    type="button"
+                                    onClick={() => onOpenMercDetail(merc.mercCode)}
+                                    className={`px-2 py-1 rounded-xl border flex items-center gap-1.5 shrink-0 cursor-pointer transition-all hover:scale-[1.02] ${
+                                        isDead
+                                            ? 'bg-rose-950/80 border-rose-500/60 text-rose-100 hover:bg-rose-900/80'
+                                            : isOut
+                                              ? 'bg-violet-950/75 border-violet-500/50 text-violet-100 hover:bg-violet-900/75'
+                                              : 'bg-slate-800/90 border-slate-600/70 text-slate-100 hover:border-indigo-400'
+                                    }`}
+                                    title={`${meta?.name ?? merc.mercCode} 상세정보`}
+                                >
+                                    <img
+                                        src={
+                                            sprite?.spriteUrl ?? '/images/minihome/azit/merc-leo.png'
+                                        }
+                                        alt={meta?.name ?? merc.mercCode}
+                                        className={`w-7 h-7 rounded-lg bg-slate-950/70 p-0.5 object-contain shrink-0 ${
+                                            isDead ? 'grayscale opacity-70' : ''
+                                        }`}
+                                    />
+                                    <div className="text-left leading-tight">
+                                        <div className="text-[10.5px] font-black flex items-center gap-1">
+                                            <span>{meta?.name ?? merc.mercCode}</span>
+                                            <span className="text-amber-300 font-mono text-[9.5px]">
+                                                ★{merc.starLevel ?? 1}
+                                            </span>
+                                        </div>
+                                        <div className="text-[9.5px] font-bold flex items-center gap-1">
+                                            <span className="text-slate-300">
+                                                {roleBadge.displayLabel ?? roleBadge.label} Lv.
+                                                {merc.level}
+                                            </span>
+                                            <span
+                                                className={
+                                                    isDead
+                                                        ? 'text-rose-300 font-black'
+                                                        : isOut
+                                                          ? 'text-violet-300 font-black'
+                                                          : 'text-emerald-300 font-black'
+                                                }
+                                            >
+                                                {isDead ? '· 부활' : isOut ? '· 출정' : '· 대기'}
+                                            </span>
+                                        </div>
+                                    </div>
+                                </button>
+                            );
+                        })
                     )}
                 </div>
-            )}
+
+                <button
+                    type="button"
+                    onClick={onOpenMercModal}
+                    className="px-2.5 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-black shrink-0 cursor-pointer transition-colors"
+                >
+                    🛡️ 길드
+                </button>
+            </div>
         </div>
     );
 };

@@ -17,6 +17,7 @@ import {
     MinihomeGardenControlPanel,
 } from '@/components/minihome/MinihomeGardenLayer';
 import type {
+    AzitMercCode,
     AzitTowerBattleResponse,
     AzitZoneType,
     FarmerActionLog,
@@ -30,10 +31,8 @@ import {
     KitchenStoveActionBubble,
 } from '@/components/minihome/AzitKitchenLayer';
 import {
-    AzitCampIsoScene,
+    AzitCampPanoramaScene,
     AzitCampControlPanel,
-    CampActionBubble,
-    type CampNodeType,
 } from '@/components/minihome/AzitCampLayer';
 import { AzitGameModals, type AzitModalKind } from '@/components/minihome/AzitGameModals';
 import { AzitTowerModal, type TowerLaunchContext } from '@/components/minihome/AzitTowerModal';
@@ -167,7 +166,7 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
     const [activeZone, setActiveZone] = useState<AzitZoneType>('indoor');
     const [openBubblePlotIndex, setOpenBubblePlotIndex] = useState<number | null>(null);
     const [openKitchenSlotIndex, setOpenKitchenSlotIndex] = useState<number | null>(null);
-    const [openCampNode, setOpenCampNode] = useState<CampNodeType | null>(null);
+    const [campDetailMercCode, setCampDetailMercCode] = useState<AzitMercCode | null>(null);
     const [activeAzitModal, setActiveAzitModal] = useState<AzitModalKind>(null);
     const [isTowerModalOpen, setIsTowerModalOpen] = useState<boolean>(false);
     const [towerBattleSession, setTowerBattleSession] = useState<TowerBattleSession | null>(null);
@@ -231,19 +230,18 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
             setOpenKitchenSlotIndex(null);
         }
         if (isEditMode || activeZone !== 'camp') {
-            setOpenCampNode(null);
+            setCampDetailMercCode(null);
             setIsTowerModalOpen(false);
             setTowerBattleSession(null);
         }
     }, [isEditMode, activeZone]);
 
     useEffect(() => {
-        if (openBubblePlotIndex === null && openKitchenSlotIndex === null && openCampNode === null) return;
+        if (openBubblePlotIndex === null && openKitchenSlotIndex === null) return;
         const handleKeyDown = (e: KeyboardEvent) => {
             if (e.key === 'Escape') {
                 setOpenBubblePlotIndex(null);
                 setOpenKitchenSlotIndex(null);
-                setOpenCampNode(null);
             }
         };
         const handlePointerDown = (e: PointerEvent) => {
@@ -251,10 +249,8 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
             if (!(target instanceof Element)) return;
             if (target.closest('[data-garden-bubble="true"]') || target.closest('[data-garden-plot]')) return;
             if (target.closest('[data-kitchen-bubble="true"]') || target.closest('[data-kitchen-stove]')) return;
-            if (target.closest('[data-camp-bubble="true"]') || target.closest('[data-camp-node]')) return;
             setOpenBubblePlotIndex(null);
             setOpenKitchenSlotIndex(null);
-            setOpenCampNode(null);
         };
         document.addEventListener('keydown', handleKeyDown);
         document.addEventListener('pointerdown', handlePointerDown);
@@ -262,7 +258,7 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
             document.removeEventListener('keydown', handleKeyDown);
             document.removeEventListener('pointerdown', handlePointerDown);
         };
-    }, [openBubblePlotIndex, openKitchenSlotIndex, openCampNode]);
+    }, [openBubblePlotIndex, openKitchenSlotIndex]);
 
     const { weather } = useWeather();
     const avatarSim = useAvatarLifeSim({ layout, isEditMode, activeZone, forcedGardenAction });
@@ -1131,6 +1127,7 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
                 }}
             >
                 {/* 좌측 상단: 무손실 스마트 줌 컨트롤러 (100% ~ 200% 안전 배율 제한 + 아바타 클로즈업) */}
+                {!(activeZone === 'camp' && !isEditMode && isOwner && azitGame?.state) && (
                 <div className="absolute top-2.5 left-2.5 sm:top-3.5 sm:left-4 z-10 flex items-center gap-1.5">
                     <div className="inline-flex items-center bg-white/92 backdrop-blur-xs border border-slate-200/90 rounded-full p-0.5 shadow-2xs">
                         <button
@@ -1183,11 +1180,12 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
                         </span>
                     )}
                 </div>
+                )}
 
                 {/* 실시간 외부 날씨 배지 (포털 날씨 위젯 100% 연동) */}
                 {weather && (
                     <div
-                        className={`absolute top-2.5 right-2.5 sm:top-3.5 sm:right-4 z-10 px-2.5 py-1 rounded-full border shadow-2xs backdrop-blur-xs flex items-center gap-1.5 text-[11px] font-extrabold transition-colors ${
+                        className={`absolute top-2.5 right-2.5 sm:top-3.5 sm:right-4 z-30 px-2.5 py-1 rounded-full border shadow-2xs backdrop-blur-xs flex items-center gap-1.5 text-[11px] font-extrabold transition-colors ${
                             isNightWeather
                                 ? 'bg-slate-900/85 text-slate-100 border-indigo-400/40'
                                 : isRainWeather
@@ -1203,6 +1201,25 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
                     </div>
                 )}
 
+                {activeZone === 'camp' && !isEditMode && isOwner && azitGame?.state ? (
+                    <div className="w-full">
+                        <AzitCampPanoramaScene
+                            gameState={azitGame.state}
+                            nowMs={azitGame.nowMs}
+                            isNightWeather={isNightWeather}
+                            isRainWeather={isRainWeather}
+                            isSnowWeather={isSnowWeather}
+                            isActing={azitGame.isActing}
+                            onOpenMercModal={() => setActiveAzitModal('mercs')}
+                            onOpenExpeditionModal={() => setActiveAzitModal('expedition')}
+                            onOpenTower={() => setIsTowerModalOpen(true)}
+                            onOpenMercDetail={(code) => setCampDetailMercCode(code)}
+                            onClaimExpedition={azitGame.claimExpedition}
+                            onEnterIndoor={() => setActiveZone('indoor')}
+                            onEnterKitchen={() => setActiveZone('kitchen')}
+                        />
+                    </div>
+                ) : (
                 <div className="relative w-full max-w-[676px] aspect-[610/505] mx-auto flex items-center justify-center">
                 <svg
                     viewBox={dynamicViewBox}
@@ -1626,15 +1643,6 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
                             onOpenChefModal={() => setActiveAzitModal('chefs')}
                             onOpenMarketModal={() => setActiveAzitModal('market')}
                         />
-                    ) : activeZone === 'camp' && isOwner && azitGame?.state ? (
-                        <AzitCampIsoScene
-                            gameState={azitGame.state}
-                            nowMs={azitGame.nowMs}
-                            selectedNode={openCampNode}
-                            onSelectNode={(node) => setOpenCampNode((prev) => (prev === node ? null : node))}
-                            onEnterIndoor={() => setActiveZone('indoor')}
-                            onEnterKitchen={() => setActiveZone('kitchen')}
-                        />
                     ) : (
                         <>
                             {/* ==================== 1. 3D 디오라마 외벽 두께 & 좌/우 벽면 ==================== */}
@@ -1994,23 +2002,8 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
                             onGoToGarden={() => setActiveZone('garden')}
                         />
                     )}
-
-                    {/* 용병 캠프 텐트/관문 클릭 시 출정/영입 액션 말풍선 */}
-                    {activeZone === 'camp' && !isEditMode && isOwner && azitGame?.state && openCampNode && (
-                        <CampActionBubble
-                            node={openCampNode}
-                            gameState={azitGame.state}
-                            nowMs={azitGame.nowMs}
-                            isZoomed={zoomLevel > 1}
-                            isActing={azitGame.isActing}
-                            onClose={() => setOpenCampNode(null)}
-                            onOpenMercModal={() => setActiveAzitModal('mercs')}
-                            onOpenExpeditionModal={() => setActiveAzitModal('expedition')}
-                            onClaimExpedition={azitGame.claimExpedition}
-                            onOpenTower={() => setIsTowerModalOpen(true)}
-                        />
-                    )}
                 </div>
+                )}
 
                 {/* 앞마당 텃밭 모드일 때 하단 안내·알림·일괄 관리·창고 현황 패널 */}
                 {activeZone === 'garden' && !isEditMode && (
@@ -2076,9 +2069,12 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
                             activeModal={activeAzitModal}
                             onCloseModal={() => setActiveAzitModal(null)}
                             gameState={azitGame.state}
+                            nowMs={azitGame.nowMs}
                             azitGame={azitGame}
                             onGoToKitchen={() => setActiveZone('kitchen')}
                             onOpenMercModal={() => setActiveAzitModal('mercs')}
+                            externalDetailMercCode={campDetailMercCode}
+                            onClearExternalDetailMercCode={() => setCampDetailMercCode(null)}
                         />
                         <AzitTowerModal
                             isOpen={isTowerModalOpen && towerBattleSession === null}
