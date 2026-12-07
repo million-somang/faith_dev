@@ -115,9 +115,10 @@ function calculateSaju(name: string, dateStr: string): { wood: number; fire: num
 }
 
 export default function MyPage() {
-    const { user, logout, isLoading, updateUser } = useAuth();
+    const { user, logout, isLoading, updateUser, clearSession } = useAuth();
     const router = useRouter();
     const azitRefreshRef = useRef<(() => void) | null>(null);
+    const authRedirectingRef = useRef<boolean>(false);
 
     const {
         profile: minihomeProfile,
@@ -343,6 +344,18 @@ export default function MyPage() {
         enabled: Boolean(user),
         onSyncState: handleSyncAzitToMypage,
         onToast: showMinihomeToast,
+        onUnauthorized: () => {
+            clearSession();
+            if (authRedirectingRef.current) return;
+            authRedirectingRef.current = true;
+            const currentPath =
+                typeof window !== 'undefined'
+                    ? `${window.location.pathname}${window.location.search}`
+                    : '/mypage';
+            window.setTimeout(() => {
+                router.push(`/login?redirect=${encodeURIComponent(currentPath)}`);
+            }, 900);
+        },
     });
 
     useEffect(() => {

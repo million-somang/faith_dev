@@ -1003,7 +1003,7 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
                                     )}
                                 </button>
 
-                                {isOwner && azitGame?.state && (
+                                {isOwner && azitGame && (
                                     <>
                                         <button
                                             type="button"
@@ -1041,16 +1041,32 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
                                 )}
                             </div>
 
-                            {isOwner && azitGame?.state ? (
-                                <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-xl bg-[#e8edf2]/80 text-[11px] text-[#64748b] font-bold">
-                                    {activeZone === 'indoor'
-                                        ? `가구 ${layout.placedItems.length}개`
-                                        : activeZone === 'garden'
-                                          ? `수확 누적 ${gardenState.totalHarvested}개`
-                                          : activeZone === 'kitchen'
-                                            ? `요리사 ${azitGame.state.chefs.length}명`
-                                            : `용병 ${azitGame.state.mercenaries.length}명`}
-                                </span>
+                            {isOwner && azitGame ? (
+                                azitGame.state ? (
+                                    <span className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-xl bg-[#e8edf2]/80 text-[11px] text-[#64748b] font-bold">
+                                        {activeZone === 'indoor'
+                                            ? `가구 ${layout.placedItems.length}개`
+                                            : activeZone === 'garden'
+                                              ? `수확 누적 ${gardenState.totalHarvested}개`
+                                              : activeZone === 'kitchen'
+                                                ? `요리사 ${azitGame.state.chefs.length}명`
+                                                : `용병 ${azitGame.state.mercenaries.length}명`}
+                                    </span>
+                                ) : azitGame.isLoading ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-[11px] text-amber-700 font-bold">
+                                        ⏳ 아지트 불러오는 중...
+                                    </span>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            void azitGame.refreshState();
+                                        }}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-[11px] text-rose-700 font-extrabold cursor-pointer transition-colors"
+                                    >
+                                        🔄 아지트 다시 불러오기
+                                    </button>
+                                )
                             ) : (
                                 (onOpenWarehouseModal || onOpenShopModal) && (
                                     <div className="flex flex-wrap items-center gap-1.5">
@@ -1201,7 +1217,36 @@ export const IsometricRoomCanvas: React.FC<IsometricRoomCanvasProps> = ({
                     </div>
                 )}
 
-                {activeZone === 'camp' && !isEditMode && isOwner && azitGame?.state ? (
+                {(activeZone === 'kitchen' || activeZone === 'camp') && !isEditMode && isOwner && !azitGame?.state ? (
+                    <div className="w-full aspect-[610/420] flex flex-col items-center justify-center gap-3 p-6 text-center">
+                        {azitGame?.isLoading ? (
+                            <>
+                                <div className="w-9 h-9 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin" />
+                                <p className="text-xs sm:text-sm font-extrabold text-slate-700">
+                                    {activeZone === 'kitchen' ? '👨‍🍳 아지트 주방' : '⚔️ 용병 캠프'} 데이터를 불러오는 중입니다...
+                                </p>
+                                <p className="text-[11px] font-semibold text-slate-500">
+                                    잠시만 기다려 주세요.
+                                </p>
+                            </>
+                        ) : (
+                            <>
+                                <p className="text-xs sm:text-sm font-extrabold text-slate-700">
+                                    {activeZone === 'kitchen' ? '👨‍🍳 아지트 주방' : '⚔️ 용병 캠프'} 정보를 아직 불러오지 못했습니다.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        void azitGame?.refreshState();
+                                    }}
+                                    className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm cursor-pointer transition-colors"
+                                >
+                                    🔄 다시 불러오기
+                                </button>
+                            </>
+                        )}
+                    </div>
+                ) : activeZone === 'camp' && !isEditMode && isOwner && azitGame?.state ? (
                     <div className="w-full">
                         <AzitCampPanoramaScene
                             gameState={azitGame.state}

@@ -46,24 +46,44 @@ interface UseAzitGameOptions {
 }
 
 const SESSION_EXPIRED_TOAST = '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.';
+const MAX_REFRESH_RETRIES = 2;
+const REFRESH_RETRY_DELAYS_MS = [1200, 2500] as const;
+
+let cachedAzitGameState: AzitFullGameState | null = null;
+let cachedClockOffsetMs = 0;
 
 export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController {
     const { enabled, onSyncState, onToast, onUnauthorized } = options;
 
-    const [state, setState] = useState<AzitFullGameState | null>(null);
+    const [state, setState] = useState<AzitFullGameState | null>(() =>
+        enabled ? cachedAzitGameState : null
+    );
     const [isLoading, setIsLoading] = useState<boolean>(false);
     const [isActing, setIsActing] = useState<boolean>(false);
-    const [nowMs, setNowMs] = useState<number>(() => Date.now());
+    const [nowMs, setNowMs] = useState<number>(() =>
+        enabled && cachedAzitGameState ? Date.now() + cachedClockOffsetMs : Date.now()
+    );
     const [lastBattleReport, setLastBattleReport] = useState<AzitBattleReport | null>(null);
 
     const onSyncRef = useRef(onSyncState);
     const onToastRef = useRef(onToast);
     const onUnauthorizedRef = useRef(onUnauthorized);
-    const clockOffsetRef = useRef<number>(0);
+    const clockOffsetRef = useRef<number>(
+        enabled && cachedAzitGameState ? cachedClockOffsetMs : 0
+    );
     const isActingRef = useRef<boolean>(false);
+    const retryTimerRef = useRef<number | null>(null);
+    const retryCountRef = useRef<number>(0);
     onSyncRef.current = onSyncState;
     onToastRef.current = onToast;
     onUnauthorizedRef.current = onUnauthorized;
+
+    const clearRetryTimer = useCallback(() => {
+        if (typeof window !== 'undefined' && retryTimerRef.current !== null) {
+            window.clearTimeout(retryTimerRef.current);
+            retryTimerRef.current = null;
+        }
+    }, []);
 
     const applyState = useCallback((nextState: AzitFullGameState) => {
         const normalizedState: AzitFullGameState = {
@@ -95,44 +115,86 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
         };
         if (typeof normalizedState.serverNowMs === 'number') {
             clockOffsetRef.current = normalizedState.serverNowMs - Date.now();
+            cachedClockOffsetMs = clockOffsetRef.current;
             setNowMs(normalizedState.serverNowMs);
         }
+        cachedAzitGameState = normalizedState;
         setState(normalizedState);
         onSyncRef.current?.(normalizedState.veraPoints, normalizedState.garden);
     }, []);
 
+    const fetchStateInternal = useCallback(
+        async (isAutoRetry = false): Promise<AzitFullGameState | null> => {
+            if (!enabled) return null;
+            if (!isAutoRetry) {
+                clearRetryTimer();
+                retryCountRef.current = 0;
+            }
+            setIsLoading(true);
+            try {
+                const res = await fetch('/api/azit-game/state', { credentials: 'include' });
+                if (res.status === 401) {
+                    clearRetryTimer();
+                    retryCountRef.current = 0;
+                    cachedAzitGameState = null;
+                    cachedClockOffsetMs = 0;
+                    onUnauthorizedRef.current?.();
+                    return null;
+                }
+                const json = (await res.json()) as AzitApiResponse<AzitFullGameState>;
+                if (!res.ok || !json.success || !json.data) {
+                    if (retryCountRef.current < MAX_REFRESH_RETRIES && typeof window !== 'undefined') {
+                        const delayMs = REFRESH_RETRY_DELAYS_MS[retryCountRef.current] ?? 2500;
+                        retryCountRef.current += 1;
+                        clearRetryTimer();
+                        retryTimerRef.current = window.setTimeout(() => {
+                            void fetchStateInternal(true);
+                        }, delayMs);
+                    }
+                    return null;
+                }
+                clearRetryTimer();
+                retryCountRef.current = 0;
+                applyState(json.data);
+                return json.data;
+            } catch (err) {
+                console.error('[useAzitGame] refresh error:', err);
+                if (retryCountRef.current < MAX_REFRESH_RETRIES && typeof window !== 'undefined') {
+                    const delayMs = REFRESH_RETRY_DELAYS_MS[retryCountRef.current] ?? 2500;
+                    retryCountRef.current += 1;
+                    clearRetryTimer();
+                    retryTimerRef.current = window.setTimeout(() => {
+                        void fetchStateInternal(true);
+                    }, delayMs);
+                }
+                return null;
+            } finally {
+                setIsLoading(false);
+            }
+        },
+        [enabled, applyState, clearRetryTimer]
+    );
+
     const refreshState = useCallback(async (): Promise<AzitFullGameState | null> => {
-        if (!enabled) return null;
-        setIsLoading(true);
-        try {
-            const res = await fetch('/api/azit-game/state', { credentials: 'include' });
-            if (res.status === 401) {
-                onUnauthorizedRef.current?.();
-                return null;
-            }
-            const json = (await res.json()) as AzitApiResponse<AzitFullGameState>;
-            if (!res.ok || !json.success || !json.data) {
-                return null;
-            }
-            applyState(json.data);
-            return json.data;
-        } catch (err) {
-            console.error('[useAzitGame] refresh error:', err);
-            return null;
-        } finally {
-            setIsLoading(false);
-        }
-    }, [enabled, applyState]);
+        return fetchStateInternal(false);
+    }, [fetchStateInternal]);
 
     useEffect(() => {
         if (!enabled) {
+            clearRetryTimer();
+            retryCountRef.current = 0;
             clockOffsetRef.current = 0;
+            cachedAzitGameState = null;
+            cachedClockOffsetMs = 0;
             setLastBattleReport(null);
             setState(null);
             return;
         }
         refreshState().catch(() => {});
-    }, [enabled, refreshState]);
+        return () => {
+            clearRetryTimer();
+        };
+    }, [enabled, refreshState, clearRetryTimer]);
 
     useEffect(() => {
         if (!enabled) return;
