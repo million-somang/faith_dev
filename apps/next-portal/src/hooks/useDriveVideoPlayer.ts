@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { useAuth } from '@/context/AuthContext';
 import type {
     DriveExplorerTab,
     DriveFilesListResponse,
@@ -127,6 +128,9 @@ export function isAudioMedia(mimeType?: string, fileName?: string): boolean {
 }
 
 export function useDriveVideoPlayer() {
+    const { user, isLoading: isAuthLoading } = useAuth();
+    const isLoggedInRef = useRef<boolean>(Boolean(user));
+    const driveTokenUnauthorizedRef = useRef<boolean>(false);
     const videoRef = useRef<HTMLVideoElement | null>(null);
     const playerContainerRef = useRef<HTMLDivElement | null>(null);
 
@@ -207,6 +211,13 @@ export function useDriveVideoPlayer() {
         url: '',
     });
     const resumeRetryTimersRef = useRef<number[]>([]);
+
+    useEffect(() => {
+        isLoggedInRef.current = Boolean(user);
+        if (user) {
+            driveTokenUnauthorizedRef.current = false;
+        }
+    }, [user]);
 
     useEffect(() => {
         playlistRef.current = playlist;
@@ -613,11 +624,19 @@ export function useDriveVideoPlayer() {
                 Boolean(accessTokenRef.current) &&
                 tokenExpiryRef.current > Date.now() + 2 * 60 * 1000;
 
+            if (!isLoggedInRef.current || driveTokenUnauthorizedRef.current) {
+                return hasFreshLocalToken ? accessTokenRef.current : '';
+            }
+
             try {
                 const res = await fetch(
                     `${API_BASE_URL}/api/user/drive/token${forceRefresh ? '?refresh=1' : ''}`,
                     { credentials: 'include' }
                 );
+                if (res.status === 401) {
+                    driveTokenUnauthorizedRef.current = true;
+                    return hasFreshLocalToken ? accessTokenRef.current : '';
+                }
                 if (!res.ok) {
                     return hasFreshLocalToken ? accessTokenRef.current : '';
                 }
@@ -885,7 +904,7 @@ export function useDriveVideoPlayer() {
 
     // 마운트 시 서버에 저장된 영구 연결 토큰 자동 복원 + 4분 주기 선제적 백그라운드 무음 리프레시
     useEffect(() => {
-        if (typeof window === 'undefined') return;
+        if (typeof window === 'undefined' || isAuthLoading || !user) return;
 
         // 1) 최초 마운트 시 서버에서 유효 토큰 & 재생목록 동기화
         refreshDriveTokenSilently(false);
@@ -901,7 +920,7 @@ export function useDriveVideoPlayer() {
         return () => {
             window.clearInterval(timer);
         };
-    }, [refreshDriveTokenSilently]);
+    }, [user, isAuthLoading, refreshDriveTokenSilently]);
 
     const requestGoogleDriveAuth = useCallback(
         async (forceSelectAccount: boolean) => {

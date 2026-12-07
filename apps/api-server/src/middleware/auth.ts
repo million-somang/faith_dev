@@ -16,18 +16,48 @@ export interface SessionUser {
     is_solar?: number | boolean | null
 }
 
+const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000
+const SESSION_TTL_SEC = 7 * 24 * 60 * 60
+const SESSION_SLIDING_THRESHOLD_MS = 6 * 24 * 60 * 60 * 1000
+const SESSION_EXPIRED_MESSAGE = '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.'
+
+function isHttpsRequest(c: Context): boolean {
+    return c.req.url.startsWith('https://') || c.req.header('x-forwarded-proto') === 'https'
+}
+
 export async function checkSession(c: Context): Promise<SessionUser | null> {
     try {
         const sessionId = getCookie(c, 'session_id')
         if (!sessionId) return null
 
         const res = await query(
-            "SELECT u.* FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.session_id = $1 AND s.expires_at > CURRENT_TIMESTAMP AND u.status = 'active'",
+            "SELECT u.*, s.expires_at AS session_expires_at FROM sessions s JOIN users u ON s.user_id = u.id WHERE s.session_id = $1 AND datetime(s.expires_at) > datetime('now') AND u.status = 'active'",
             [sessionId]
         )
 
         if (res.rows.length === 0) return null
-        return res.rows[0] as SessionUser
+
+        const row = res.rows[0] as SessionUser & { session_expires_at?: string }
+        const { session_expires_at: sessionExpiresAt, ...user } = row
+
+        const expiresAtMs = sessionExpiresAt ? Date.parse(sessionExpiresAt) : Number.NaN
+        if (!Number.isNaN(expiresAtMs) && expiresAtMs - Date.now() < SESSION_SLIDING_THRESHOLD_MS) {
+            try {
+                const nextExpiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString()
+                await query('UPDATE sessions SET expires_at = $1 WHERE session_id = $2', [nextExpiresAt, sessionId])
+                setCookie(c, 'session_id', sessionId, {
+                    maxAge: SESSION_TTL_SEC,
+                    httpOnly: true,
+                    secure: isHttpsRequest(c),
+                    sameSite: 'Lax',
+                    path: '/',
+                })
+            } catch {
+                // non-fatal sliding session refresh
+            }
+        }
+
+        return user as SessionUser
     } catch (error) {
         console.error('Session check error:', error)
         return null
@@ -42,26 +72,36 @@ export async function optionalAuth(c: Context, next: Next) {
 
 export async function requireAuth(c: Context, next: Next) {
     const user = await checkSession(c)
-    if (!user) return c.json({ success: false, message: 'Unauthorized' }, 401)
+    if (!user) {
+        return c.json(
+            {
+                success: false,
+                message: SESSION_EXPIRED_MESSAGE,
+                error: {
+                    code: 401,
+                    message: SESSION_EXPIRED_MESSAGE,
+                },
+            },
+            401
+        )
+    }
     c.set('user', user)
     await next()
 }
 
 export async function createSession(c: Context, userId: number): Promise<string> {
     const sessionId = crypto.randomUUID()
-    const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+    const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString()
 
     await query(
         'INSERT INTO sessions (session_id, user_id, expires_at) VALUES ($1, $2, $3)',
         [sessionId, userId, expiresAt]
     )
 
-    const isHttps = c.req.url.startsWith('https://') || c.req.header('x-forwarded-proto') === 'https';
-
     setCookie(c, 'session_id', sessionId, {
-        maxAge: 7 * 24 * 60 * 60,
+        maxAge: SESSION_TTL_SEC,
         httpOnly: true,
-        secure: isHttps, 
+        secure: isHttpsRequest(c),
         sameSite: 'Lax',
         path: '/'
     })

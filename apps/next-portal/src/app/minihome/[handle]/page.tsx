@@ -21,9 +21,10 @@ import {
 export default function MinihomePage() {
     const params = useParams();
     const router = useRouter();
-    const { user } = useAuth();
+    const { user, clearSession } = useAuth();
     const rawHandleParam = typeof params?.handle === 'string' ? params.handle : 'me';
     const azitRefreshRef = useRef<(() => void) | null>(null);
+    const authRedirectingRef = useRef<boolean>(false);
 
     const {
         profile,
@@ -82,6 +83,16 @@ export default function MinihomePage() {
         enabled: isOwner,
         onSyncState: syncAzitState,
         onToast: showToast,
+        onUnauthorized: () => {
+            clearSession();
+            if (authRedirectingRef.current) return;
+            authRedirectingRef.current = true;
+            const currentPath =
+                typeof window !== 'undefined' ? window.location.pathname : '/minihome/me';
+            window.setTimeout(() => {
+                router.push(`/login?redirect=${encodeURIComponent(currentPath)}`);
+            }, 900);
+        },
     });
 
     useEffect(() => {

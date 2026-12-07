@@ -30,6 +30,7 @@ interface AzitApiPayload {
 
 interface AzitApiResponse<T> {
     success: boolean;
+    message?: string;
     data?: T;
     error?: {
         code: number;
@@ -41,10 +42,13 @@ interface UseAzitGameOptions {
     enabled: boolean;
     onSyncState?: (veraPoints: number, garden?: MinihomeGardenState) => void;
     onToast?: (message: string) => void;
+    onUnauthorized?: () => void;
 }
 
+const SESSION_EXPIRED_TOAST = '로그인 세션이 만료되었습니다. 다시 로그인해 주세요.';
+
 export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController {
-    const { enabled, onSyncState, onToast } = options;
+    const { enabled, onSyncState, onToast, onUnauthorized } = options;
 
     const [state, setState] = useState<AzitFullGameState | null>(null);
     const [isLoading, setIsLoading] = useState<boolean>(false);
@@ -54,10 +58,12 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
 
     const onSyncRef = useRef(onSyncState);
     const onToastRef = useRef(onToast);
+    const onUnauthorizedRef = useRef(onUnauthorized);
     const clockOffsetRef = useRef<number>(0);
     const isActingRef = useRef<boolean>(false);
     onSyncRef.current = onSyncState;
     onToastRef.current = onToast;
+    onUnauthorizedRef.current = onUnauthorized;
 
     const applyState = useCallback((nextState: AzitFullGameState) => {
         const normalizedState: AzitFullGameState = {
@@ -100,6 +106,10 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
         setIsLoading(true);
         try {
             const res = await fetch('/api/azit-game/state', { credentials: 'include' });
+            if (res.status === 401) {
+                onUnauthorizedRef.current?.();
+                return null;
+            }
             const json = (await res.json()) as AzitApiResponse<AzitFullGameState>;
             if (!res.ok || !json.success || !json.data) {
                 return null;
@@ -152,6 +162,13 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
                     json = null;
                 }
 
+                if (res.status === 401) {
+                    const errMsg = json?.error?.message || json?.message || SESSION_EXPIRED_TOAST;
+                    onToastRef.current?.(`⚠️ ${errMsg}`);
+                    onUnauthorizedRef.current?.();
+                    return false;
+                }
+
                 if (!json) {
                     onToastRef.current?.('⚠️ 서버 응답이 지연되어 최신 아지트 상태를 다시 동기화합니다...');
                     await refreshState();
@@ -159,7 +176,7 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
                 }
 
                 if (!res.ok || !json.success || !json.data) {
-                    const errMsg = json.error?.message || '요청을 처리하지 못했습니다.';
+                    const errMsg = json.error?.message || json.message || '요청을 처리하지 못했습니다.';
                     onToastRef.current?.(`⚠️ ${errMsg}`);
                     if (res.status === 409 || res.status >= 502) {
                         await refreshState();
@@ -393,13 +410,19 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
                 } catch {
                     json = null;
                 }
+                if (res.status === 401) {
+                    const errMsg = json?.error?.message || json?.message || SESSION_EXPIRED_TOAST;
+                    onToastRef.current?.(`⚠️ ${errMsg}`);
+                    onUnauthorizedRef.current?.();
+                    return null;
+                }
                 if (!json) {
                     onToastRef.current?.('⚠️ 서버 응답이 지연되어 최신 상태를 동기화합니다...');
                     await refreshState();
                     return null;
                 }
                 if (!res.ok || !json.success || !json.data) {
-                    const errMsg = json.error?.message || '용병 뽑기에 실패했습니다.';
+                    const errMsg = json.error?.message || json.message || '용병 뽑기에 실패했습니다.';
                     onToastRef.current?.(`⚠️ ${errMsg}`);
                     if (res.status === 409 || res.status >= 502) {
                         await refreshState();
@@ -461,6 +484,13 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
                     json = null;
                 }
 
+                if (res.status === 401) {
+                    const errMsg = json?.error?.message || json?.message || SESSION_EXPIRED_TOAST;
+                    onToastRef.current?.(`⚠️ ${errMsg}`);
+                    onUnauthorizedRef.current?.();
+                    return null;
+                }
+
                 if (!json) {
                     onToastRef.current?.('⚠️ 서버 응답이 지연되어 최신 아지트 상태를 다시 동기화합니다...');
                     await refreshState();
@@ -468,7 +498,7 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
                 }
 
                 if (!res.ok || !json.success || !json.data) {
-                    const errMsg = json.error?.message || '베라의 탑 전투를 시작하지 못했습니다.';
+                    const errMsg = json.error?.message || json.message || '베라의 탑 전투를 시작하지 못했습니다.';
                     onToastRef.current?.(`⚠️ ${errMsg}`);
                     if (res.status === 409 || res.status >= 502) {
                         await refreshState();
