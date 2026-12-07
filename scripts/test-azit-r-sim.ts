@@ -176,7 +176,7 @@ function main(): void {
             { mercCode: 'merc-rina', level: 1, upgradeLevel: 0 },
         ],
         recipeId: 'dish-knight-feast',
-        zoneId: 'zone-dragon',
+        zoneId: 'zone-golem',
     });
     const strongRate = catalog.calculateExpeditionWinRate({
         mercenaries: [
@@ -185,7 +185,7 @@ function main(): void {
             { mercCode: 'merc-serena', level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 },
         ],
         recipeId: 'dish-dragon-elixir',
-        zoneId: 'zone-dragon',
+        zoneId: 'zone-golem',
     });
     assert.ok(strongRate.winRatePct > weakRate.winRatePct + 40, `Expected strong party win rate (${strongRate.winRatePct}%) >> weak party (${weakRate.winRatePct}%)`);
 
@@ -755,22 +755,46 @@ function main(): void {
             `1-star Lv15+10 balanced party must fail overhauled 200F on seed ${s}`
         );
 
-        // 7★ Lv15+10 + Kain balanced party conquers zone-dragon & 200F
+        // 7★ Lv15+10 + Kain/Jupiter balanced party conquers 5x zone-golem & 5x Tower 100F, while 5x zone-dragon & 200F remain an extreme hardcore wall
         const kainSevenStarParty = (['merc-leo', 'merc-kain', 'merc-serena'] as const).map((m) =>
             catalog.buildMercCombatUnit({ mercCode: m, level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 })
         );
-        assert.equal(
-            serverEngine.runCombatSimulation({ mode: 'expedition', seed: s, allies: kainSevenStarParty, enemies: catalog.buildZoneEnemyUnits(dragonZone) }).won,
-            true,
-            `7-star + Kain balanced party must clear zone-dragon on seed ${s}`
+        const dreamFourParty = (['merc-leo', 'merc-serena', 'merc-kain', 'merc-jupiter'] as const).map((m) =>
+            catalog.buildMercCombatUnit({ mercCode: m, level: 15, upgradeLevel: 10, mainSkillLevel: 10, subSkillLevel: 10, passiveSkillLevel: 10, starLevel: 7 })
         );
-        const res200 = serverEngine.runCombatSimulation({ mode: 'tower', seed: s, allies: kainSevenStarParty, enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!) });
-        assert.equal(res200.won, true, `7-star + Kain balanced party must clear 200F on seed ${s}`);
-        assert.deepEqual(res200.casualties, []);
-        assert.ok(res200.frames[0].units.every((u) => Number.isFinite(u.level) && u.level >= 1 && typeof u.combatRole === 'string' && typeof u.isBoss === 'boolean'));
+        const golemZone = catalog.getZoneDef('zone-golem')!;
+        assert.equal(
+            serverEngine.runCombatSimulation({ mode: 'expedition', seed: s, allies: kainSevenStarParty, enemies: catalog.buildZoneEnemyUnits(golemZone) }).won,
+            true,
+            `7-star + Kain balanced party must clear 5x zone-golem on seed ${s}`
+        );
+        const res100 = serverEngine.runCombatSimulation({ mode: 'tower', seed: s, allies: dreamFourParty, enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(100)!) });
+        assert.equal(res100.won, true, `7-star + Kain/Jupiter 4-man party must clear 5x 100F on seed ${s}`);
+        assert.deepEqual(res100.casualties, []);
+        assert.ok(res100.frames[0].units.every((u) => Number.isFinite(u.level) && u.level >= 1 && typeof u.combatRole === 'string' && typeof u.isBoss === 'boolean'));
+        assert.equal(
+            serverEngine.runCombatSimulation({ mode: 'expedition', seed: s, allies: dreamFourParty, enemies: catalog.buildZoneEnemyUnits(dragonZone) }).won,
+            false,
+            `5x hardcore zone-dragon must hold as endgame wall on seed ${s}`
+        );
+        assert.equal(
+            serverEngine.runCombatSimulation({ mode: 'tower', seed: s, allies: dreamFourParty, enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!) }).won,
+            false,
+            `5x hardcore 200F must hold as endgame wall on seed ${s}`
+        );
     }
 
-    step('T6: Monster levels, AzitCombatFrameUnit fields & multi-seed steep difficulty gates');
+    // Verify 5x recommendedPower and 2x rewards catalog scaling
+    assert.equal(catalog.AZIT_DIFFICULTY_STAT_MULTIPLIER, 5);
+    assert.equal(catalog.AZIT_DIFFICULTY_REWARD_MULTIPLIER, 2);
+    assert.equal(catalog.getZoneDef('zone-slime')!.recommendedPower, 700);
+    assert.equal(catalog.getZoneDef('zone-slime')!.rewardPoints, 240);
+    assert.equal(dragonZone.recommendedPower, 550000);
+    assert.equal(dragonZone.rewardPoints, 9000);
+    assert.equal(catalog.getTowerFloorDef(200)!.recommendedPower, 24990971);
+    assert.equal(catalog.getTowerFloorDef(200)!.firstClearReward.veraPoints, 43200);
+
+    step('T6: Monster levels, 5x difficulty / 2x rewards & multi-seed steep difficulty gates');
 
     // =========================================================================
     // T7: NaN / Non-Finite / Invalid Input Defensive Guards
@@ -1169,28 +1193,31 @@ function main(): void {
         })
     );
 
-    const wyvernWaveSim = serverEngine.runCombatSimulation({
+    const dream4Allies = (['merc-leo', 'merc-serena', 'merc-kain', 'merc-jupiter'] as const).map((c, idx) =>
+        catalog.buildMercCombatUnit({
+            mercCode: c,
+            level: 15,
+            upgradeLevel: 10,
+            mainSkillLevel: 10,
+            subSkillLevel: 10,
+            passiveSkillLevel: 10,
+            starLevel: 7,
+            unitId: `t10-d4-${idx}`,
+        })
+    );
+
+    const golemWaveSim = serverEngine.runCombatSimulation({
         mode: 'expedition',
         seed: 101,
         allies: kain7Allies,
-        enemies: catalog.buildZoneEnemyUnits(catalog.getZoneDef('zone-wyvern')!),
+        enemies: catalog.buildZoneEnemyUnits(catalog.getZoneDef('zone-golem')!),
         recordFrames: true,
         frameIntervalTicks: 2,
     });
-    assert.equal(wyvernWaveSim.won, true, '7★ Kain party must defeat 15-monster 3-wave zone-wyvern');
-    const seenWaves = new Set(wyvernWaveSim.frames.map((f) => f.wave ?? 1));
-    assert.deepEqual(Array.from(seenWaves).sort(), [1, 2, 3], 'Combat must progress through Waves 1, 2, and 3');
-    assert.ok(wyvernWaveSim.events.some((e) => e.message.includes('WAVE 2/3')));
-    assert.ok(wyvernWaveSim.events.some((e) => e.message.includes('WAVE 3/3')));
-
-    const dragonK7Sim = serverEngine.runCombatSimulation({
-        mode: 'expedition',
-        seed: 101,
-        allies: kain7Allies,
-        enemies: catalog.buildZoneEnemyUnits(catalog.getZoneDef('zone-dragon')!),
-        recordFrames: false,
-    });
-    assert.equal(dragonK7Sim.won, true, '7★ Kain party must clear 18-monster zone-dragon within 120s');
+    assert.equal(golemWaveSim.won, true, '7★ Kain party must defeat 12-monster 2-wave 5x zone-golem');
+    const seenGolemWaves = new Set(golemWaveSim.frames.map((f) => f.wave ?? 1));
+    assert.deepEqual(Array.from(seenGolemWaves).sort(), [1, 2], 'zone-golem must progress through Waves 1 and 2');
+    assert.ok(golemWaveSim.events.some((e) => e.message.includes('WAVE 2/2')));
 
     const dragonS1Sim = serverEngine.runCombatSimulation({
         mode: 'expedition',
@@ -1199,20 +1226,24 @@ function main(): void {
         enemies: catalog.buildZoneEnemyUnits(catalog.getZoneDef('zone-dragon')!),
         recordFrames: false,
     });
-    assert.equal(dragonS1Sim.won, false, '1★ standard party must lose hardcore zone-dragon');
+    assert.equal(dragonS1Sim.won, false, '1★ standard party must lose 5x hardcore zone-dragon');
 
-    const tower200K7Sim = serverEngine.runCombatSimulation({
+    const tower100D4Sim = serverEngine.runCombatSimulation({
         mode: 'tower',
         seed: 101,
-        allies: kain7Allies,
-        enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!),
+        allies: dream4Allies,
+        enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(100)!),
         recordFrames: true,
         frameIntervalTicks: 2,
     });
-    assert.equal(tower200K7Sim.won, true, '7★ Kain party must conquer 18-monster 3-wave Tower 200F');
+    assert.equal(tower100D4Sim.won, true, '7★ Kain+Jupiter 4-man party must conquer 15-monster 3-wave 5x Tower 100F');
+    const seenTowerWaves = new Set(tower100D4Sim.frames.map((f) => f.wave ?? 1));
+    assert.deepEqual(Array.from(seenTowerWaves).sort(), [1, 2, 3], 'Tower 100F must progress through Waves 1, 2, and 3');
+    assert.ok(tower100D4Sim.events.some((e) => e.message.includes('WAVE 2/3')));
+    assert.ok(tower100D4Sim.events.some((e) => e.message.includes('WAVE 3/3')));
     assert.ok(
-        tower200K7Sim.frames[tower200K7Sim.frames.length - 1].wave === 3 &&
-            tower200K7Sim.frames[tower200K7Sim.frames.length - 1].remainingEnemies === 0
+        tower100D4Sim.frames[tower100D4Sim.frames.length - 1].wave === 3 &&
+            tower100D4Sim.frames[tower100D4Sim.frames.length - 1].remainingEnemies === 0
     );
 
     const tower200S1Sim = serverEngine.runCombatSimulation({
@@ -1222,7 +1253,7 @@ function main(): void {
         enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(200)!),
         recordFrames: false,
     });
-    assert.equal(tower200S1Sim.won, false, '1★ standard party must fail hardcore Tower 200F');
+    assert.equal(tower200S1Sim.won, false, '1★ standard party must fail 5x hardcore Tower 200F');
 
     step('T10: Multi-wave armies (4-18 monsters, Wave 1->2->3) & hardcore progression verified');
 

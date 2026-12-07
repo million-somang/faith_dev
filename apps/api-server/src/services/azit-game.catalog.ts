@@ -1839,7 +1839,47 @@ function spawnZoneSquad(
     return out;
 }
 
-export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
+export const AZIT_DIFFICULTY_STAT_MULTIPLIER = 5;
+export const AZIT_DIFFICULTY_REWARD_MULTIPLIER = 2;
+
+function scaleMonsterSkillBurn(skill: CombatSkillSpec, statMult: number): CombatSkillSpec {
+    if (skill.statusEffect?.kind !== 'burn') {
+        return skill;
+    }
+    return {
+        ...skill,
+        statusEffect: {
+            ...skill.statusEffect,
+            value: Math.round(skill.statusEffect.value * statMult),
+        },
+    };
+}
+
+function scaleMonsterDifficulty(mon: AzitMonsterDef, statMult: number): AzitMonsterDef {
+    return {
+        ...mon,
+        maxHp: Math.round(mon.maxHp * statMult),
+        atk: Math.round(mon.atk * statMult),
+        def: Math.round(mon.def * statMult),
+        mainSkill: scaleMonsterSkillBurn(mon.mainSkill, statMult),
+        subSkill: scaleMonsterSkillBurn(mon.subSkill, statMult),
+    };
+}
+
+function scaleRecordQuantities<K extends string>(
+    rec: Partial<Record<K, number>>,
+    mult: number
+): Partial<Record<K, number>> {
+    const out: Partial<Record<K, number>> = {};
+    for (const [key, val] of Object.entries(rec) as Array<[K, number | undefined]>) {
+        if (typeof val === 'number' && Number.isFinite(val)) {
+            out[key] = Math.round(val * mult);
+        }
+    }
+    return out;
+}
+
+const BASE_AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
     {
         zoneId: 'zone-slime',
         name: '슬라임 습지대',
@@ -2686,6 +2726,36 @@ export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = [
         ],
     },
 ];
+
+export const AZIT_EXPEDITION_ZONES: AzitExpeditionZoneDef[] = BASE_AZIT_EXPEDITION_ZONES.map((z) => ({
+    ...z,
+    recommendedPower: Math.round(z.recommendedPower * AZIT_DIFFICULTY_STAT_MULTIPLIER),
+    rewardPoints: Math.round(z.rewardPoints * AZIT_DIFFICULTY_REWARD_MULTIPLIER),
+    rewardAzitXp: Math.round(z.rewardAzitXp * AZIT_DIFFICULTY_REWARD_MULTIPLIER),
+    rewardMercXp: Math.round(z.rewardMercXp * AZIT_DIFFICULTY_REWARD_MULTIPLIER),
+    lossMercXp: Math.round(z.lossMercXp * AZIT_DIFFICULTY_REWARD_MULTIPLIER),
+    dropMinQty: z.dropMinQty * AZIT_DIFFICULTY_REWARD_MULTIPLIER,
+    dropMaxQty: z.dropMaxQty * AZIT_DIFFICULTY_REWARD_MULTIPLIER,
+    bonusMaterialMinQty:
+        typeof z.bonusMaterialMinQty === 'number'
+            ? z.bonusMaterialMinQty * AZIT_DIFFICULTY_REWARD_MULTIPLIER
+            : undefined,
+    bonusMaterialMaxQty:
+        typeof z.bonusMaterialMaxQty === 'number'
+            ? z.bonusMaterialMaxQty * AZIT_DIFFICULTY_REWARD_MULTIPLIER
+            : undefined,
+    itemDrops: z.itemDrops?.map((d) => ({
+        ...d,
+        minQty: d.minQty * AZIT_DIFFICULTY_REWARD_MULTIPLIER,
+        maxQty: d.maxQty * AZIT_DIFFICULTY_REWARD_MULTIPLIER,
+    })) ?? [],
+    upgradeMaterialDrops: z.upgradeMaterialDrops?.map((d) => ({
+        ...d,
+        minQty: d.minQty * AZIT_DIFFICULTY_REWARD_MULTIPLIER,
+        maxQty: d.maxQty * AZIT_DIFFICULTY_REWARD_MULTIPLIER,
+    })),
+    monsters: z.monsters.map((m) => scaleMonsterDifficulty(m, AZIT_DIFFICULTY_STAT_MULTIPLIER)),
+}));
 
 export const AZIT_LEVEL_TABLE: AzitLevelStep[] = [
     { level: 1, requiredXp: 0, title: '새내기 개척지', kitchenSlots: 1, maxChefs: 1, maxMercs: 3, maxPartySize: 2, maxActiveExpeditions: 2, gardenPlots: 6, maxFarmers: 0 },
@@ -4000,8 +4070,8 @@ function buildTowerMonsterFromTemplate(
         attackIntervalMs: tpl.attackIntervalMs,
         range: tpl.range,
         isBoss,
-        mainSkill: tpl.mainSkill,
-        subSkill: tpl.subSkill,
+        mainSkill: scaleMonsterSkillBurn(tpl.mainSkill, AZIT_DIFFICULTY_STAT_MULTIPLIER),
+        subSkill: scaleMonsterSkillBurn(tpl.subSkill, AZIT_DIFFICULTY_STAT_MULTIPLIER),
     };
 }
 
@@ -4036,9 +4106,9 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
         }
     }
     const spanT = lo.f === hi.f ? 0 : (floor - lo.f) / (hi.f - lo.f);
-    const baseHp = lo.hp * Math.pow(hi.hp / lo.hp, spanT);
-    const baseAtk = lo.atk * Math.pow(hi.atk / lo.atk, spanT);
-    const baseDef = lo.def * Math.pow(hi.def / lo.def, spanT);
+    const baseHp = lo.hp * Math.pow(hi.hp / lo.hp, spanT) * AZIT_DIFFICULTY_STAT_MULTIPLIER;
+    const baseAtk = lo.atk * Math.pow(hi.atk / lo.atk, spanT) * AZIT_DIFFICULTY_STAT_MULTIPLIER;
+    const baseDef = lo.def * Math.pow(hi.def / lo.def, spanT) * AZIT_DIFFICULTY_STAT_MULTIPLIER;
 
     const wavePlan: Array<{ guardCount: number; rangedCount: number }> =
         floor <= 20
@@ -4070,7 +4140,9 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
             (totalMonsterCount / 10)
     );
     const recommendedPower = Math.round(
-        powerBase * (floorType === 'major_boss' ? 1.35 : floorType === 'mini_boss' ? 1.18 : 1)
+        powerBase *
+            (floorType === 'major_boss' ? 1.35 : floorType === 'mini_boss' ? 1.18 : 1) *
+            AZIT_DIFFICULTY_STAT_MULTIPLIER
     );
 
     const monsters: AzitMonsterDef[] = [];
@@ -4136,12 +4208,20 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
 
     const rewardTierScale = floor <= 20 ? 1 : 1 + ((floor - 20) / 180) * 1.5;
     const firstClearPoints = Math.round(
-        (80 + floor * 14) * rewardTierScale * (floorType === 'major_boss' ? 3 : floorType === 'mini_boss' ? 2 : 1)
+        (80 + floor * 14) *
+            rewardTierScale *
+            (floorType === 'major_boss' ? 3 : floorType === 'mini_boss' ? 2 : 1) *
+            AZIT_DIFFICULTY_REWARD_MULTIPLIER
     );
     const firstClearMercXp = Math.round(
-        (45 + floor * 8) * rewardTierScale * (floorType === 'major_boss' ? 2 : floorType === 'mini_boss' ? 1.5 : 1)
+        (45 + floor * 8) *
+            rewardTierScale *
+            (floorType === 'major_boss' ? 2 : floorType === 'mini_boss' ? 1.5 : 1) *
+            AZIT_DIFFICULTY_REWARD_MULTIPLIER
     );
-    const firstClearAzitXp = 15 + Math.floor(floor / 2) + (floorType === 'major_boss' ? 30 : floorType === 'mini_boss' ? 12 : 0);
+    const firstClearAzitXp =
+        (15 + Math.floor(floor / 2) + (floorType === 'major_boss' ? 30 : floorType === 'mini_boss' ? 12 : 0)) *
+        AZIT_DIFFICULTY_REWARD_MULTIPLIER;
 
     const cropPick = arch.crops[(floor - 1) % arch.crops.length];
     const firstItems: Partial<Record<AzitItemId, number>> = {
@@ -4183,11 +4263,11 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
         veraPoints: firstClearPoints,
         mercXp: firstClearMercXp,
         azitXp: firstClearAzitXp,
-        materials: firstMaterials,
+        materials: scaleRecordQuantities(firstMaterials, AZIT_DIFFICULTY_REWARD_MULTIPLIER),
         crops: {
-            [cropPick]: floorType === 'major_boss' ? 3 : 1,
+            [cropPick]: (floorType === 'major_boss' ? 3 : 1) * AZIT_DIFFICULTY_REWARD_MULTIPLIER,
         },
-        items: firstItems,
+        items: scaleRecordQuantities(firstItems, AZIT_DIFFICULTY_REWARD_MULTIPLIER),
     };
 
     const repeatMaterials: Partial<Record<AzitMaterialId, number>> = {
@@ -4207,14 +4287,16 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
         veraPoints: Math.max(20, Math.round(firstClearPoints * 0.35)),
         mercXp: Math.max(15, Math.round(firstClearMercXp * 0.35)),
         azitXp: Math.max(5, Math.round(firstClearAzitXp * 0.35)),
-        materials: repeatMaterials,
+        materials: scaleRecordQuantities(repeatMaterials, AZIT_DIFFICULTY_REWARD_MULTIPLIER),
         crops: {},
-        items:
+        items: scaleRecordQuantities(
             floorType === 'major_boss'
                 ? { 'item-skill-stone': 1 }
                 : floorType === 'mini_boss'
                   ? { 'item-revival-herb': 1 }
                   : {},
+            AZIT_DIFFICULTY_REWARD_MULTIPLIER
+        ),
     };
 
     const floorName =
