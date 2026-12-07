@@ -588,13 +588,29 @@ function main(): void {
     });
     assert.ok(lv10Kael.totalDamageDealt > lv1Kael.totalDamageDealt, 'Skill Lv10 must out-damage Lv1');
 
-    const rollover = catalog.applyMercenaryCombatXp(1, 0, 200);
-    assert.deepEqual({ level: rollover.level, xp: rollover.xp, levelsGained: rollover.levelsGained }, { level: 3, xp: 20, levelsGained: 2 });
-    const capped = catalog.applyMercenaryCombatXp(14, 100, 99999);
-    assert.equal(capped.level, 15);
-    assert.equal(capped.xp, 0);
+    assert.equal(catalog.MAX_MERC_LEVEL, 60, 'MAX_MERC_LEVEL must be 60');
+    for (const mercDef of catalog.AZIT_MERCENARIES) {
+        assert.equal(mercDef.maxLevel, 60, `${mercDef.mercCode} maxLevel must be 60`);
+    }
+    assert.equal(catalog.getMercNextXp(1), 150, 'Lv.1->2 must require 150 XP');
+    assert.equal(catalog.getMercNextXp(15), 4500, 'Lv.15->16 must require 4,500 XP');
+    assert.equal(catalog.getMercNextXp(59), 177690, 'Lv.59->60 must require 177,690 XP');
+    let cumulativeXpTo60 = 0;
+    for (let lv = 1; lv < 60; lv += 1) {
+        cumulativeXpTo60 += catalog.getMercNextXp(lv);
+    }
+    assert.equal(cumulativeXpTo60, 2_843_860, 'Total Lv.1->60 cumulative XP must match hardcore curve');
 
-    step('T4: Main/Sub cooldowns, all 5 passive trigger types, Lv1 vs Lv10 scaling & XP rollover');
+    const rollover = catalog.applyMercenaryCombatXp(1, 0, 400);
+    assert.deepEqual({ level: rollover.level, xp: rollover.xp, levelsGained: rollover.levelsGained }, { level: 3, xp: 40, levelsGained: 2 });
+    const capped = catalog.applyMercenaryCombatXp(59, 100, 999_999);
+    assert.equal(capped.level, 60);
+    assert.equal(capped.xp, 0);
+    const lv15LeoPower = catalog.getMercenaryEffectivePower('merc-leo', 15, 10, 10, 10, 10, 7);
+    const lv60LeoPower = catalog.getMercenaryEffectivePower('merc-leo', 60, 10, 10, 10, 10, 7);
+    assert.ok(lv60LeoPower > lv15LeoPower * 2.5, `Lv.60 power (${lv60LeoPower}) must scale well beyond Lv.15 (${lv15LeoPower})`);
+
+    step('T4: Main/Sub cooldowns, all 5 passive trigger types, Lv1 vs Lv10 scaling & Lv.60 XP rollover');
 
     // =========================================================================
     // T5: Dedicated Non-Gold Upgrade Materials & Zero Gold-to-Upgrade Path (R1)
@@ -799,10 +815,10 @@ function main(): void {
     // =========================================================================
     // T7: NaN / Non-Finite / Invalid Input Defensive Guards
     // =========================================================================
-    assert.deepEqual(catalog.applyMercenaryCombatXp(1, Number.NaN, 0), { level: 1, xp: 0, levelsGained: 0, nextXp: 60 });
-    assert.deepEqual(catalog.applyMercenaryCombatXp(1, 0, Number.NaN), { level: 1, xp: 0, levelsGained: 0, nextXp: 60 });
-    assert.deepEqual(catalog.applyMercenaryCombatXp(Number.NaN, 0, 10), { level: 1, xp: 10, levelsGained: 0, nextXp: 60 });
-    assert.deepEqual(catalog.applyMercenaryCombatXp(1, 0, 10, Number.NaN), { level: 1, xp: 10, levelsGained: 0, nextXp: 60 });
+    assert.deepEqual(catalog.applyMercenaryCombatXp(1, Number.NaN, 0), { level: 1, xp: 0, levelsGained: 0, nextXp: 150 });
+    assert.deepEqual(catalog.applyMercenaryCombatXp(1, 0, Number.NaN), { level: 1, xp: 0, levelsGained: 0, nextXp: 150 });
+    assert.deepEqual(catalog.applyMercenaryCombatXp(Number.NaN, 0, 10), { level: 1, xp: 10, levelsGained: 0, nextXp: 150 });
+    assert.deepEqual(catalog.applyMercenaryCombatXp(1, 0, 10, Number.NaN), { level: 1, xp: 10, levelsGained: 0, nextXp: 150 });
 
     const lv1Leo = catalog.getMercenaryCombatStats('merc-leo', 1, 1, 1, 0, 1);
     const nanLeo = catalog.getMercenaryCombatStats('merc-leo', Number.NaN, Number.NaN, Number.NaN, Number.NaN, Number.NaN);

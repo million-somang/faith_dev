@@ -451,6 +451,7 @@ export interface AzitLevelStep {
 }
 
 export const MERC_GOLD_UPGRADE_ENABLED = false;
+export const MAX_MERC_LEVEL = 60;
 export const MAX_MERC_UPGRADE_LEVEL = 10;
 export const MAX_MERC_STAR_LEVEL = 7;
 export const MAX_SKILL_LEVEL = 10;
@@ -1228,7 +1229,7 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
         basePower: 55,
         partyWinBonusPct: 0,
         bossRewardBonusPct: 0,
-        maxLevel: 15,
+        maxLevel: MAX_MERC_LEVEL,
         description: '선봉에서 도발과 보호막으로 적의 공격을 받아내며 아군을 지키는 철벽 수호 기사입니다.',
         combatRole: 'tank',
         baseStats: {
@@ -1298,7 +1299,7 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
         basePower: 78,
         partyWinBonusPct: 0,
         bossRewardBonusPct: 0,
-        maxLevel: 15,
+        maxLevel: MAX_MERC_LEVEL,
         description: '높은 민첩과 치명타로 적 후열과 저체력 대상을 정밀 저격하며 거리를 유지하는 원거리 궁수입니다.',
         combatRole: 'ranger',
         baseStats: {
@@ -1367,7 +1368,7 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
         basePower: 125,
         partyWinBonusPct: 0,
         bossRewardBonusPct: 0,
-        maxLevel: 15,
+        maxLevel: MAX_MERC_LEVEL,
         description: '강력한 지능 기반 광역 화염 마법으로 적 밀집 진영을 초토화하는 마도사입니다.',
         combatRole: 'mage',
         baseStats: {
@@ -1436,7 +1437,7 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
         basePower: 160,
         partyWinBonusPct: 6,
         bossRewardBonusPct: 0,
-        maxLevel: 15,
+        maxLevel: MAX_MERC_LEVEL,
         description: '후열 안전 지대에서 아군 체력을 회복하고 상태이상을 정화하며 파티 승률을 +6% 높여주는 성녀입니다.',
         combatRole: 'healer',
         baseStats: {
@@ -1505,7 +1506,7 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
         basePower: 235,
         partyWinBonusPct: 0,
         bossRewardBonusPct: 0,
-        maxLevel: 15,
+        maxLevel: MAX_MERC_LEVEL,
         description: '거대한 쌍도끼로 적 전열과 후열을 파고들어 흡혈 난무를 펼치는 근접 광전사 딜러입니다.',
         combatRole: 'dealer',
         baseStats: {
@@ -1575,7 +1576,7 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
         basePower: 340,
         partyWinBonusPct: 0,
         bossRewardBonusPct: 20,
-        maxLevel: 15,
+        maxLevel: MAX_MERC_LEVEL,
         description: '보스 토벌 승리 시 베라포인트 전리품을 +20% 더 가져오는 성검의 선봉 딜러입니다.',
         combatRole: 'dealer',
         baseStats: {
@@ -1644,7 +1645,7 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
         basePower: 480,
         partyWinBonusPct: 0,
         bossRewardBonusPct: 25,
-        maxLevel: 15,
+        maxLevel: MAX_MERC_LEVEL,
         isSpecial: true,
         obtainMethod: 'gacha',
         description:
@@ -1716,7 +1717,7 @@ export const AZIT_MERCENARIES: AzitMercenaryDef[] = [
         basePower: 500,
         partyWinBonusPct: 0,
         bossRewardBonusPct: 25,
-        maxLevel: 15,
+        maxLevel: MAX_MERC_LEVEL,
         isSpecial: true,
         obtainMethod: 'gacha',
         description:
@@ -3141,7 +3142,8 @@ export function getMercUpgradeCost(currentLevel: number): number {
 }
 
 export function getMercNextXp(currentLevel: number): number {
-    return Math.max(1, currentLevel) * 60;
+    const n = Math.max(1, Number.isFinite(currentLevel) ? Math.floor(currentLevel) : 1);
+    return Math.round((100 + n * 40 + n * n * 5.5 + Math.pow(n, 3) * 0.76) / 10) * 10;
 }
 
 export function getMercAttributesAtLevel(
@@ -3583,9 +3585,9 @@ export function applyMercenaryCombatXp(
     currentLevel: number,
     currentXp: number,
     gainedXp: number,
-    maxLevel = 15
+    maxLevel = MAX_MERC_LEVEL
 ): { level: number; xp: number; levelsGained: number; nextXp: number } {
-    const safeMax = Number.isFinite(maxLevel) ? Math.max(1, Math.floor(maxLevel)) : 15;
+    const safeMax = Number.isFinite(maxLevel) ? Math.max(1, Math.floor(maxLevel)) : MAX_MERC_LEVEL;
     const rawLv = Number.isFinite(currentLevel) ? Math.floor(currentLevel) : 1;
     const rawCurXp = Number.isFinite(currentXp) ? Math.floor(currentXp) : 0;
     const rawGainXp = Number.isFinite(gainedXp) ? Math.floor(gainedXp) : 0;
