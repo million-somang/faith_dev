@@ -58,123 +58,190 @@ const SNOW_FLAKES: ReadonlyArray<{ x: number; y: number; r: number }> = [
 ];
 
 interface MercTrainingAnimState {
+    roamX: number;
+    roamY: number;
     dx: number;
     dy: number;
+    facing: 1 | -1;
+    scaleX: number;
+    scaleY: number;
     tiltDeg: number;
+    phaseKind: 'walk_right' | 'walk_down' | 'attack' | 'walk_left' | 'walk_up' | 'skill' | 'idle';
     isBurst: boolean;
     burstPhase: number;
+    attackProgress: number;
+    stridePhase: number;
 }
 
 function computeMercTrainingAnim(mercCode: AzitMercCode, animSec: number, idx: number): MercTrainingAnimState {
-    const localT = (animSec + idx * 0.85) % 4.2;
-    if (localT >= 2.6) {
+    const cycleSec = 8.4;
+    const localT = (animSec + idx * 1.15) % cycleSec;
+    const stridePhase = animSec * 11 + idx * 1.7;
+    const hop = Math.abs(Math.sin(stridePhase));
+
+    // Segment 1: Walk Right (0.0 ~ 1.1s)
+    if (localT < 1.1) {
+        const p = localT / 1.1;
         return {
+            roamX: p * 24,
+            roamY: 0,
             dx: 0,
-            dy: Math.sin(animSec * 2.2 + idx) * 1.6,
-            tiltDeg: 0,
+            dy: -hop * 5.5,
+            facing: 1,
+            scaleX: 1 + Math.cos(stridePhase) * 0.04,
+            scaleY: 1 - Math.cos(stridePhase) * 0.04,
+            tiltDeg: 7 + Math.sin(stridePhase) * 3,
+            phaseKind: 'walk_right',
             isBurst: false,
             burstPhase: 0,
+            attackProgress: 0,
+            stridePhase,
         };
     }
 
-    const p = localT / 2.6;
-    switch (mercCode) {
-        case 'merc-leo': {
-            // 전진 방패 돌진 2연타
-            const strike = Math.abs(Math.sin(p * Math.PI * 2));
-            return {
-                dx: strike * 6,
-                dy: -strike * 2.5,
-                tiltDeg: strike * 8,
-                isBurst: true,
-                burstPhase: p,
-            };
-        }
-        case 'merc-rina': {
-            // 활 당겼다 발사 반동
-            const draw = Math.sin(p * Math.PI * 2);
-            return {
-                dx: -Math.max(0, draw) * 3.5,
-                dy: -Math.abs(draw) * 1.5,
-                tiltDeg: -draw * 6,
-                isBurst: true,
-                burstPhase: p,
-            };
-        }
-        case 'merc-kael': {
-            // 화염 마법 부양 영창
-            return {
-                dx: 0,
-                dy: -5 - Math.sin(p * Math.PI * 3) * 2.5,
-                tiltDeg: Math.sin(p * Math.PI * 2) * 3.5,
-                isBurst: true,
-                burstPhase: p,
-            };
-        }
-        case 'merc-serena': {
-            // 성스러운 치유 부양 스웨이
-            return {
-                dx: 0,
-                dy: -6 - Math.sin(p * Math.PI * 2) * 2.2,
-                tiltDeg: Math.sin(p * Math.PI * 2) * 2.5,
-                isBurst: true,
-                burstPhase: p,
-            };
-        }
-        case 'merc-garr': {
-            // 좌우 쌍도끼 스윙 + 점프 내려찍기
-            const jump = Math.abs(Math.sin(p * Math.PI * 2));
-            return {
-                dx: Math.sin(p * Math.PI * 2) * 3.5,
-                dy: -jump * 9,
-                tiltDeg: Math.sin(p * Math.PI * 4) * 11,
-                isBurst: true,
-                burstPhase: p,
-            };
-        }
-        case 'merc-aria': {
-            // 고속 발키리 스텝 검무
-            const dash = Math.sin(p * Math.PI * 3);
-            return {
-                dx: dash * 5.5,
-                dy: -Math.abs(dash) * 4.2,
-                tiltDeg: dash * 7.5,
-                isBurst: true,
-                burstPhase: p,
-            };
-        }
-        case 'merc-kain': {
-            // 태양의 화신 위엄 부양 + 대검 태양검무
-            const flare = Math.sin(p * Math.PI * 2);
-            return {
-                dx: flare * 4.5,
-                dy: -5 - Math.abs(flare) * 4.5,
-                tiltDeg: flare * 6.5,
-                isBurst: true,
-                burstPhase: p,
-            };
-        }
-        case 'merc-jupiter': {
-            // 아공간 마르스 사격 스텝 + 위성 회전 자세
-            const step = Math.sin(p * Math.PI * 2);
-            return {
-                dx: step * 3.8,
-                dy: -3.5 - Math.abs(step) * 3,
-                tiltDeg: step * 4.5,
-                isBurst: true,
-                burstPhase: p,
-            };
-        }
-        default: {
-            return {
-                dx: 0,
-                dy: Math.sin(animSec * 2.2 + idx) * 1.6,
-                tiltDeg: 0,
-                isBurst: false,
-                burstPhase: 0,
-            };
-        }
+    // Segment 2: Walk Down (1.1 ~ 2.1s)
+    if (localT < 2.1) {
+        const p = (localT - 1.1) / 1.0;
+        const depth = 1 + p * 0.06;
+        return {
+            roamX: 24,
+            roamY: p * 12,
+            dx: Math.sin(stridePhase) * 1.8,
+            dy: -hop * 4.5,
+            facing: 1,
+            scaleX: depth * (1 + hop * 0.04),
+            scaleY: depth * (1 - hop * 0.03),
+            tiltDeg: Math.sin(stridePhase) * 5,
+            phaseKind: 'walk_down',
+            isBurst: false,
+            burstPhase: 0,
+            attackProgress: 0,
+            stridePhase,
+        };
     }
+
+    // Segment 3: Normal Attack (2.1 ~ 3.2s)
+    if (localT < 3.2) {
+        const p = (localT - 2.1) / 1.1;
+        const windup = p < 0.3 ? -(p / 0.3) * 4 : p < 0.65 ? Math.sin(((p - 0.3) / 0.35) * Math.PI) * 12 : 0;
+        const tilt = p < 0.3 ? -9 * (p / 0.3) : p < 0.65 ? 12 * Math.sin(((p - 0.3) / 0.35) * Math.PI) : 0;
+        return {
+            roamX: 24,
+            roamY: 12,
+            dx: windup,
+            dy: p >= 0.3 && p < 0.65 ? -Math.sin(((p - 0.3) / 0.35) * Math.PI) * 5 : 0,
+            facing: 1,
+            scaleX: p >= 0.3 && p < 0.65 ? 1.09 : 1,
+            scaleY: p >= 0.3 && p < 0.65 ? 0.94 : 1,
+            tiltDeg: tilt,
+            phaseKind: 'attack',
+            isBurst: false,
+            burstPhase: 0,
+            attackProgress: p,
+            stridePhase,
+        };
+    }
+
+    // Segment 4: Walk Left (3.2 ~ 4.3s)
+    if (localT < 4.3) {
+        const p = (localT - 3.2) / 1.1;
+        return {
+            roamX: 24 - p * 42,
+            roamY: 12,
+            dx: 0,
+            dy: -hop * 5.5,
+            facing: -1,
+            scaleX: 1 + Math.cos(stridePhase) * 0.04,
+            scaleY: 1 - Math.cos(stridePhase) * 0.04,
+            tiltDeg: 7 + Math.sin(stridePhase) * 3,
+            phaseKind: 'walk_left',
+            isBurst: false,
+            burstPhase: 0,
+            attackProgress: 0,
+            stridePhase,
+        };
+    }
+
+    // Segment 5: Walk Up (4.3 ~ 5.3s)
+    if (localT < 5.3) {
+        const p = (localT - 4.3) / 1.0;
+        const depth = 1 - p * 0.06;
+        return {
+            roamX: -18,
+            roamY: 12 - p * 22,
+            dx: Math.sin(stridePhase) * 1.5,
+            dy: -hop * 4.5,
+            facing: -1,
+            scaleX: depth * (1 - hop * 0.03),
+            scaleY: depth * (1 + hop * 0.04),
+            tiltDeg: Math.sin(stridePhase) * 4,
+            phaseKind: 'walk_up',
+            isBurst: false,
+            burstPhase: 0,
+            attackProgress: 0,
+            stridePhase,
+        };
+    }
+
+    // Segment 6: Special Skill Burst (5.3 ~ 6.6s) — keeps signature per-merc training & VFX
+    if (localT < 6.6) {
+        const p = (localT - 5.3) / 1.3;
+        const leap = Math.sin(p * Math.PI);
+        const roleBonusLift =
+            mercCode === 'merc-garr' ? leap * 10 : mercCode === 'merc-kael' || mercCode === 'merc-serena' ? 6 : leap * 6;
+        return {
+            roamX: -18,
+            roamY: -10,
+            dx: Math.sin(p * Math.PI * 2) * 5,
+            dy: -roleBonusLift - leap * 6,
+            facing: 1,
+            scaleX: 1 + leap * 0.06,
+            scaleY: p < 0.2 ? 0.9 : 1 + leap * 0.05,
+            tiltDeg: Math.sin(p * Math.PI * 2) * 8,
+            phaseKind: 'skill',
+            isBurst: true,
+            burstPhase: p,
+            attackProgress: 0,
+            stridePhase,
+        };
+    }
+
+    // Segment 7a: Return Right-Down toward origin (6.6 ~ 7.5s)
+    if (localT < 7.5) {
+        const p = (localT - 6.6) / 0.9;
+        return {
+            roamX: -18 * (1 - p),
+            roamY: -10 * (1 - p),
+            dx: 0,
+            dy: -hop * 4.5,
+            facing: 1,
+            scaleX: 1 + Math.cos(stridePhase) * 0.03,
+            scaleY: 1 - Math.cos(stridePhase) * 0.03,
+            tiltDeg: 5,
+            phaseKind: 'walk_right',
+            isBurst: false,
+            burstPhase: 0,
+            attackProgress: 0,
+            stridePhase,
+        };
+    }
+
+    // Segment 7b: Gentle Idle Breathing (7.5 ~ 8.4s)
+    return {
+        roamX: 0,
+        roamY: 0,
+        dx: 0,
+        dy: Math.sin(animSec * 2.4 + idx) * 1.6,
+        facing: 1,
+        scaleX: 1,
+        scaleY: 1 + Math.sin(animSec * 2.4 + idx) * 0.02,
+        tiltDeg: 0,
+        phaseKind: 'idle',
+        isBurst: false,
+        burstPhase: 0,
+        attackProgress: 0,
+        stridePhase,
+    };
 }
 
 function renderMercSkillFx(mercCode: AzitMercCode, anim: MercTrainingAnimState, animSec: number) {
@@ -629,11 +696,17 @@ export const AzitCampPanoramaScene: React.FC<AzitCampPanoramaSceneProps> = ({
                             merc.combatRole ?? meta?.combatRole ?? meta?.role ?? merc.mercCode
                         );
                         const shortName = meta?.name || merc.mercCode;
+                        const isWalking =
+                            trainAnim.phaseKind === 'walk_right' ||
+                            trainAnim.phaseKind === 'walk_left' ||
+                            trainAnim.phaseKind === 'walk_up' ||
+                            trainAnim.phaseKind === 'walk_down';
+                        const shadowScale = Math.max(0.72, 1 + trainAnim.dy * 0.018);
 
                         return (
                             <g
                                 key={`pano-merc-${merc.mercCode}`}
-                                transform={`translate(${slot.x}, ${slot.y}) scale(${slot.scale})`}
+                                transform={`translate(${slot.x + trainAnim.roamX}, ${slot.y + trainAnim.roamY}) scale(${slot.scale})`}
                                 onClick={(e) => {
                                     e.stopPropagation();
                                     onOpenMercDetail(merc.mercCode);
@@ -643,10 +716,38 @@ export const AzitCampPanoramaScene: React.FC<AzitCampPanoramaSceneProps> = ({
                                 <ellipse
                                     cx="0"
                                     cy="6"
-                                    rx={shadowRx}
-                                    ry={shadowRy}
+                                    rx={shadowRx * shadowScale}
+                                    ry={shadowRy * shadowScale}
                                     fill="rgba(15, 23, 42, 0.34)"
                                 />
+                                {isWalking && (
+                                    <g pointerEvents="none">
+                                        {[0, 1].map((dIdx) => {
+                                            const dp = ((trainAnim.stridePhase / (Math.PI * 2)) + dIdx * 0.5) % 1;
+                                            const dustDx =
+                                                trainAnim.phaseKind === 'walk_right'
+                                                    ? -8 - dp * 14
+                                                    : trainAnim.phaseKind === 'walk_left'
+                                                      ? 8 + dp * 14
+                                                      : (dIdx === 0 ? -7 : 7);
+                                            const dustDy =
+                                                trainAnim.phaseKind === 'walk_up'
+                                                    ? 6 + dp * 10
+                                                    : 4 - dp * 7;
+                                            return (
+                                                <ellipse
+                                                    key={`courtyard-dust-${merc.mercCode}-${dIdx}`}
+                                                    cx={dustDx}
+                                                    cy={dustDy}
+                                                    rx={3 + dp * 3.5}
+                                                    ry={1.8 + dp * 2}
+                                                    fill="#f1f5f9"
+                                                    opacity={(1 - dp) * 0.48}
+                                                />
+                                            );
+                                        })}
+                                    </g>
+                                )}
                                 {trainAnim.isBurst && (
                                     <ellipse
                                         cx="0"
@@ -659,8 +760,24 @@ export const AzitCampPanoramaScene: React.FC<AzitCampPanoramaSceneProps> = ({
                                         opacity="0.7"
                                     />
                                 )}
+                                {(trainAnim.phaseKind === 'skill' || (trainAnim.phaseKind === 'attack' && trainAnim.attackProgress > 0.28 && trainAnim.attackProgress < 0.7)) && (
+                                    <g
+                                        pointerEvents="none"
+                                        opacity="0.24"
+                                        transform={`translate(${trainAnim.dx - trainAnim.facing * 9}, ${trainAnim.dy}) scale(${trainAnim.facing * trainAnim.scaleX}, ${trainAnim.scaleY})`}
+                                    >
+                                        <image
+                                            href={spriteUrl}
+                                            x={-spriteWidth / 2}
+                                            y={-spriteHeight + spriteOffsetY}
+                                            width={spriteWidth}
+                                            height={spriteHeight}
+                                            preserveAspectRatio="xMidYMax meet"
+                                        />
+                                    </g>
+                                )}
                                 <g
-                                    transform={`translate(${trainAnim.dx}, ${trainAnim.dy}) rotate(${trainAnim.tiltDeg} 0 -22)`}
+                                    transform={`translate(${trainAnim.dx}, ${trainAnim.dy}) scale(${trainAnim.facing * trainAnim.scaleX}, ${trainAnim.scaleY}) rotate(${trainAnim.tiltDeg} 0 -22)`}
                                 >
                                     <image
                                         href={spriteUrl}
@@ -671,6 +788,17 @@ export const AzitCampPanoramaScene: React.FC<AzitCampPanoramaSceneProps> = ({
                                         preserveAspectRatio="xMidYMax meet"
                                     />
                                 </g>
+                                {trainAnim.phaseKind === 'attack' && trainAnim.attackProgress > 0.25 && trainAnim.attackProgress < 0.75 && (
+                                    <path
+                                        pointerEvents="none"
+                                        d="M14,-56 Q34,-34 18,-14"
+                                        fill="none"
+                                        stroke={accentRingColor}
+                                        strokeWidth="3.2"
+                                        strokeLinecap="round"
+                                        opacity={Math.sin(((trainAnim.attackProgress - 0.25) / 0.5) * Math.PI)}
+                                    />
+                                )}
                                 {renderMercSkillFx(merc.mercCode, trainAnim, animSec)}
 
                                 {/* 초슬림 단일 1줄 이름표 */}

@@ -20,10 +20,6 @@ import {
 } from '@/types/azit-game.types';
 import { interpolateCombatFrame } from '@/utils/azitCombatEngine';
 import {
-    drawDetailedMonster,
-    getUnitOverheadOffsetY,
-} from '@/utils/azitMonsterRenderer';
-import {
     drawMarsOrbitAura,
     drawOrichalcumChessPiece,
     drawSkillCutinBanners,
@@ -33,6 +29,15 @@ import {
     drawVfxEvent,
 } from '@/utils/azitBattleCanvasRenderer';
 import {
+    createUnitMotionTracker,
+    drawAnimatedMercenarySprite,
+    drawAnimatedMonsterSprite,
+    getAnimatedUnitOverheadOffsetY,
+    resetUnitMotionTracker,
+    resolveUnitMotionState,
+    type UnitMotionTracker,
+} from '@/utils/azitSpriteAnimator';
+import {
     createBattleVfxTimeline,
     ingestCombatFramesIntoTimeline,
     pruneBattleVfxTimeline,
@@ -40,13 +45,17 @@ import {
     type BattleVfxTimelineState,
 } from '@/utils/azitBattleVfxTimeline';
 import {
+    AZIT_MERC_ANIM_SHEET_SLOTS,
+    AZIT_MONSTER_ANIM_SHEET_SLOTS,
     getItemVisualMeta,
     getMercCombatVisual,
     getMercRoleBadge,
     getMercSpriteMeta,
     getMonsterVisual,
     getTowerThemeMeta,
+    isGiantBossCode,
     preloadAzitSkillVfxImages,
+    preloadOptionalAnimSheets,
     type AzitSkillVfxAssetKey,
     type AzitTowerThemeMeta,
 } from '@/data/azitCharacterAssets';
@@ -215,8 +224,10 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
     const containerRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const spriteCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+    const animSheetCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
     const vfxImagesRef = useRef<Map<AzitSkillVfxAssetKey, HTMLImageElement>>(new Map());
     const vfxTimelineRef = useRef<BattleVfxTimelineState>(createBattleVfxTimeline());
+    const motionTrackerRef = useRef<UnitMotionTracker>(createUnitMotionTracker());
     const popupsRef = useRef<FloatingPopup[]>([]);
     const popupSeqRef = useRef<number>(1);
 
@@ -279,9 +290,10 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
         return () => document.removeEventListener('keydown', handleKey);
     }, [battleResponse, isActing, onClose]);
 
-    // Preload 10 Nano Banana skill VFX sprites once
+    // Preload 10 Nano Banana skill VFX sprites & optional anim sheets once
     useEffect(() => {
         vfxImagesRef.current = preloadAzitSkillVfxImages();
+        animSheetCacheRef.current = preloadOptionalAnimSheets();
     }, []);
 
     // Preload ally PNG sprites for units in frames
@@ -306,6 +318,7 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
         if (!battleResponse) return;
         popupsRef.current = [];
         resetBattleVfxTimeline(vfxTimelineRef.current);
+        resetUnitMotionTracker(motionTrackerRef.current);
         setWaveBanner(null);
         elapsedMsRef.current = 0;
 
@@ -425,31 +438,30 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
 
                     for (const unit of sortedUnits) {
                         const activeCast = timeline.unitCasts.get(unit.unitId);
+                        const motion = resolveUnitMotionState(
+                            motionTrackerRef.current,
+                            unit,
+                            activeCast,
+                            perfNow
+                        );
                         if (unit.side === 'ally') {
-                            const isMoving = unit.action === 'move';
-                            const isAttacking =
-                                unit.action === 'attack' ||
-                                unit.action === 'skill_main' ||
-                                unit.action === 'skill_sub';
-                            const bobY = !unit.alive
-                                ? 0
-                                : isMoving
-                                  ? Math.abs(Math.sin(timeSec * 12 + unit.x * 0.04)) * -4
-                                  : Math.sin(timeSec * 3.5 + unit.y * 0.04) * 1.5;
-                            const lungeX = !unit.alive ? 0 : isAttacking ? unit.facing * 5 : 0;
-
                             ctx.save();
-                            ctx.translate(unit.x + lungeX, unit.y + bobY);
+                            ctx.translate(unit.x, unit.y);
                             if (!unit.alive) {
                                 ctx.globalAlpha = 0.35;
                             }
 
-                            ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
-                            ctx.beginPath();
-                            ctx.ellipse(0, 4 - bobY, 18, 7, 0, 0, Math.PI * 2);
-                            ctx.fill();
-
                             if (unit.isSummon || unit.code.startsWith('summon-chess-')) {
+                                const bobY = !unit.alive
+                                    ? 0
+                                    : motion.isMoving
+                                      ? Math.abs(Math.sin(motion.stridePhase)) * -4
+                                      : Math.sin(timeSec * 3.5 + unit.y * 0.04) * 1.5;
+                                ctx.fillStyle = 'rgba(15, 23, 42, 0.45)';
+                                ctx.beginPath();
+                                ctx.ellipse(0, 4, 16, 6, 0, 0, Math.PI * 2);
+                                ctx.fill();
+                                ctx.translate(0, bobY);
                                 drawOrichalcumChessPiece(
                                     ctx,
                                     unit.chessPiece ?? 'pawn',
@@ -488,37 +500,20 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                                 drawMarsOrbitAura(ctx, timeSec, unit.statuses.includes('shield'));
                             }
 
-                            if (unit.action === 'skill_main' || unit.action === 'skill_sub') {
-                                ctx.strokeStyle =
-                                    unit.action === 'skill_main'
-                                        ? (visual?.mainSkillColor ?? '#6366f1')
-                                        : (visual?.subSkillColor ?? '#38bdf8');
-                                ctx.lineWidth = 2.4;
-                                ctx.beginPath();
-                                ctx.ellipse(0, 3, 25, 11, 0, 0, Math.PI * 2);
-                                ctx.stroke();
-                            }
-
-                            if (img && img.complete && img.naturalWidth > 0) {
-                                ctx.save();
-                                ctx.scale(unit.facing, 1);
-                                const drawW = (spriteMeta?.spriteWidth ?? 86) * 0.94;
-                                const drawH = (spriteMeta?.spriteHeight ?? 86) * 0.94;
-                                ctx.drawImage(img, -drawW / 2, -drawH + 6, drawW, drawH);
-                                ctx.restore();
-                            } else {
-                                ctx.fillStyle = visual?.roleColor ?? '#3b82f6';
-                                ctx.beginPath();
-                                ctx.arc(0, -20, 16, 0, Math.PI * 2);
-                                ctx.fill();
-                                ctx.font = '16px sans-serif';
-                                ctx.textAlign = 'center';
-                                ctx.textBaseline = 'middle';
-                                ctx.fillText(unit.emoji, 0, -20);
-                            }
+                            drawAnimatedMercenarySprite(ctx, unit, {
+                                img,
+                                animSheet: animSheetCacheRef.current.get(unit.code),
+                                sheetSlot: AZIT_MERC_ANIM_SHEET_SLOTS[mercCode],
+                                spriteMeta,
+                                visual,
+                                motion,
+                                activeCast,
+                                perfNow,
+                                baseScale: 0.94,
+                            });
 
                             drawUnitNameplate(ctx, unit, {
-                                overheadY: getUnitOverheadOffsetY(unit),
+                                overheadY: getAnimatedUnitOverheadOffsetY(unit),
                                 isBoss: false,
                                 activeCast,
                                 perfNow,
@@ -532,12 +527,19 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                             if (unit.alive && activeCast) {
                                 drawUnitCastAura(ctx, activeCast, perfNow);
                             }
-                            drawDetailedMonster(ctx, unit, monsterVisual, perfNow, vfxProgress);
+                            drawAnimatedMonsterSprite(ctx, unit, monsterVisual, {
+                                animSheet: animSheetCacheRef.current.get(unit.code),
+                                sheetSlot: AZIT_MONSTER_ANIM_SHEET_SLOTS[unit.code],
+                                motion,
+                                activeCast,
+                                perfNow,
+                                vfxProgress,
+                            });
                             if (!unit.alive) {
                                 ctx.globalAlpha = 0.45;
                             }
                             drawUnitNameplate(ctx, unit, {
-                                overheadY: getUnitOverheadOffsetY(unit, monsterVisual),
+                                overheadY: getAnimatedUnitOverheadOffsetY(unit, monsterVisual),
                                 isBoss,
                                 activeCast,
                                 perfNow,
@@ -605,6 +607,7 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
         const totalMs = Math.max(battleResponse.durationMs, lastFrameMs);
         elapsedMsRef.current = totalMs;
         resetBattleVfxTimeline(vfxTimelineRef.current);
+        resetUnitMotionTracker(motionTrackerRef.current);
         popupsRef.current = [];
         setHudElapsedMs(totalMs);
         setHudFrame(frames[frames.length - 1] ?? null);
@@ -640,6 +643,15 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
         (u) => (u.isSummon || u.code.startsWith('summon-chess-')) && u.alive
     ).length;
     const enemyUnits = activeUnits.filter((u) => u.side === 'enemy');
+    const giantBossUnit =
+        enemyUnits.find(
+            (u) =>
+                isGiantBossCode(u.code) ||
+                (floorSummary?.floorType === 'major_boss' && Boolean(u.isBoss))
+        ) ?? null;
+    const giantBossHpPct = giantBossUnit
+        ? Math.max(0, Math.min(100, (giantBossUnit.hp / Math.max(1, giantBossUnit.maxHp)) * 100))
+        : 0;
     const currentWave = activeFrame?.wave ?? 1;
     const totalWaves = activeFrame?.totalWaves ?? 1;
     const totalEnemies = activeFrame?.totalEnemies ?? enemyUnits.length;
@@ -685,8 +697,16 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                         </span>
                     )}
                     {floorSummary?.isBoss && (
-                        <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black shrink-0">
-                            {floorSummary.floorType === 'major_boss' ? '👑 대보스' : '⚔️ 보스'}
+                        <span
+                            className={`px-2 py-0.5 rounded text-white text-[10px] font-black shrink-0 ${
+                                floorSummary.floorType === 'major_boss'
+                                    ? 'bg-gradient-to-r from-rose-600 to-amber-500 border border-amber-300/60 shadow-sm'
+                                    : 'bg-rose-600'
+                            }`}
+                        >
+                            {floorSummary.floorType === 'major_boss'
+                                ? '👑 10F 거대 보스 레이드'
+                                : '⚔️ 보스'}
                         </span>
                     )}
                     <span className="px-2 py-0.5 rounded-md bg-amber-950/90 border border-amber-500/40 text-amber-200 font-mono text-[10px] font-black shrink-0">
@@ -745,6 +765,46 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
 
             {/* Center Battlefield Canvas */}
             <div className="flex-1 min-h-0 flex flex-col items-center justify-center p-2 sm:p-4 bg-gradient-to-b from-slate-950 via-slate-900 to-slate-950 overflow-hidden relative">
+                {giantBossUnit && !isPlaybackComplete && (
+                    <div
+                        data-testid="azit-giant-boss-hud"
+                        className="pointer-events-none w-full max-w-2xl mb-2 px-3.5 py-2 rounded-2xl bg-slate-900/90 backdrop-blur-md border border-rose-500/60 shadow-lg shrink-0"
+                    >
+                        <div className="flex items-center justify-between gap-2 text-xs mb-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                                <span className="px-1.5 py-0.5 rounded bg-gradient-to-r from-rose-600 to-amber-500 text-white text-[9.5px] font-black tracking-wide shrink-0">
+                                    👑 GIANT BOSS RAID
+                                </span>
+                                <span className="font-black text-white truncate">
+                                    {giantBossUnit.emoji} {giantBossUnit.name}
+                                </span>
+                                <span className="font-mono text-[10px] font-black text-amber-300 shrink-0">
+                                    Lv.{giantBossUnit.level}
+                                </span>
+                            </div>
+                            <div className="font-mono text-[11px] font-black shrink-0">
+                                {!giantBossUnit.alive ? (
+                                    <span className="text-emerald-300">격파!</span>
+                                ) : (
+                                    <span className="text-rose-200">
+                                        {Math.max(0, Math.round(giantBossUnit.hp)).toLocaleString()} /{' '}
+                                        {Math.round(giantBossUnit.maxHp).toLocaleString()} (
+                                        {giantBossHpPct.toFixed(1)}%)
+                                        {giantBossUnit.shield > 0 &&
+                                            ` · 🛡️${Math.round(giantBossUnit.shield).toLocaleString()}`}
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+                        <div className="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden border border-slate-700/80">
+                            <div
+                                className="h-full rounded-full bg-gradient-to-r from-rose-600 via-red-500 to-amber-400 transition-all duration-150"
+                                style={{ width: `${giantBossHpPct}%` }}
+                            />
+                        </div>
+                    </div>
+                )}
+
                 {battleResponse.frames.length === 0 ? (
                     <div className="p-6 rounded-2xl bg-slate-900 border border-slate-700 text-center space-y-2 max-w-md">
                         <div className="text-sm font-black text-slate-200">

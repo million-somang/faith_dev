@@ -3820,16 +3820,16 @@ const TOWER_ARCHETYPES: Record<AzitTowerThemeId, {
             subSkill: createMonsterSkill('t1-mb-roar', '수문장의 포효', '📣', 'sub', 'buff', 'self', 5800, 100, 80, 0, '공격력을 높입니다.', { kind: 'atkUp', durationMs: 3000, value: 18 }),
         },
         majorBoss: {
-            monsterId: 'mon-skeleton',
-            name: '해골 백부장 레기온',
+            monsterId: 'mon-boss-legion',
+            name: '거대 해골 군주 레기온',
             emoji: '💀',
             role: '보스',
             combatRole: 'enemy-boss',
-            range: 84,
-            moveSpeed: 106,
-            attackIntervalMs: 1040,
-            mainSkill: createMonsterSkill('t1-boss-doom', '망자의 참격', '💀', 'main', 'aoe_damage', 'enemy_aoe', 7200, 175, 115, 110, '어둠의 검기를 방출해 방어력을 깎습니다.', { kind: 'defDown', durationMs: 3000, value: 16 }),
-            subSkill: createMonsterSkill('t1-boss-bone', '뼈 갑주', '🛡️', 'sub', 'shield', 'self', 5600, 100, 80, 0, '뼈의 보호막을 생성합니다.', { kind: 'shield', durationMs: 3200, value: 20 }),
+            range: 92,
+            moveSpeed: 108,
+            attackIntervalMs: 1000,
+            mainSkill: createMonsterSkill('t1-boss-doom', '망자의 대재앙 참격', '💀', 'main', 'aoe_damage', 'enemy_aoe', 5800, 205, 130, 125, '어둠의 대검기를 방출해 전장을 유린합니다.', { kind: 'defDown', durationMs: 3200, value: 18 }),
+            subSkill: createMonsterSkill('t1-boss-bone', '불멸의 뼈 갑주', '🛡️', 'sub', 'shield', 'self', 5200, 100, 80, 0, '거대한 해골 보호막을 전개합니다.', { kind: 'shield', durationMs: 3400, value: 22 }),
         },
     },
     'tower-2-spirit': {
@@ -3871,16 +3871,16 @@ const TOWER_ARCHETYPES: Record<AzitTowerThemeId, {
             subSkill: createMonsterSkill('t2-mb-heal', '생명의 이슬', '💧', 'sub', 'heal_all', 'ally_all', 6200, 105, 240, 0, '아군 몬스터를 치유합니다.'),
         },
         majorBoss: {
-            monsterId: 'mon-forest-queen',
-            name: '정령왕 실피드',
+            monsterId: 'mon-boss-sylphid',
+            name: '거대 정령왕 실피드',
             emoji: '🌿',
             role: '보스',
             combatRole: 'enemy-boss',
-            range: 210,
-            moveSpeed: 112,
-            attackIntervalMs: 980,
-            mainSkill: createMonsterSkill('t2-boss-gale', '대자연의 심판', '🌪️', 'main', 'aoe_damage', 'enemy_aoe', 7000, 190, 230, 130, '거센 정령 폭풍으로 진영을 휩씁니다.', { kind: 'defDown', durationMs: 3200, value: 18 }),
-            subSkill: createMonsterSkill('t2-boss-bless', '정령의 가호', '✨', 'sub', 'heal_all', 'ally_all', 5800, 115, 240, 0, '아군을 치유하고 공격력을 높입니다.', { kind: 'atkUp', durationMs: 3000, value: 16 }),
+            range: 215,
+            moveSpeed: 114,
+            attackIntervalMs: 960,
+            mainSkill: createMonsterSkill('t2-boss-gale', '대자연의 격노 폭풍', '🌪️', 'main', 'aoe_damage', 'enemy_aoe', 5600, 220, 235, 145, '거대한 정령 폭풍으로 아군 진영을 휩씁니다.', { kind: 'defDown', durationMs: 3400, value: 20 }),
+            subSkill: createMonsterSkill('t2-boss-bless', '고대 정령의 성역', '✨', 'sub', 'heal_all', 'ally_all', 5400, 125, 240, 0, '호위대와 자신을 회복하고 공격력을 높입니다.', { kind: 'atkUp', durationMs: 3200, value: 18 }),
         },
     },
     'tower-3-obsidian': {
@@ -3922,16 +3922,16 @@ const TOWER_ARCHETYPES: Record<AzitTowerThemeId, {
             subSkill: createMonsterSkill('t3-mb-fortify', '고대 룬 장벽', '🔮', 'sub', 'shield', 'self', 5800, 100, 80, 0, '단단한 룬 보호막을 생성합니다.', { kind: 'shield', durationMs: 3400, value: 22 }),
         },
         majorBoss: {
-            monsterId: 'mon-dark-knight',
-            name: '흑요석 군단장 바르크',
+            monsterId: 'mon-boss-bark',
+            name: '거대 흑요석 패왕 바르크',
             emoji: '⚔️',
             role: '보스',
             combatRole: 'enemy-boss',
-            range: 95,
-            moveSpeed: 112,
-            attackIntervalMs: 980,
-            mainSkill: createMonsterSkill('t3-boss-eclipse', '이클립스 브레이커', '🌑', 'main', 'aoe_damage', 'enemy_aoe', 7200, 200, 125, 130, '암흑 검풍을 일으켜 방어력을 무너뜨립니다.', { kind: 'defDown', durationMs: 3500, value: 20 }),
-            subSkill: createMonsterSkill('t3-boss-wrath', '군단장의 진노', '💢', 'sub', 'buff', 'self', 5400, 100, 80, 0, '공격력을 크게 높입니다.', { kind: 'atkUp', durationMs: 3500, value: 22 }),
+            range: 102,
+            moveSpeed: 114,
+            attackIntervalMs: 950,
+            mainSkill: createMonsterSkill('t3-boss-eclipse', '이클립스 파멸 브레이커', '🌑', 'main', 'aoe_damage', 'enemy_aoe', 5600, 230, 135, 145, '거대한 암흑 검풍을 일으켜 방어력을 무너뜨립니다.', { kind: 'defDown', durationMs: 3600, value: 22 }),
+            subSkill: createMonsterSkill('t3-boss-wrath', '패왕의 광폭 진노', '💢', 'sub', 'buff', 'self', 5000, 100, 80, 0, '공격력을 폭발적으로 높입니다.', { kind: 'atkUp', durationMs: 3600, value: 24 }),
         },
     },
     'tower-4-wyvern': {
@@ -3973,16 +3973,16 @@ const TOWER_ARCHETYPES: Record<AzitTowerThemeId, {
             subSkill: createMonsterSkill('t4-mb-roar', '비룡의 포효', '🦅', 'sub', 'buff', 'self', 5500, 100, 80, 0, '공격력을 끌어올립니다.', { kind: 'atkUp', durationMs: 3200, value: 22 }),
         },
         majorBoss: {
-            monsterId: 'mon-wyvern',
-            name: '화염 비룡왕 이그니스',
+            monsterId: 'mon-boss-ignis',
+            name: '거대 화염 비룡왕 이그니스',
             emoji: '🐉',
             role: '보스',
             combatRole: 'enemy-boss',
-            range: 120,
-            moveSpeed: 120,
-            attackIntervalMs: 950,
-            mainSkill: createMonsterSkill('t4-boss-inferno', '인페르노 다이브', '☄️', 'main', 'aoe_damage', 'enemy_aoe', 7000, 210, 190, 135, '불타는 유성처럼 전장을 강타합니다.', { kind: 'burn', durationMs: 3500, value: 45 }),
-            subSkill: createMonsterSkill('t4-boss-scale', '홍련 비늘 장막', '🛡️', 'sub', 'shield', 'self', 5400, 100, 80, 0, '용염 보호막을 전개합니다.', { kind: 'shield', durationMs: 3500, value: 24 }),
+            range: 126,
+            moveSpeed: 122,
+            attackIntervalMs: 920,
+            mainSkill: createMonsterSkill('t4-boss-inferno', '멸망의 인페르노 브레스', '☄️', 'main', 'aoe_damage', 'enemy_aoe', 5500, 245, 205, 150, '불타는 유성처럼 전장을 강타해 화상을 입힙니다.', { kind: 'burn', durationMs: 3600, value: 52 }),
+            subSkill: createMonsterSkill('t4-boss-scale', '비룡왕의 홍련 장막', '🛡️', 'sub', 'shield', 'self', 5000, 100, 80, 0, '용염 보호막을 전개합니다.', { kind: 'shield', durationMs: 3600, value: 26 }),
         },
     },
     'tower-5-abyss': {
@@ -4024,16 +4024,16 @@ const TOWER_ARCHETYPES: Record<AzitTowerThemeId, {
             subSkill: createMonsterSkill('t5-mb-roar', '용의 포효', '💥', 'sub', 'aoe_damage', 'enemy_aoe', 5400, 160, 125, 115, '위압적인 포효로 기절시킵니다.', { kind: 'stun', durationMs: 900, value: 1 }),
         },
         majorBoss: {
-            monsterId: 'mon-abyss-vera',
-            name: '심연의 수호신 베라',
+            monsterId: 'mon-boss-vera',
+            name: '거대 심연의 수호신 베라',
             emoji: '👁️',
             role: '보스',
             combatRole: 'enemy-boss',
-            range: 125,
-            moveSpeed: 120,
-            attackIntervalMs: 940,
-            mainSkill: createMonsterSkill('t5-boss-vera', '성소 멸망의 빛', '👁️', 'main', 'aoe_damage', 'enemy_aoe', 7200, 225, 215, 145, '베라 성소의 절대 마력을 방출해 전장을 뒤흔듭니다.', { kind: 'burn', durationMs: 3500, value: 52 }),
-            subSkill: createMonsterSkill('t5-boss-aegis', '절대자의 권능', '👑', 'sub', 'buff', 'self', 5600, 100, 80, 0, '공격력을 대폭 상승시킵니다.', { kind: 'atkUp', durationMs: 3500, value: 24 }),
+            range: 132,
+            moveSpeed: 122,
+            attackIntervalMs: 900,
+            mainSkill: createMonsterSkill('t5-boss-vera', '성소 멸망의 절대광', '👁️', 'main', 'aoe_damage', 'enemy_aoe', 5400, 260, 225, 160, '베라 성소의 절대 마력을 방출해 전장을 뒤흔듭니다.', { kind: 'burn', durationMs: 3600, value: 60 }),
+            subSkill: createMonsterSkill('t5-boss-aegis', '절대자의 영원 권능', '👑', 'sub', 'buff', 'self', 5000, 100, 80, 0, '공격력을 폭발적으로 상승시킵니다.', { kind: 'atkUp', durationMs: 3600, value: 28 }),
         },
     },
 };
@@ -4143,70 +4143,103 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
     );
     const recommendedPower = Math.round(
         powerBase *
-            (floorType === 'major_boss' ? 1.35 : floorType === 'mini_boss' ? 1.18 : 1) *
+            (floorType === 'major_boss' ? 1.65 : floorType === 'mini_boss' ? 1.18 : 1) *
             AZIT_DIFFICULTY_STAT_MULTIPLIER
     );
 
     const monsters: AzitMonsterDef[] = [];
-    const totalWaves = wavePlan.length;
-    wavePlan.forEach((w, wIdx) => {
-        const waveNum = wIdx + 1;
-        const isLastWave = waveNum === totalWaves;
-        const waveHpScale = 1 + wIdx * 0.1;
-        const waveAtkScale = 1 + wIdx * 0.06;
-        const replaceLastWithBoss = isLastWave && floorType !== 'normal';
-        const effectiveGuards = replaceLastWithBoss ? w.guardCount - 1 : w.guardCount;
+    if (floorType === 'major_boss') {
+        // 10층 단위 거대 보스 레이드: 1웨이브 초거대 보스 1체 + 정예 호위 2체
+        const giantTitle = floor === 200 ? ' (최종 거대 보스)' : ` (${floor}F 거대 보스)`;
+        const giantHpMult = totalMonsterCount * 0.72 + 4.5;
+        monsters.push(
+            buildTowerMonsterFromTemplate(
+                arch.guard,
+                ' (정예 호위)',
+                normalLv,
+                1,
+                baseHp * 1.6,
+                baseAtk * 1.15,
+                baseDef * 1.15,
+                false
+            ),
+            buildTowerMonsterFromTemplate(
+                arch.ranged,
+                ' (정예 호위)',
+                normalLv,
+                1,
+                baseHp * 1.45,
+                baseAtk * 1.2,
+                baseDef * 1.1,
+                false
+            ),
+            buildTowerMonsterFromTemplate(
+                arch.majorBoss,
+                giantTitle,
+                bossLv,
+                1,
+                baseHp * giantHpMult,
+                baseAtk * 1.65,
+                baseDef * 1.45,
+                true
+            )
+        );
+    } else {
+        const totalWaves = wavePlan.length;
+        wavePlan.forEach((w, wIdx) => {
+            const waveNum = wIdx + 1;
+            const isLastWave = waveNum === totalWaves;
+            const waveHpScale = 1 + wIdx * 0.1;
+            const waveAtkScale = 1 + wIdx * 0.06;
+            const replaceLastWithBoss = isLastWave && floorType !== 'normal';
+            const effectiveGuards = replaceLastWithBoss ? w.guardCount - 1 : w.guardCount;
 
-        for (let g = 0; g < effectiveGuards; g += 1) {
-            monsters.push(
-                buildTowerMonsterFromTemplate(
-                    arch.guard,
-                    ` W${waveNum}-${g + 1}`,
-                    normalLv,
-                    waveNum,
-                    baseHp * 1.04 * waveHpScale,
-                    baseAtk * 0.96 * waveAtkScale,
-                    baseDef * 1.06,
-                    false
-                )
-            );
-        }
-        for (let r = 0; r < w.rangedCount; r += 1) {
-            monsters.push(
-                buildTowerMonsterFromTemplate(
-                    arch.ranged,
-                    ` W${waveNum}-${r + 1}`,
-                    normalLv,
-                    waveNum,
-                    baseHp * 0.84 * waveHpScale,
-                    baseAtk * 1.06 * waveAtkScale,
-                    baseDef * 0.86,
-                    false
-                )
-            );
-        }
-        if (replaceLastWithBoss) {
-            const bossTpl = floorType === 'major_boss' ? arch.majorBoss : arch.miniBoss;
-            const bossTitle =
-                floorType === 'major_boss'
-                    ? floor === 200
-                        ? ' (최종 보스)'
-                        : ` (${floor}F 보스)`
-                    : ` (${floor}F)`;
-            monsters.push(
-                buildTowerMonsterFromTemplate(
-                    bossTpl,
-                    bossTitle,
-                    bossLv,
-                    waveNum,
-                    baseHp * (floorType === 'major_boss' ? 2.65 : 1.85),
-                    baseAtk * (floorType === 'major_boss' ? 1.35 : 1.22),
-                    baseDef * (floorType === 'major_boss' ? 1.22 : 1.12),
-                    true
-                )
-            );
-        }
-    });
+            for (let g = 0; g < effectiveGuards; g += 1) {
+                monsters.push(
+                    buildTowerMonsterFromTemplate(
+                        arch.guard,
+                        ` W${waveNum}-${g + 1}`,
+                        normalLv,
+                        waveNum,
+                        baseHp * 1.04 * waveHpScale,
+                        baseAtk * 0.96 * waveAtkScale,
+                        baseDef * 1.06,
+                        false
+                    )
+                );
+            }
+            for (let r = 0; r < w.rangedCount; r += 1) {
+                monsters.push(
+                    buildTowerMonsterFromTemplate(
+                        arch.ranged,
+                        ` W${waveNum}-${r + 1}`,
+                        normalLv,
+                        waveNum,
+                        baseHp * 0.84 * waveHpScale,
+                        baseAtk * 1.06 * waveAtkScale,
+                        baseDef * 0.86,
+                        false
+                    )
+                );
+            }
+            if (replaceLastWithBoss) {
+                const bossTpl = arch.miniBoss;
+                const bossTitle = ` (${floor}F)`;
+                monsters.push(
+                    buildTowerMonsterFromTemplate(
+                        bossTpl,
+                        bossTitle,
+                        bossLv,
+                        waveNum,
+                        baseHp * 1.85,
+                        baseAtk * 1.22,
+                        baseDef * 1.12,
+                        true
+                    )
+                );
+            }
+        });
+    }
 
     const rewardTierScale = floor <= 20 ? 1 : 1 + ((floor - 20) / 180) * 1.5;
     const firstClearPoints = Math.round(
@@ -4303,7 +4336,7 @@ function generateTowerFloor(floor: number): AzitTowerFloorDef {
 
     const floorName =
         floorType === 'major_boss'
-            ? `${floor}층 [대보스] ${arch.majorBoss.name}`
+            ? `${floor}층 [거대 보스] ${arch.majorBoss.name}`
             : floorType === 'mini_boss'
               ? `${floor}층 [중간 보스] ${arch.miniBoss.name}`
               : `${floor}층 ${theme.name}`;

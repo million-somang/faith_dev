@@ -24,18 +24,23 @@ import {
     interpolateCombatFrame,
 } from '@/utils/azitCombatEngine';
 import {
-    drawDetailedMonster,
-    getUnitOverheadOffsetY,
-} from '@/utils/azitMonsterRenderer';
-import {
-    drawMarsOrbitAura,
     drawOrichalcumChessPiece,
+    drawMarsOrbitAura,
     drawSkillCutinBanners,
     drawSolarHaloGlow,
     drawUnitCastAura,
     drawUnitNameplate,
     drawVfxEvent,
 } from '@/utils/azitBattleCanvasRenderer';
+import {
+    createUnitMotionTracker,
+    drawAnimatedMercenarySprite,
+    drawAnimatedMonsterSprite,
+    getAnimatedUnitOverheadOffsetY,
+    resetUnitMotionTracker,
+    resolveUnitMotionState,
+    type UnitMotionTracker,
+} from '@/utils/azitSpriteAnimator';
 import {
     createBattleVfxTimeline,
     ingestCombatFramesIntoTimeline,
@@ -44,11 +49,14 @@ import {
     type BattleVfxTimelineState,
 } from '@/utils/azitBattleVfxTimeline';
 import {
+    AZIT_MERC_ANIM_SHEET_SLOTS,
+    AZIT_MONSTER_ANIM_SHEET_SLOTS,
     getMercCombatVisual,
     getMercSpriteMeta,
     getMonsterVisual,
     getZoneThemeMeta,
     preloadAzitSkillVfxImages,
+    preloadOptionalAnimSheets,
     type AzitBattlefieldThemeMeta,
     type AzitSkillVfxAssetKey,
 } from '@/data/azitCharacterAssets';
@@ -411,8 +419,10 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
     const [internalExpId, setInternalExpId] = useState<number | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const spriteCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+    const animSheetCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
     const vfxImagesRef = useRef<Map<AzitSkillVfxAssetKey, HTMLImageElement>>(new Map());
     const vfxTimelineRef = useRef<BattleVfxTimelineState>(createBattleVfxTimeline());
+    const motionTrackerRef = useRef<UnitMotionTracker>(createUnitMotionTracker());
     const popupsRef = useRef<FloatingPopup[]>([]);
     const popupSeqRef = useRef<number>(1);
     const [waveHud, setWaveHud] = useState<{
@@ -446,9 +456,10 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
         [resolvedThemeId]
     );
 
-    // Preload 10 Nano Banana skill VFX sprites once
+    // Preload 10 Nano Banana skill VFX sprites & optional anim sheets once
     useEffect(() => {
         vfxImagesRef.current = preloadAzitSkillVfxImages();
+        animSheetCacheRef.current = preloadOptionalAnimSheets();
     }, []);
 
     // Preload PNG sprites for allies once
@@ -536,6 +547,7 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
     useEffect(() => {
         popupsRef.current = [];
         resetBattleVfxTimeline(vfxTimelineRef.current);
+        resetUnitMotionTracker(motionTrackerRef.current);
     }, [activeExpId]);
 
     useEffect(() => {
@@ -570,6 +582,7 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
             const elapsedCycle = (perfNow - startPerf) % cycleDuration;
             if (elapsedCycle < prevElapsedCycle) {
                 resetBattleVfxTimeline(timeline);
+                resetUnitMotionTracker(motionTrackerRef.current);
                 popupsRef.current = [];
             }
             prevElapsedCycle = elapsedCycle;
@@ -646,32 +659,30 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
 
                 for (const unit of sortedUnits) {
                     const activeCast = timeline.unitCasts.get(unit.unitId);
+                    const motion = resolveUnitMotionState(
+                        motionTrackerRef.current,
+                        unit,
+                        activeCast,
+                        perfNow
+                    );
                     if (unit.side === 'ally') {
-                        const isMoving = unit.action === 'move';
-                        const isAttacking =
-                            unit.action === 'attack' ||
-                            unit.action === 'skill_main' ||
-                            unit.action === 'skill_sub';
-                        const bobY = !unit.alive
-                            ? 0
-                            : isMoving
-                              ? Math.abs(Math.sin(timeSec * 12 + unit.x * 0.04)) * -4
-                              : Math.sin(timeSec * 3.5 + unit.y * 0.04) * 1.5;
-                        const lungeX = !unit.alive ? 0 : isAttacking ? unit.facing * 5 : 0;
-
                         ctx.save();
-                        ctx.translate(unit.x + lungeX, unit.y + bobY);
+                        ctx.translate(unit.x, unit.y);
                         if (!unit.alive) {
                             ctx.globalAlpha = 0.35;
                         }
 
-                        // Ground shadow
-                        ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
-                        ctx.beginPath();
-                        ctx.ellipse(0, 4 - bobY, 18, 7, 0, 0, Math.PI * 2);
-                        ctx.fill();
-
                         if (unit.isSummon || unit.code.startsWith('summon-chess-')) {
+                            const bobY = !unit.alive
+                                ? 0
+                                : motion.isMoving
+                                  ? Math.abs(Math.sin(motion.stridePhase)) * -4
+                                  : Math.sin(timeSec * 3.5 + unit.y * 0.04) * 1.5;
+                            ctx.fillStyle = 'rgba(15, 23, 42, 0.35)';
+                            ctx.beginPath();
+                            ctx.ellipse(0, 4, 16, 6, 0, 0, Math.PI * 2);
+                            ctx.fill();
+                            ctx.translate(0, bobY);
                             drawOrichalcumChessPiece(
                                 ctx,
                                 unit.chessPiece ?? 'pawn',
@@ -708,37 +719,20 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                             drawMarsOrbitAura(ctx, timeSec, unit.statuses.includes('shield'));
                         }
 
-                        if (unit.action === 'skill_main' || unit.action === 'skill_sub') {
-                            ctx.strokeStyle =
-                                unit.action === 'skill_main'
-                                    ? (visual?.mainSkillColor ?? '#6366f1')
-                                    : (visual?.subSkillColor ?? '#38bdf8');
-                            ctx.lineWidth = 2.2;
-                            ctx.beginPath();
-                            ctx.ellipse(0, 3, 24, 10, 0, 0, Math.PI * 2);
-                            ctx.stroke();
-                        }
-
-                        if (img && img.complete && img.naturalWidth > 0) {
-                            ctx.save();
-                            ctx.scale(unit.facing, 1);
-                            const drawW = (spriteMeta?.spriteWidth ?? 86) * 0.92;
-                            const drawH = (spriteMeta?.spriteHeight ?? 86) * 0.92;
-                            ctx.drawImage(img, -drawW / 2, -drawH + 6, drawW, drawH);
-                            ctx.restore();
-                        } else {
-                            ctx.fillStyle = visual?.roleColor ?? '#3b82f6';
-                            ctx.beginPath();
-                            ctx.arc(0, -20, 16, 0, Math.PI * 2);
-                            ctx.fill();
-                            ctx.font = '16px sans-serif';
-                            ctx.textAlign = 'center';
-                            ctx.textBaseline = 'middle';
-                            ctx.fillText(unit.emoji, 0, -20);
-                        }
+                        drawAnimatedMercenarySprite(ctx, unit, {
+                            img,
+                            animSheet: animSheetCacheRef.current.get(unit.code),
+                            sheetSlot: AZIT_MERC_ANIM_SHEET_SLOTS[mercCode],
+                            spriteMeta,
+                            visual,
+                            motion,
+                            activeCast,
+                            perfNow,
+                            baseScale: 0.92,
+                        });
 
                         drawUnitNameplate(ctx, unit, {
-                            overheadY: getUnitOverheadOffsetY(unit),
+                            overheadY: getAnimatedUnitOverheadOffsetY(unit),
                             isBoss: false,
                             activeCast,
                             perfNow,
@@ -752,12 +746,19 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                         if (unit.alive && activeCast) {
                             drawUnitCastAura(ctx, activeCast, perfNow);
                         }
-                        drawDetailedMonster(ctx, unit, monsterVisual, perfNow, vfxProgress);
+                        drawAnimatedMonsterSprite(ctx, unit, monsterVisual, {
+                            animSheet: animSheetCacheRef.current.get(unit.code),
+                            sheetSlot: AZIT_MONSTER_ANIM_SHEET_SLOTS[unit.code],
+                            motion,
+                            activeCast,
+                            perfNow,
+                            vfxProgress,
+                        });
                         if (!unit.alive) {
                             ctx.globalAlpha = 0.45;
                         }
                         drawUnitNameplate(ctx, unit, {
-                            overheadY: getUnitOverheadOffsetY(unit, monsterVisual),
+                            overheadY: getAnimatedUnitOverheadOffsetY(unit, monsterVisual),
                             isBoss,
                             activeCast,
                             perfNow,

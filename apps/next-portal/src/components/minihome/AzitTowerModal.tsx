@@ -122,7 +122,7 @@ function resolveFloorMonsterMeta(
     if (themeId === 'tower-1-forgotten') {
         monsterCode =
             floorType === 'major_boss'
-                ? 'mon-skeleton'
+                ? 'mon-boss-legion'
                 : floorType === 'mini_boss'
                   ? 'mon-goblin-chief'
                   : floor >= 41
@@ -130,15 +130,17 @@ function resolveFloorMonsterMeta(
                     : 'mon-goblin';
     } else if (themeId === 'tower-2-spirit') {
         monsterCode =
-            floorType === 'normal'
-                ? floor >= 41
-                    ? 'mon-treant'
-                    : 'mon-spirit'
-                : 'mon-forest-queen';
+            floorType === 'major_boss'
+                ? 'mon-boss-sylphid'
+                : floorType === 'normal'
+                  ? floor >= 41
+                      ? 'mon-treant'
+                      : 'mon-spirit'
+                  : 'mon-forest-queen';
     } else if (themeId === 'tower-3-obsidian') {
         monsterCode =
             floorType === 'major_boss'
-                ? 'mon-dark-knight'
+                ? 'mon-boss-bark'
                 : floorType === 'mini_boss'
                   ? 'mon-golem'
                   : floor >= 41
@@ -146,15 +148,17 @@ function resolveFloorMonsterMeta(
                     : 'mon-dark-knight';
     } else if (themeId === 'tower-4-wyvern') {
         monsterCode =
-            floorType === 'normal'
-                ? floor >= 41
-                    ? 'mon-wyvern'
-                    : 'mon-flame-mage'
-                : 'mon-wyvern';
+            floorType === 'major_boss'
+                ? 'mon-boss-ignis'
+                : floorType === 'normal'
+                  ? floor >= 41
+                      ? 'mon-wyvern'
+                      : 'mon-flame-mage'
+                  : 'mon-wyvern';
     } else {
         monsterCode =
             floorType === 'major_boss'
-                ? 'mon-abyss-vera'
+                ? 'mon-boss-vera'
                 : floorType === 'mini_boss'
                   ? 'mon-dragon'
                   : floor >= 41
@@ -733,7 +737,9 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                                                       ? 'bg-slate-200/70 text-slate-400 border-slate-300/70 hover:bg-slate-200'
                                                       : isCleared
                                                         ? 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-                                                        : 'bg-white text-slate-900 border-amber-400 shadow-xs hover:bg-amber-50'
+                                                        : f.floorType === 'major_boss'
+                                                          ? 'bg-rose-50/85 text-rose-950 border-rose-400 shadow-xs hover:bg-rose-100/80'
+                                                          : 'bg-white text-slate-900 border-amber-400 shadow-xs hover:bg-amber-50'
                                             }`}
                                         >
                                             <div className="flex items-center justify-between gap-1 w-full">
@@ -756,11 +762,11 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                                                     <span
                                                         className={`px-1 rounded text-[9px] font-black truncate ${
                                                             isSelected
-                                                                ? 'bg-rose-400 text-white'
+                                                                ? 'bg-gradient-to-r from-rose-500 to-amber-500 text-white'
                                                                 : 'bg-rose-100 text-rose-700'
                                                         }`}
                                                     >
-                                                        대보스
+                                                        👑거대보스
                                                     </span>
                                                 ) : f.floorType === 'mini_boss' ? (
                                                     <span
@@ -816,8 +822,8 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                                             적 Lv.{floorMonsterMeta.level}
                                         </span>
                                         {selectedFloorSummary?.floorType === 'major_boss' && (
-                                            <span className="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[10px] font-black">
-                                                👑 10F 대보스
+                                            <span className="px-2 py-0.5 rounded bg-gradient-to-r from-rose-600 to-amber-500 text-white text-[10px] font-black shadow-xs">
+                                                👑 거대 보스 레이드
                                             </span>
                                         )}
                                         {selectedFloorSummary?.floorType === 'mini_boss' && (
@@ -842,6 +848,11 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                                     <div className="text-[11px] font-semibold text-slate-500 truncate">
                                         대표 적: {selectedFloorSummary?.bossName ?? '수호 몬스터'}
                                     </div>
+                                    {selectedFloorSummary?.floorType === 'major_boss' && (
+                                        <div className="text-[10.5px] font-black text-rose-700 mt-0.5">
+                                            🔥 초거대 보스 1체 + 정예 호위 2체 단일 웨이브 레이드
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 

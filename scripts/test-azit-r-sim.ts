@@ -807,7 +807,7 @@ function main(): void {
     assert.equal(catalog.getZoneDef('zone-slime')!.rewardPoints, 240);
     assert.equal(dragonZone.recommendedPower, 550000);
     assert.equal(dragonZone.rewardPoints, 9000);
-    assert.equal(catalog.getTowerFloorDef(200)!.recommendedPower, 24990971);
+    assert.equal(catalog.getTowerFloorDef(200)!.recommendedPower, 30544519);
     assert.equal(catalog.getTowerFloorDef(200)!.firstClearReward.veraPoints, 43200);
 
     step('T6: Monster levels, 5x difficulty / 2x rewards & multi-seed steep difficulty gates');
@@ -1180,9 +1180,20 @@ function main(): void {
         assert.equal(zDef.monsters.length, expectedCount, `${zid} must spawn ${expectedCount} monsters`);
     }
     assert.equal(catalog.getTowerFloorDef(1)!.monsters.length, 10, 'Tower 1F must spawn 10 monsters');
-    assert.equal(catalog.getTowerFloorDef(30)!.monsters.length, 12, 'Tower 30F must spawn 12 monsters');
-    assert.equal(catalog.getTowerFloorDef(100)!.monsters.length, 15, 'Tower 100F must spawn 15 monsters');
-    assert.equal(catalog.getTowerFloorDef(200)!.monsters.length, 18, 'Tower 200F must spawn 18 monsters');
+    assert.equal(catalog.getTowerFloorDef(29)!.monsters.length, 12, 'Tower 29F must spawn 12 monsters');
+    assert.equal(catalog.getTowerFloorDef(99)!.monsters.length, 15, 'Tower 99F must spawn 15 monsters');
+    assert.equal(catalog.getTowerFloorDef(199)!.monsters.length, 18, 'Tower 199F must spawn 18 monsters');
+
+    for (const bossFloor of [10, 30, 100, 150, 200] as const) {
+        const bf = catalog.getTowerFloorDef(bossFloor)!;
+        assert.equal(bf.floorType, 'major_boss', `${bossFloor}F must be major_boss`);
+        assert.equal(bf.monsters.length, 3, `${bossFloor}F Giant Boss Raid must spawn 1 giant boss + 2 elite guards`);
+        const bosses = bf.monsters.filter((m) => m.isBoss === true);
+        const guards = bf.monsters.filter((m) => m.isBoss !== true);
+        assert.equal(bosses.length, 1, `${bossFloor}F must have exactly 1 giant boss`);
+        assert.equal(guards.length, 2, `${bossFloor}F must have 2 elite guards`);
+        assert.ok(bosses[0].monsterId.startsWith('mon-boss-'), `${bossFloor}F giant boss ID must start with mon-boss-`);
+    }
 
     const kain7Allies = (['merc-leo', 'merc-kain', 'merc-serena'] as const).map((c, idx) =>
         catalog.buildMercCombatUnit({
@@ -1252,14 +1263,29 @@ function main(): void {
         recordFrames: true,
         frameIntervalTicks: 2,
     });
-    assert.equal(tower100D4Sim.won, true, '7★ Kain+Jupiter 4-man party must conquer 15-monster 3-wave 5x Tower 100F');
-    const seenTowerWaves = new Set(tower100D4Sim.frames.map((f) => f.wave ?? 1));
-    assert.deepEqual(Array.from(seenTowerWaves).sort(), [1, 2, 3], 'Tower 100F must progress through Waves 1, 2, and 3');
-    assert.ok(tower100D4Sim.events.some((e) => e.message.includes('WAVE 2/3')));
-    assert.ok(tower100D4Sim.events.some((e) => e.message.includes('WAVE 3/3')));
+    assert.equal(tower100D4Sim.won, true, '7★ Kain+Jupiter 4-man party must conquer 100F Giant Boss Raid');
     assert.ok(
-        tower100D4Sim.frames[tower100D4Sim.frames.length - 1].wave === 3 &&
-            tower100D4Sim.frames[tower100D4Sim.frames.length - 1].remainingEnemies === 0
+        (tower100D4Sim.frames[0].totalWaves ?? 1) === 1 &&
+            tower100D4Sim.frames[tower100D4Sim.frames.length - 1].remainingEnemies === 0,
+        'Tower 100F Giant Boss Raid must finish in 1 wave with 0 remaining enemies'
+    );
+
+    const tower99D4Sim = serverEngine.runCombatSimulation({
+        mode: 'tower',
+        seed: 101,
+        allies: dream4Allies,
+        enemies: catalog.buildTowerEnemyUnits(catalog.getTowerFloorDef(99)!),
+        recordFrames: true,
+        frameIntervalTicks: 2,
+    });
+    assert.equal(tower99D4Sim.won, true, '7★ Kain+Jupiter 4-man party must conquer 15-monster 3-wave 5x Tower 99F');
+    const seenTowerWaves = new Set(tower99D4Sim.frames.map((f) => f.wave ?? 1));
+    assert.deepEqual(Array.from(seenTowerWaves).sort(), [1, 2, 3], 'Tower 99F must progress through Waves 1, 2, and 3');
+    assert.ok(tower99D4Sim.events.some((e) => e.message.includes('WAVE 2/3')));
+    assert.ok(tower99D4Sim.events.some((e) => e.message.includes('WAVE 3/3')));
+    assert.ok(
+        tower99D4Sim.frames[tower99D4Sim.frames.length - 1].wave === 3 &&
+            tower99D4Sim.frames[tower99D4Sim.frames.length - 1].remainingEnemies === 0
     );
 
     const tower200S1Sim = serverEngine.runCombatSimulation({

@@ -1146,6 +1146,186 @@ export const AZIT_MONSTER_VISUALS: Record<string, AzitMonsterVisualMeta> = {
             visualHeightPx: 96,
         },
     },
+    'mon-boss-legion': {
+        monsterCode: 'mon-boss-legion',
+        name: '거대 해골 군주 레기온',
+        emoji: '💀',
+        shape: 'skeleton',
+        primaryColor: '#f1f5f9',
+        secondaryColor: '#475569',
+        eyeColor: '#ef4444',
+        auraColor: '#dc2626',
+        scale: 1.85,
+        isBoss: true,
+        palette: {
+            primary: '#f1f5f9',
+            secondary: '#475569',
+            highlight: '#ffffff',
+            shadow: '#0f172a',
+            accent: '#ef4444',
+            glow: '#f43f5e',
+            armor: '#1e293b',
+            weapon: '#fca5a5',
+            aura: '#dc2626',
+            eyeColor: '#ef4444',
+        },
+        features: {
+            tier: 'abyss_boss',
+            weaponKind: 'greatsword_shield',
+            hasWings: false,
+            hasHorns: true,
+            hasArmor: true,
+            hasCrown: true,
+            hasRunes: true,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 96,
+        },
+    },
+    'mon-boss-sylphid': {
+        monsterCode: 'mon-boss-sylphid',
+        name: '거대 정령왕 실피드',
+        emoji: '🌿',
+        shape: 'spirit',
+        primaryColor: '#10b981',
+        secondaryColor: '#065f46',
+        eyeColor: '#fef08a',
+        auraColor: '#10b981',
+        scale: 1.85,
+        isBoss: true,
+        palette: {
+            primary: '#10b981',
+            secondary: '#065f46',
+            highlight: '#a7f3d0',
+            shadow: '#022c22',
+            accent: '#fbbf24',
+            glow: '#34d399',
+            armor: '#047857',
+            weapon: '#fde047',
+            aura: '#10b981',
+            eyeColor: '#fef08a',
+        },
+        features: {
+            tier: 'abyss_boss',
+            weaponKind: 'nature_branch',
+            hasWings: true,
+            hasHorns: false,
+            hasArmor: false,
+            hasCrown: true,
+            hasRunes: true,
+            hasTail: false,
+            isFloating: true,
+            visualHeightPx: 96,
+        },
+    },
+    'mon-boss-bark': {
+        monsterCode: 'mon-boss-bark',
+        name: '거대 흑요석 패왕 바르크',
+        emoji: '⚔️',
+        shape: 'knight',
+        primaryColor: '#4338ca',
+        secondaryColor: '#1e1b4b',
+        eyeColor: '#f43f5e',
+        auraColor: '#6366f1',
+        scale: 1.9,
+        isBoss: true,
+        palette: {
+            primary: '#4338ca',
+            secondary: '#1e1b4b',
+            highlight: '#a5b4fc',
+            shadow: '#090d16',
+            accent: '#f59e0b',
+            glow: '#818cf8',
+            armor: '#312e81',
+            weapon: '#c4b5fd',
+            aura: '#6366f1',
+            eyeColor: '#f43f5e',
+        },
+        features: {
+            tier: 'abyss_boss',
+            weaponKind: 'greatsword_shield',
+            hasWings: false,
+            hasHorns: true,
+            hasArmor: true,
+            hasCrown: true,
+            hasRunes: true,
+            hasTail: false,
+            isFloating: false,
+            visualHeightPx: 96,
+        },
+    },
+    'mon-boss-ignis': {
+        monsterCode: 'mon-boss-ignis',
+        name: '거대 화염 비룡왕 이그니스',
+        emoji: '🔥',
+        shape: 'dragon',
+        primaryColor: '#ea580c',
+        secondaryColor: '#7c2d12',
+        eyeColor: '#fef08a',
+        auraColor: '#f97316',
+        scale: 1.95,
+        isBoss: true,
+        palette: {
+            primary: '#ea580c',
+            secondary: '#7c2d12',
+            highlight: '#fed7aa',
+            shadow: '#1c0a04',
+            accent: '#facc15',
+            glow: '#fb923c',
+            armor: '#9a3412',
+            weapon: '#fde047',
+            aura: '#f97316',
+            eyeColor: '#fef08a',
+        },
+        features: {
+            tier: 'abyss_boss',
+            weaponKind: 'none',
+            hasWings: true,
+            hasHorns: true,
+            hasArmor: true,
+            hasCrown: true,
+            hasRunes: true,
+            hasTail: true,
+            isFloating: false,
+            visualHeightPx: 96,
+        },
+    },
+    'mon-boss-vera': {
+        monsterCode: 'mon-boss-vera',
+        name: '거대 심연의 수호신 베라',
+        emoji: '👁️',
+        shape: 'dragon',
+        primaryColor: '#7c3aed',
+        secondaryColor: '#1e1b4b',
+        eyeColor: '#fb7185',
+        auraColor: '#e11d48',
+        scale: 2.0,
+        isBoss: true,
+        palette: {
+            primary: '#7c3aed',
+            secondary: '#1e1b4b',
+            highlight: '#e879f9',
+            shadow: '#090d16',
+            accent: '#facc15',
+            glow: '#f43f5e',
+            armor: '#3b0764',
+            weapon: '#f43f5e',
+            aura: '#e11d48',
+            eyeColor: '#fb7185',
+        },
+        features: {
+            tier: 'abyss_boss',
+            weaponKind: 'abyss_orb',
+            hasWings: true,
+            hasHorns: true,
+            hasArmor: true,
+            hasCrown: true,
+            hasRunes: true,
+            hasTail: true,
+            isFloating: true,
+            visualHeightPx: 96,
+        },
+    },
 };
 
 export const AZIT_ZONE_THEMES: Record<AzitZoneThemeId, AzitBattlefieldThemeMeta> = {
@@ -1720,5 +1900,64 @@ export function preloadAzitSkillVfxImages(): Map<AzitSkillVfxAssetKey, HTMLImage
         map.set(key, img);
     }
     cachedSkillVfxImages = map;
+    return map;
+}
+
+/** 10층 단위 거대 보스 몬스터 코드 여부를 판별합니다. */
+export function isGiantBossCode(code: string): boolean {
+    return code.startsWith('mon-boss-');
+}
+
+export interface AzitAnimSheetSlotMeta {
+    code: string;
+    sheetUrl: string;
+    columns: number;
+    rows: number;
+    enabled: boolean;
+}
+
+/** 선택적 용병 스프라이트 시트 슬롯 (추후 나노바나나 시트 PNG 추가 시 enabled: true로 자동 활성화) */
+export const AZIT_MERC_ANIM_SHEET_SLOTS: Record<AzitMercCode, AzitAnimSheetSlotMeta> = {
+    'merc-leo': { code: 'merc-leo', sheetUrl: '/images/minihome/azit/anim/merc-leo-sheet.png', columns: 4, rows: 4, enabled: false },
+    'merc-rina': { code: 'merc-rina', sheetUrl: '/images/minihome/azit/anim/merc-rina-sheet.png', columns: 4, rows: 4, enabled: false },
+    'merc-kael': { code: 'merc-kael', sheetUrl: '/images/minihome/azit/anim/merc-kael-sheet.png', columns: 4, rows: 4, enabled: false },
+    'merc-serena': { code: 'merc-serena', sheetUrl: '/images/minihome/azit/anim/merc-serena-sheet.png', columns: 4, rows: 4, enabled: false },
+    'merc-garr': { code: 'merc-garr', sheetUrl: '/images/minihome/azit/anim/merc-garr-sheet.png', columns: 4, rows: 4, enabled: false },
+    'merc-aria': { code: 'merc-aria', sheetUrl: '/images/minihome/azit/anim/merc-aria-sheet.png', columns: 4, rows: 4, enabled: false },
+    'merc-kain': { code: 'merc-kain', sheetUrl: '/images/minihome/azit/anim/merc-kain-sheet.png', columns: 4, rows: 4, enabled: false },
+    'merc-jupiter': { code: 'merc-jupiter', sheetUrl: '/images/minihome/azit/anim/merc-jupiter-sheet.png', columns: 4, rows: 4, enabled: false },
+};
+
+/** 선택적 거대 보스/몬스터 스프라이트 시트 슬롯 */
+export const AZIT_MONSTER_ANIM_SHEET_SLOTS: Record<string, AzitAnimSheetSlotMeta> = {
+    'mon-boss-legion': { code: 'mon-boss-legion', sheetUrl: '/images/minihome/azit/anim/mon-boss-legion-sheet.png', columns: 4, rows: 4, enabled: false },
+    'mon-boss-sylphid': { code: 'mon-boss-sylphid', sheetUrl: '/images/minihome/azit/anim/mon-boss-sylphid-sheet.png', columns: 4, rows: 4, enabled: false },
+    'mon-boss-bark': { code: 'mon-boss-bark', sheetUrl: '/images/minihome/azit/anim/mon-boss-bark-sheet.png', columns: 4, rows: 4, enabled: false },
+    'mon-boss-ignis': { code: 'mon-boss-ignis', sheetUrl: '/images/minihome/azit/anim/mon-boss-ignis-sheet.png', columns: 4, rows: 4, enabled: false },
+    'mon-boss-vera': { code: 'mon-boss-vera', sheetUrl: '/images/minihome/azit/anim/mon-boss-vera-sheet.png', columns: 4, rows: 4, enabled: false },
+};
+
+let cachedOptionalAnimSheets: Map<string, HTMLImageElement> | null = null;
+
+/** enabled=true 인 선택적 애니메이션 시트만 프리로드하여 미생성 파일로 인한 404 콘솔 오류를 방지합니다. */
+export function preloadOptionalAnimSheets(): Map<string, HTMLImageElement> {
+    if (cachedOptionalAnimSheets) {
+        return cachedOptionalAnimSheets;
+    }
+    const map = new Map<string, HTMLImageElement>();
+    if (typeof window === 'undefined' || typeof Image === 'undefined') {
+        return map;
+    }
+    const slots = [
+        ...Object.values(AZIT_MERC_ANIM_SHEET_SLOTS),
+        ...Object.values(AZIT_MONSTER_ANIM_SHEET_SLOTS),
+    ];
+    for (const slot of slots) {
+        if (!slot.enabled) continue;
+        const img = new Image();
+        img.src = slot.sheetUrl;
+        map.set(slot.code, img);
+    }
+    cachedOptionalAnimSheets = map;
     return map;
 }
