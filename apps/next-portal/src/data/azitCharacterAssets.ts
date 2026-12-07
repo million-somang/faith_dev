@@ -1,5 +1,6 @@
 import type {
     AzitChefCode,
+    AzitCombatVfxEvent,
     AzitFarmerCode,
     AzitFarmerGrade,
     AzitFarmerRole,
@@ -1524,4 +1525,200 @@ export function getMaterialVisualMeta(materialId: AzitMaterialId | string): Azit
         borderClass: 'border-slate-200',
         accentHex: '#64748b',
     };
+}
+
+export type AzitSkillVfxAssetKey =
+    | 'solar_wave'
+    | 'solar_explosion'
+    | 'infinite_swords'
+    | 'chess_summon'
+    | 'inferno_meteor'
+    | 'arrow_rain'
+    | 'sanctuary_heal'
+    | 'aegis_shield'
+    | 'whirlwind_slash'
+    | 'valkyrie_strike';
+
+export interface AzitSkillVfxSpriteMeta {
+    url: string;
+    baseSize: number;
+    heightRatio: number;
+    offsetY: number;
+    rotateSpeedRad: number;
+    additiveGlow: boolean;
+    scaleStart: number;
+    scalePeak: number;
+    scaleEnd: number;
+}
+
+export const AZIT_SKILL_VFX_SPRITES: Record<AzitSkillVfxAssetKey, AzitSkillVfxSpriteMeta> = {
+    solar_wave: {
+        url: '/images/minihome/azit/vfx/vfx-solar-wave.png',
+        baseSize: 220,
+        heightRatio: 0.72,
+        offsetY: -12,
+        rotateSpeedRad: 0.65,
+        additiveGlow: true,
+        scaleStart: 0.48,
+        scalePeak: 1.15,
+        scaleEnd: 1.32,
+    },
+    solar_explosion: {
+        url: '/images/minihome/azit/vfx/vfx-solar-explosion.png',
+        baseSize: 164,
+        heightRatio: 1,
+        offsetY: -28,
+        rotateSpeedRad: 0.45,
+        additiveGlow: true,
+        scaleStart: 0.42,
+        scalePeak: 1.12,
+        scaleEnd: 1.26,
+    },
+    infinite_swords: {
+        url: '/images/minihome/azit/vfx/vfx-infinite-swords.png',
+        baseSize: 226,
+        heightRatio: 0.92,
+        offsetY: -28,
+        rotateSpeedRad: 0,
+        additiveGlow: true,
+        scaleStart: 0.65,
+        scalePeak: 1.08,
+        scaleEnd: 1.16,
+    },
+    chess_summon: {
+        url: '/images/minihome/azit/vfx/vfx-chess-summon.png',
+        baseSize: 112,
+        heightRatio: 0.88,
+        offsetY: -18,
+        rotateSpeedRad: 0.5,
+        additiveGlow: true,
+        scaleStart: 0.52,
+        scalePeak: 1.06,
+        scaleEnd: 1.18,
+    },
+    inferno_meteor: {
+        url: '/images/minihome/azit/vfx/vfx-inferno-meteor.png',
+        baseSize: 158,
+        heightRatio: 1,
+        offsetY: -26,
+        rotateSpeedRad: 0.2,
+        additiveGlow: true,
+        scaleStart: 0.55,
+        scalePeak: 1.12,
+        scaleEnd: 1.24,
+    },
+    arrow_rain: {
+        url: '/images/minihome/azit/vfx/vfx-arrow-rain.png',
+        baseSize: 150,
+        heightRatio: 1,
+        offsetY: -26,
+        rotateSpeedRad: 0,
+        additiveGlow: true,
+        scaleStart: 0.62,
+        scalePeak: 1.08,
+        scaleEnd: 1.18,
+    },
+    sanctuary_heal: {
+        url: '/images/minihome/azit/vfx/vfx-sanctuary-heal.png',
+        baseSize: 120,
+        heightRatio: 1.05,
+        offsetY: -30,
+        rotateSpeedRad: 0.25,
+        additiveGlow: true,
+        scaleStart: 0.58,
+        scalePeak: 1.06,
+        scaleEnd: 1.14,
+    },
+    aegis_shield: {
+        url: '/images/minihome/azit/vfx/vfx-aegis-shield.png',
+        baseSize: 108,
+        heightRatio: 1,
+        offsetY: -26,
+        rotateSpeedRad: 0.35,
+        additiveGlow: true,
+        scaleStart: 0.54,
+        scalePeak: 1.08,
+        scaleEnd: 1.16,
+    },
+    whirlwind_slash: {
+        url: '/images/minihome/azit/vfx/vfx-whirlwind-slash.png',
+        baseSize: 158,
+        heightRatio: 0.9,
+        offsetY: -20,
+        rotateSpeedRad: 2.8,
+        additiveGlow: true,
+        scaleStart: 0.52,
+        scalePeak: 1.12,
+        scaleEnd: 1.22,
+    },
+    valkyrie_strike: {
+        url: '/images/minihome/azit/vfx/vfx-valkyrie-strike.png',
+        baseSize: 150,
+        heightRatio: 1,
+        offsetY: -24,
+        rotateSpeedRad: 0.18,
+        additiveGlow: true,
+        scaleStart: 0.56,
+        scalePeak: 1.1,
+        scaleEnd: 1.2,
+    },
+};
+
+/** 전투 VFX 이벤트 종류와 라벨 여부에 대응하는 나노바나나 VFX 스프라이트 키를 반환합니다. */
+export function resolveSkillVfxAssetKey(
+    kind: AzitCombatVfxEvent['kind'],
+    hasLabel: boolean
+): AzitSkillVfxAssetKey | null {
+    switch (kind) {
+        case 'solar_wave':
+            return 'solar_wave';
+        case 'solar_explosion':
+            return 'solar_explosion';
+        case 'infinite_swords':
+            return 'infinite_swords';
+        case 'summon_chess':
+            return 'chess_summon';
+        case 'meteor':
+            return 'inferno_meteor';
+        case 'heal':
+            return 'sanctuary_heal';
+        case 'shield':
+        case 'mars_intercept':
+            return 'aegis_shield';
+        case 'whirlwind':
+            return 'whirlwind_slash';
+        case 'dash':
+            return 'valkyrie_strike';
+        case 'arrow':
+            return hasLabel ? 'arrow_rain' : null;
+        case 'fireball':
+            return hasLabel ? 'inferno_meteor' : null;
+        case 'slash':
+            return hasLabel ? 'valkyrie_strike' : null;
+        default:
+            return null;
+    }
+}
+
+let cachedSkillVfxImages: Map<AzitSkillVfxAssetKey, HTMLImageElement> | null = null;
+
+/** 10종 나노바나나 스킬 VFX 이미지를 싱글톤으로 프리로드합니다. */
+export function preloadAzitSkillVfxImages(): Map<AzitSkillVfxAssetKey, HTMLImageElement> {
+    if (cachedSkillVfxImages) {
+        return cachedSkillVfxImages;
+    }
+    const map = new Map<AzitSkillVfxAssetKey, HTMLImageElement>();
+    if (typeof window === 'undefined' || typeof Image === 'undefined') {
+        return map;
+    }
+    const entries = Object.entries(AZIT_SKILL_VFX_SPRITES) as Array<
+        [AzitSkillVfxAssetKey, AzitSkillVfxSpriteMeta]
+    >;
+    for (const [key, meta] of entries) {
+        const img = new Image();
+        img.src = meta.url;
+        map.set(key, img);
+    }
+    cachedSkillVfxImages = map;
+    return map;
 }

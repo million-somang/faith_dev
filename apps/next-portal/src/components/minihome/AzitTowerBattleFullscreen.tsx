@@ -26,10 +26,19 @@ import {
 import {
     drawMarsOrbitAura,
     drawOrichalcumChessPiece,
+    drawSkillCutinBanners,
     drawSolarHaloGlow,
+    drawUnitCastAura,
     drawUnitNameplate,
     drawVfxEvent,
 } from '@/utils/azitBattleCanvasRenderer';
+import {
+    createBattleVfxTimeline,
+    ingestCombatFramesIntoTimeline,
+    pruneBattleVfxTimeline,
+    resetBattleVfxTimeline,
+    type BattleVfxTimelineState,
+} from '@/utils/azitBattleVfxTimeline';
 import {
     getItemVisualMeta,
     getMercCombatVisual,
@@ -37,6 +46,8 @@ import {
     getMercSpriteMeta,
     getMonsterVisual,
     getTowerThemeMeta,
+    preloadAzitSkillVfxImages,
+    type AzitSkillVfxAssetKey,
     type AzitTowerThemeMeta,
 } from '@/data/azitCharacterAssets';
 
@@ -204,8 +215,9 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
     const containerRef = useRef<HTMLDivElement | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const spriteCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+    const vfxImagesRef = useRef<Map<AzitSkillVfxAssetKey, HTMLImageElement>>(new Map());
+    const vfxTimelineRef = useRef<BattleVfxTimelineState>(createBattleVfxTimeline());
     const popupsRef = useRef<FloatingPopup[]>([]);
-    const lastVfxTickRef = useRef<number>(-1);
     const popupSeqRef = useRef<number>(1);
 
     const [speed, setSpeed] = useState<1 | 2>(1);
@@ -267,6 +279,11 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
         return () => document.removeEventListener('keydown', handleKey);
     }, [battleResponse, isActing, onClose]);
 
+    // Preload 10 Nano Banana skill VFX sprites once
+    useEffect(() => {
+        vfxImagesRef.current = preloadAzitSkillVfxImages();
+    }, []);
+
     // Preload ally PNG sprites for units in frames
     useEffect(() => {
         if (!battleResponse) return;
@@ -288,7 +305,7 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
     useEffect(() => {
         if (!battleResponse) return;
         popupsRef.current = [];
-        lastVfxTickRef.current = -1;
+        resetBattleVfxTimeline(vfxTimelineRef.current);
         setWaveBanner(null);
         elapsedMsRef.current = 0;
 
@@ -357,33 +374,43 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                 ctx.scale(dpr, dpr);
 
                 const timeSec = perfNow / 1000;
+                const timeline = vfxTimelineRef.current;
+
+                const ingestedPopups = ingestCombatFramesIntoTimeline(
+                    timeline,
+                    frames,
+                    elapsedMsRef.current,
+                    perfNow,
+                    { speed: speedRef.current }
+                );
+                if (ingestedPopups.length > 0) {
+                    for (const pop of ingestedPopups) {
+                        popupsRef.current.push({
+                            id: popupSeqRef.current++,
+                            x: pop.x + (Math.random() - 0.5) * 14,
+                            y: pop.y - 46,
+                            text: pop.isHeal ? `+${pop.value}` : `-${pop.value}`,
+                            color: pop.isHeal
+                                ? '#4ade80'
+                                : pop.isCrit
+                                  ? '#fde047'
+                                  : '#f8fafc',
+                            isCrit: pop.isCrit,
+                            createdPerfMs: perfNow,
+                        });
+                    }
+                    if (popupsRef.current.length > 28) {
+                        popupsRef.current = popupsRef.current.slice(-28);
+                    }
+                }
+
+                const { shakeX, shakeY } = pruneBattleVfxTimeline(timeline, perfNow);
+
+                ctx.save();
+                ctx.translate(shakeX, shakeY);
                 drawTowerArenaBackground(ctx, themeMeta, timeSec, battleResponse.floor);
 
                 if (frame) {
-                    if (frame.tick !== lastVfxTickRef.current && frame.effects.length > 0) {
-                        lastVfxTickRef.current = frame.tick;
-                        for (const fx of frame.effects) {
-                            if (typeof fx.value === 'number' && fx.value > 0) {
-                                popupsRef.current.push({
-                                    id: popupSeqRef.current++,
-                                    x: fx.toX + (Math.random() - 0.5) * 14,
-                                    y: fx.toY - 46,
-                                    text: fx.isHeal ? `+${fx.value}` : `-${fx.value}`,
-                                    color: fx.isHeal
-                                        ? '#4ade80'
-                                        : fx.isCrit
-                                          ? '#fde047'
-                                          : '#f8fafc',
-                                    isCrit: Boolean(fx.isCrit),
-                                    createdPerfMs: perfNow,
-                                });
-                            }
-                        }
-                        if (popupsRef.current.length > 24) {
-                            popupsRef.current = popupsRef.current.slice(-24);
-                        }
-                    }
-
                     const sortedUnits = [...frame.units].sort((a, b) => a.y - b.y);
                     const vfxProgress =
                         elapsedMsRef.current >= totalMs
@@ -397,6 +424,7 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                               );
 
                     for (const unit of sortedUnits) {
+                        const activeCast = timeline.unitCasts.get(unit.unitId);
                         if (unit.side === 'ally') {
                             const isMoving = unit.action === 'move';
                             const isAttacking =
@@ -436,6 +464,8 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                                     showRoleBadge: false,
                                     showLevel: false,
                                     isBoss: false,
+                                    activeCast,
+                                    perfNow,
                                 });
                                 ctx.restore();
                                 continue;
@@ -447,6 +477,10 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                             const spriteMeta =
                                 getMercSpriteMeta(mercCode) ?? getMercSpriteMeta('merc-leo');
                             const img = spriteCacheRef.current.get(unit.code);
+
+                            if (unit.alive && activeCast) {
+                                drawUnitCastAura(ctx, activeCast, perfNow);
+                            }
 
                             if (unit.alive && mercCode === 'merc-kain') {
                                 drawSolarHaloGlow(ctx, timeSec);
@@ -486,6 +520,8 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                             drawUnitNameplate(ctx, unit, {
                                 overheadY: getUnitOverheadOffsetY(unit),
                                 isBoss: false,
+                                activeCast,
+                                perfNow,
                             });
                             ctx.restore();
                         } else {
@@ -493,6 +529,9 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                             const isBoss = unit.isBoss ?? monsterVisual.isBoss;
                             ctx.save();
                             ctx.translate(unit.x, unit.y);
+                            if (unit.alive && activeCast) {
+                                drawUnitCastAura(ctx, activeCast, perfNow);
+                            }
                             drawDetailedMonster(ctx, unit, monsterVisual, perfNow, vfxProgress);
                             if (!unit.alive) {
                                 ctx.globalAlpha = 0.45;
@@ -500,13 +539,23 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                             drawUnitNameplate(ctx, unit, {
                                 overheadY: getUnitOverheadOffsetY(unit, monsterVisual),
                                 isBoss,
+                                activeCast,
+                                perfNow,
                             });
                             ctx.restore();
                         }
                     }
 
-                    for (const fx of frame.effects) {
-                        drawVfxEvent(ctx, fx, vfxProgress);
+                    for (const entry of timeline.vfxEntries) {
+                        const entryProgress = Math.max(
+                            0,
+                            Math.min(1, (perfNow - entry.startedPerfMs) / entry.durationMs)
+                        );
+                        drawVfxEvent(ctx, entry.fx, entryProgress, {
+                            vfxImages: vfxImagesRef.current,
+                            isSkill: entry.isSkill,
+                            suppressSkillLabel: true,
+                        });
                     }
 
                     popupsRef.current = popupsRef.current.filter(
@@ -527,6 +576,11 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                         ctx.restore();
                     }
                 }
+
+                ctx.restore();
+
+                // 상단 스킬 컷인 배너는 카메라 흔들림 바깥에서 선명하게 렌더링
+                drawSkillCutinBanners(ctx, timeline.skillBanners, perfNow, spriteCacheRef.current);
 
                 ctx.restore();
             }
@@ -550,6 +604,8 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
         const lastFrameMs = frames.length > 0 ? frames[frames.length - 1].timeMs : 0;
         const totalMs = Math.max(battleResponse.durationMs, lastFrameMs);
         elapsedMsRef.current = totalMs;
+        resetBattleVfxTimeline(vfxTimelineRef.current);
+        popupsRef.current = [];
         setHudElapsedMs(totalMs);
         setHudFrame(frames[frames.length - 1] ?? null);
         setIsPlaybackComplete(true);

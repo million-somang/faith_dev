@@ -30,16 +30,27 @@ import {
 import {
     drawMarsOrbitAura,
     drawOrichalcumChessPiece,
+    drawSkillCutinBanners,
     drawSolarHaloGlow,
+    drawUnitCastAura,
     drawUnitNameplate,
     drawVfxEvent,
 } from '@/utils/azitBattleCanvasRenderer';
+import {
+    createBattleVfxTimeline,
+    ingestCombatFramesIntoTimeline,
+    pruneBattleVfxTimeline,
+    resetBattleVfxTimeline,
+    type BattleVfxTimelineState,
+} from '@/utils/azitBattleVfxTimeline';
 import {
     getMercCombatVisual,
     getMercSpriteMeta,
     getMonsterVisual,
     getZoneThemeMeta,
+    preloadAzitSkillVfxImages,
     type AzitBattlefieldThemeMeta,
+    type AzitSkillVfxAssetKey,
 } from '@/data/azitCharacterAssets';
 
 export interface AzitBattlefieldCanvasProps {
@@ -400,8 +411,9 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
     const [internalExpId, setInternalExpId] = useState<number | null>(null);
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const spriteCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
+    const vfxImagesRef = useRef<Map<AzitSkillVfxAssetKey, HTMLImageElement>>(new Map());
+    const vfxTimelineRef = useRef<BattleVfxTimelineState>(createBattleVfxTimeline());
     const popupsRef = useRef<FloatingPopup[]>([]);
-    const lastVfxTickRef = useRef<number>(-1);
     const popupSeqRef = useRef<number>(1);
     const [waveHud, setWaveHud] = useState<{
         wave: number;
@@ -433,6 +445,11 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
         () => getZoneThemeMeta(resolvedThemeId),
         [resolvedThemeId]
     );
+
+    // Preload 10 Nano Banana skill VFX sprites once
+    useEffect(() => {
+        vfxImagesRef.current = preloadAzitSkillVfxImages();
+    }, []);
 
     // Preload PNG sprites for allies once
     useEffect(() => {
@@ -518,7 +535,7 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
 
     useEffect(() => {
         popupsRef.current = [];
-        lastVfxTickRef.current = -1;
+        resetBattleVfxTimeline(vfxTimelineRef.current);
     }, [activeExpId]);
 
     useEffect(() => {
@@ -530,12 +547,14 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
 
         let rafId = 0;
         const startPerf = performance.now();
+        let prevElapsedCycle = 0;
 
         const renderFrame = (perfNow: number) => {
             const sim = previewSimRef.current;
             if (!sim) return;
             const theme = themeMetaRef.current;
             const cycleDuration = Math.max(3000, sim.durationMs + 1500);
+            const timeline = vfxTimelineRef.current;
 
             const dpr = Math.min(window.devicePixelRatio || 1, 2);
             const targetW = Math.round(ARENA_WIDTH * dpr);
@@ -549,9 +568,12 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
             ctx.scale(dpr, dpr);
 
             const elapsedCycle = (perfNow - startPerf) % cycleDuration;
-            if (elapsedCycle < 120) {
-                lastVfxTickRef.current = -1;
+            if (elapsedCycle < prevElapsedCycle) {
+                resetBattleVfxTimeline(timeline);
+                popupsRef.current = [];
             }
+            prevElapsedCycle = elapsedCycle;
+
             const clampedElapsed = Math.min(elapsedCycle, sim.durationMs);
             const frame: AzitCombatFrame | null = interpolateCombatFrame(
                 sim.frames,
@@ -559,6 +581,38 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
             );
             const timeSec = perfNow / 1000;
 
+            const ingestedPopups = ingestCombatFramesIntoTimeline(
+                timeline,
+                sim.frames,
+                clampedElapsed,
+                perfNow,
+                { speed: 1 }
+            );
+            if (ingestedPopups.length > 0) {
+                for (const pop of ingestedPopups) {
+                    popupsRef.current.push({
+                        id: popupSeqRef.current++,
+                        x: pop.x + (Math.random() - 0.5) * 14,
+                        y: pop.y - 46,
+                        text: pop.isHeal ? `+${pop.value}` : `-${pop.value}`,
+                        color: pop.isHeal
+                            ? '#4ade80'
+                            : pop.isCrit
+                              ? '#fde047'
+                              : '#f8fafc',
+                        isCrit: pop.isCrit,
+                        createdPerfMs: perfNow,
+                    });
+                }
+                if (popupsRef.current.length > 28) {
+                    popupsRef.current = popupsRef.current.slice(-28);
+                }
+            }
+
+            const { shakeX, shakeY } = pruneBattleVfxTimeline(timeline, perfNow);
+
+            ctx.save();
+            ctx.translate(shakeX, shakeY);
             drawBattlefieldBackground(ctx, theme, timeSec);
 
             if (frame) {
@@ -579,29 +633,6 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                     waveHudRef.current = nextHud;
                     setWaveHud(nextHud);
                 }
-                if (frame.tick !== lastVfxTickRef.current && frame.effects.length > 0) {
-                    lastVfxTickRef.current = frame.tick;
-                    for (const fx of frame.effects) {
-                        if (typeof fx.value === 'number' && fx.value > 0) {
-                            popupsRef.current.push({
-                                id: popupSeqRef.current++,
-                                x: fx.toX + (Math.random() - 0.5) * 14,
-                                y: fx.toY - 46,
-                                text: fx.isHeal ? `+${fx.value}` : `-${fx.value}`,
-                                color: fx.isHeal
-                                    ? '#4ade80'
-                                    : fx.isCrit
-                                      ? '#fde047'
-                                      : '#f8fafc',
-                                isCrit: Boolean(fx.isCrit),
-                                createdPerfMs: perfNow,
-                            });
-                        }
-                    }
-                    if (popupsRef.current.length > 24) {
-                        popupsRef.current = popupsRef.current.slice(-24);
-                    }
-                }
 
                 // Depth sort units by y
                 const sortedUnits = [...frame.units].sort((a, b) => a.y - b.y);
@@ -614,6 +645,7 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                           );
 
                 for (const unit of sortedUnits) {
+                    const activeCast = timeline.unitCasts.get(unit.unitId);
                     if (unit.side === 'ally') {
                         const isMoving = unit.action === 'move';
                         const isAttacking =
@@ -654,6 +686,8 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                                 showRoleBadge: false,
                                 showLevel: false,
                                 isBoss: false,
+                                activeCast,
+                                perfNow,
                             });
                             ctx.restore();
                             continue;
@@ -663,6 +697,10 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                         const visual = getMercCombatVisual(mercCode) ?? getMercCombatVisual('merc-leo');
                         const spriteMeta = getMercSpriteMeta(mercCode) ?? getMercSpriteMeta('merc-leo');
                         const img = spriteCacheRef.current.get(unit.code);
+
+                        if (unit.alive && activeCast) {
+                            drawUnitCastAura(ctx, activeCast, perfNow);
+                        }
 
                         if (unit.alive && mercCode === 'merc-kain') {
                             drawSolarHaloGlow(ctx, timeSec);
@@ -702,6 +740,8 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                         drawUnitNameplate(ctx, unit, {
                             overheadY: getUnitOverheadOffsetY(unit),
                             isBoss: false,
+                            activeCast,
+                            perfNow,
                         });
                         ctx.restore();
                     } else {
@@ -709,6 +749,9 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                         const isBoss = unit.isBoss ?? monsterVisual.isBoss;
                         ctx.save();
                         ctx.translate(unit.x, unit.y);
+                        if (unit.alive && activeCast) {
+                            drawUnitCastAura(ctx, activeCast, perfNow);
+                        }
                         drawDetailedMonster(ctx, unit, monsterVisual, perfNow, vfxProgress);
                         if (!unit.alive) {
                             ctx.globalAlpha = 0.45;
@@ -716,14 +759,24 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                         drawUnitNameplate(ctx, unit, {
                             overheadY: getUnitOverheadOffsetY(unit, monsterVisual),
                             isBoss,
+                            activeCast,
+                            perfNow,
                         });
                         ctx.restore();
                     }
                 }
 
-                // Render active VFX
-                for (const fx of frame.effects) {
-                    drawVfxEvent(ctx, fx, vfxProgress);
+                // Render active VFX from independent 1.0s timeline (no 85ms drop-off)
+                for (const entry of timeline.vfxEntries) {
+                    const entryProgress = Math.max(
+                        0,
+                        Math.min(1, (perfNow - entry.startedPerfMs) / entry.durationMs)
+                    );
+                    drawVfxEvent(ctx, entry.fx, entryProgress, {
+                        vfxImages: vfxImagesRef.current,
+                        isSkill: entry.isSkill,
+                        suppressSkillLabel: true,
+                    });
                 }
 
                 // Render floating damage/heal numbers
@@ -743,6 +796,11 @@ export const AzitBattlefieldCanvas: React.FC<AzitBattlefieldCanvasProps> = ({
                     ctx.restore();
                 }
             }
+
+            ctx.restore();
+
+            // 상단 스킬 컷인 배너는 카메라 흔들림 바깥에서 선명하게 렌더링
+            drawSkillCutinBanners(ctx, timeline.skillBanners, perfNow, spriteCacheRef.current);
 
             ctx.restore();
             rafId = requestAnimationFrame(renderFrame);

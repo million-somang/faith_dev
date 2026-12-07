@@ -1,4 +1,10 @@
-import { getMercRoleBadge, getMonsterVisual } from '@/data/azitCharacterAssets';
+import {
+    AZIT_SKILL_VFX_SPRITES,
+    getMercRoleBadge,
+    getMonsterVisual,
+    resolveSkillVfxAssetKey,
+    type AzitSkillVfxAssetKey,
+} from '@/data/azitCharacterAssets';
 import type {
     AzitChessPieceKind,
     AzitCombatStatusKind,
@@ -8,6 +14,16 @@ import {
     getUnitOverheadOffsetY,
     type AzitRenderableCombatUnit,
 } from '@/utils/azitMonsterRenderer';
+import type {
+    ActiveSkillBanner,
+    ActiveUnitSkillCast,
+} from '@/utils/azitBattleVfxTimeline';
+
+export interface DrawVfxEventOptions {
+    vfxImages?: Map<AzitSkillVfxAssetKey, HTMLImageElement>;
+    isSkill?: boolean;
+    suppressSkillLabel?: boolean;
+}
 
 export interface UnitNameplateOptions {
     overheadY?: number;
@@ -16,6 +32,8 @@ export interface UnitNameplateOptions {
     showRoleBadge?: boolean;
     showLevel?: boolean;
     isBoss?: boolean;
+    activeCast?: ActiveUnitSkillCast;
+    perfNow?: number;
 }
 
 export function drawRoundedRect(
@@ -78,20 +96,142 @@ export function drawStatusDots(
     ctx.restore();
 }
 
+function computeSkillEase(p: number): { fade: number; stageScaleT: number; flashAlpha: number } {
+    const fade =
+        p < 0.12
+            ? p / 0.12
+            : p < 0.72
+              ? 1
+              : Math.max(0, 1 - (p - 0.72) / 0.28);
+    const stageScaleT =
+        p < 0.22
+            ? p / 0.22
+            : p < 0.72
+              ? 1 + Math.sin(((p - 0.22) / 0.5) * Math.PI * 2) * 0.04
+              : 1 + (p - 0.72) / 0.28;
+    const flashAlpha = p < 0.22 ? Math.sin((p / 0.22) * Math.PI) * 0.42 : 0;
+    return { fade, stageScaleT, flashAlpha };
+}
+
+function drawNanoBananaVfxSprite(
+    ctx: CanvasRenderingContext2D,
+    assetKey: AzitSkillVfxAssetKey,
+    img: HTMLImageElement,
+    fx: AzitCombatVfxEvent,
+    p: number,
+    fade: number,
+    stageScaleT: number,
+    flashAlpha: number
+): void {
+    const meta = AZIT_SKILL_VFX_SPRITES[assetKey];
+    const radiusBoost =
+        fx.radius && fx.radius > 70 ? Math.min(1.25, 0.92 + fx.radius / 260) : 1;
+    const critBoost = fx.isCrit ? 1.12 : 1;
+
+    let animScale = meta.scalePeak;
+    if (p < 0.22) {
+        const t = p / 0.22;
+        animScale = meta.scaleStart + (meta.scalePeak - meta.scaleStart) * (1 - (1 - t) * (1 - t));
+    } else if (p < 0.72) {
+        animScale = meta.scalePeak * stageScaleT;
+    } else {
+        const t = (p - 0.72) / 0.28;
+        animScale = meta.scalePeak + (meta.scaleEnd - meta.scalePeak) * t;
+    }
+
+    const drawW = meta.baseSize * radiusBoost * critBoost * animScale;
+    const drawH = drawW * meta.heightRatio;
+    const cx = fx.toX;
+    const cy = fx.toY + meta.offsetY;
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    if (meta.rotateSpeedRad !== 0) {
+        ctx.rotate(p * meta.rotateSpeedRad);
+    }
+
+    // 1. 본체 레이어 (선명한 디테일)
+    ctx.globalAlpha = Math.min(1, fade * 0.96);
+    ctx.drawImage(img, -drawW / 2, -drawH / 2, drawW, drawH);
+
+    // 2. 가산 블렌딩 발광 레이어
+    if (meta.additiveGlow) {
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.min(0.68, fade * (0.48 + flashAlpha * 0.6));
+        ctx.drawImage(img, -drawW * 0.54, -drawH * 0.54, drawW * 1.08, drawH * 1.08);
+    }
+
+    ctx.restore();
+
+    // 3. 발동 초반 백색 플래시 + 공전 마력 파티클
+    if (flashAlpha > 0.02) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = flashAlpha;
+        const flashR = drawW * 0.34;
+        const flashGrad = ctx.createRadialGradient(cx, cy, 2, cx, cy, flashR);
+        flashGrad.addColorStop(0, '#ffffff');
+        flashGrad.addColorStop(0.45, fx.color || '#fef08a');
+        flashGrad.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = flashGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, flashR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+
+    ctx.save();
+    ctx.globalAlpha = fade * 0.85;
+    for (let i = 0; i < 6; i += 1) {
+        const ang = (i / 6) * Math.PI * 2 + p * 3.1;
+        const orbitR = drawW * (0.28 + p * 0.16);
+        const sx = cx + Math.cos(ang) * orbitR;
+        const sy = cy + Math.sin(ang) * orbitR * 0.55 - p * 12;
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : fx.color || '#fde047';
+        ctx.beginPath();
+        ctx.arc(sx, sy, 2.1 * (1 - p * 0.45), 0, Math.PI * 2);
+        ctx.fill();
+    }
+    ctx.restore();
+}
+
+function shouldRenderVfxLabel(label: string | undefined, suppressSkillLabel?: boolean): boolean {
+    if (!label) return false;
+    if (!suppressSkillLabel) return true;
+    return (
+        label === '마르스 차단!' ||
+        label === '빗나감!' ||
+        label.startsWith('⬆️') ||
+        label.includes('강화')
+    );
+}
+
 export function drawVfxEvent(
     ctx: CanvasRenderingContext2D,
     fx: AzitCombatVfxEvent,
-    progress = 0.5
+    progress = 0.5,
+    options?: DrawVfxEventOptions
 ): void {
     const safeProgress = Number.isFinite(progress) ? progress : 0.5;
-    const p = Math.max(0.05, Math.min(1, safeProgress));
-    const fade = p > 0.75 ? Math.max(0.2, 1 - (p - 0.75) * 3.2) : 1;
+    const p = Math.max(0.02, Math.min(1, safeProgress));
+    const assetKey = resolveSkillVfxAssetKey(fx.kind, Boolean(fx.label));
+    const isSkill = options?.isSkill ?? (assetKey !== null);
+    const skillEase = isSkill
+        ? computeSkillEase(p)
+        : {
+              fade: p > 0.72 ? Math.max(0.15, 1 - (p - 0.72) * 3.2) : 1,
+              stageScaleT: 1,
+              flashAlpha: 0,
+          };
+    const fade = skillEase.fade;
+    const vfxImg = assetKey ? options?.vfxImages?.get(assetKey) : undefined;
+    const hasLoadedSprite = Boolean(vfxImg && vfxImg.complete && vfxImg.naturalWidth > 0);
     const dx = fx.toX - fx.fromX;
     const dy = fx.toY - fx.fromY;
     const angle = Math.atan2(dy, dx);
 
     ctx.save();
-    ctx.globalAlpha = fade;
+    ctx.globalAlpha = hasLoadedSprite ? fade * 0.55 : fade;
 
     switch (fx.kind) {
         case 'slash': {
@@ -569,7 +709,20 @@ export function drawVfxEvent(
         }
     }
 
-    if (fx.label) {
+    if (hasLoadedSprite && assetKey && vfxImg) {
+        drawNanoBananaVfxSprite(
+            ctx,
+            assetKey,
+            vfxImg,
+            fx,
+            p,
+            fade,
+            skillEase.stageScaleT,
+            skillEase.flashAlpha
+        );
+    }
+
+    if (shouldRenderVfxLabel(fx.label, options?.suppressSkillLabel) && fx.label) {
         ctx.globalAlpha = fade;
         ctx.font = 'bold 9.5px sans-serif';
         ctx.textAlign = 'center';
@@ -580,6 +733,83 @@ export function drawVfxEvent(
         ctx.fill();
         ctx.fillStyle = fx.isHeal ? '#86efac' : fx.isCrit ? '#fde047' : '#f8fafc';
         ctx.fillText(fx.label, fx.toX, fx.toY - 55);
+    }
+
+    ctx.restore();
+}
+
+/** 스킬 시전 중인 유닛 발밑에 1.0초간 회전하는 발광 마법진과 상승 마력 스파크를 그립니다. */
+export function drawUnitCastAura(
+    ctx: CanvasRenderingContext2D,
+    cast: ActiveUnitSkillCast,
+    perfNow: number
+): void {
+    const age = perfNow - cast.startedPerfMs;
+    if (age < 0 || age >= cast.durationMs) return;
+    const p = Math.max(0, Math.min(1, age / cast.durationMs));
+    const fade =
+        p < 0.14 ? p / 0.14 : p < 0.74 ? 1 : Math.max(0, 1 - (p - 0.74) / 0.26);
+
+    const primaryColor = cast.isSpecial
+        ? '#f59e0b'
+        : cast.side === 'ally'
+          ? cast.skillSlot === 'main'
+              ? '#6366f1'
+              : '#38bdf8'
+          : '#f43f5e';
+    const secondaryColor = cast.isSpecial
+        ? '#38bdf8'
+        : cast.side === 'ally'
+          ? '#c4b5fd'
+          : '#fda4af';
+
+    const ringRx = (cast.isSpecial ? 32 : 27) * (0.85 + Math.sin(p * Math.PI * 2) * 0.08);
+    const ringRy = ringRx * 0.42;
+
+    ctx.save();
+    ctx.globalAlpha = fade;
+
+    // 1. 발밑 라디얼 오라 글로우
+    const floorGlow = ctx.createRadialGradient(0, 3, 2, 0, 3, ringRx * 1.15);
+    floorGlow.addColorStop(0, `${primaryColor}66`);
+    floorGlow.addColorStop(0.65, `${secondaryColor}28`);
+    floorGlow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = floorGlow;
+    ctx.beginPath();
+    ctx.ellipse(0, 3, ringRx * 1.15, ringRy * 1.15, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2. 회전하는 외곽 점선 룬 링
+    ctx.save();
+    ctx.translate(0, 3);
+    ctx.scale(1, 0.42);
+    ctx.rotate(p * Math.PI * 2.2);
+    ctx.strokeStyle = primaryColor;
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([7, 5]);
+    ctx.beginPath();
+    ctx.arc(0, 0, ringRx, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.rotate(-p * Math.PI * 3.8);
+    ctx.strokeStyle = secondaryColor;
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, ringRx * 0.72, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // 3. 위로 솟구치는 마력 스파크 5줄기
+    for (let i = 0; i < 5; i += 1) {
+        const ang = (i / 5) * Math.PI * 2 + p * 2.4;
+        const sx = Math.cos(ang) * (ringRx * 0.78);
+        const rise = ((p * 1.4 + i * 0.2) % 1) * 44;
+        const sy = 2 - rise;
+        ctx.fillStyle = i % 2 === 0 ? '#ffffff' : secondaryColor;
+        ctx.beginPath();
+        ctx.arc(sx, sy, 1.8, 0, Math.PI * 2);
+        ctx.fill();
     }
 
     ctx.restore();
@@ -843,26 +1073,75 @@ export function drawUnitNameplate(
     // 3. Status Dots above HP/Shield bar
     drawStatusDots(ctx, unit.statuses, 0, overheadY - 7);
 
-    // 4. Active Skill Callout Pill
-    if (unit.alive && unit.activeSkillName) {
-        ctx.font = 'bold 9.5px sans-serif';
-        const labelW = Math.min(120, ctx.measureText(unit.activeSkillName).width + 14);
-        ctx.fillStyle =
-            unit.side === 'ally'
-                ? 'rgba(79, 70, 229, 0.94)'
-                : isBoss
-                  ? 'rgba(159, 18, 57, 0.96)'
-                  : 'rgba(190, 18, 60, 0.92)';
-        drawRoundedRect(ctx, -labelW / 2, overheadY - 24, labelW, 14.5, 7);
+    // 4. Active Skill Callout Pill (1초 유지 + 확대 발광 배지)
+    const activeCast = options?.activeCast;
+    const calloutName =
+        unit.alive && activeCast
+            ? activeCast.skillName
+            : unit.alive && unit.activeSkillName
+              ? unit.activeSkillName
+              : '';
+    if (calloutName) {
+        const castPerfNow = options?.perfNow ?? performance.now();
+        const castProgress = activeCast
+            ? Math.max(0, Math.min(1, (castPerfNow - activeCast.startedPerfMs) / activeCast.durationMs))
+            : 0.35;
+        const calloutFade =
+            castProgress < 0.12
+                ? castProgress / 0.12
+                : castProgress < 0.78
+                  ? 1
+                  : Math.max(0, 1 - (castProgress - 0.78) / 0.22);
+        const popScale =
+            castProgress < 0.16
+                ? 0.82 + 0.28 * Math.sin((castProgress / 0.16) * (Math.PI / 2))
+                : 1.04;
+        const slotTag = activeCast?.isSpecial ? '★' : activeCast?.skillSlot === 'main' ? '⚡' : '✦';
+        const displayLabel = `${slotTag} ${calloutName}`;
+
+        ctx.save();
+        ctx.globalAlpha = calloutFade;
+        ctx.translate(0, overheadY - 21);
+        ctx.scale(popScale, popScale);
+        ctx.font = '800 10.5px sans-serif';
+        const labelW = Math.min(156, Math.max(64, ctx.measureText(displayLabel).width + 18));
+
+        const pillGrad = ctx.createLinearGradient(-labelW / 2, -9, labelW / 2, 9);
+        if (activeCast?.isSpecial) {
+            pillGrad.addColorStop(0, '#d97706');
+            pillGrad.addColorStop(0.5, '#f59e0b');
+            pillGrad.addColorStop(1, '#0284c7');
+        } else if (unit.side === 'ally') {
+            pillGrad.addColorStop(0, '#4338ca');
+            pillGrad.addColorStop(1, '#7c3aed');
+        } else if (isBoss) {
+            pillGrad.addColorStop(0, '#9f1239');
+            pillGrad.addColorStop(1, '#e11d48');
+        } else {
+            pillGrad.addColorStop(0, '#be123c');
+            pillGrad.addColorStop(1, '#dc2626');
+        }
+
+        ctx.shadowColor = activeCast?.isSpecial
+            ? 'rgba(251, 191, 36, 0.85)'
+            : unit.side === 'ally'
+              ? 'rgba(99, 102, 241, 0.8)'
+              : 'rgba(244, 63, 94, 0.8)';
+        ctx.shadowBlur = 8;
+        ctx.fillStyle = pillGrad;
+        drawRoundedRect(ctx, -labelW / 2, -9, labelW, 18, 9);
         ctx.fill();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
-        ctx.lineWidth = 0.8;
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = activeCast?.isSpecial ? '#fef08a' : 'rgba(255, 255, 255, 0.65)';
+        ctx.lineWidth = 1.1;
         ctx.stroke();
 
         ctx.fillStyle = '#ffffff';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(unit.activeSkillName, 0, overheadY - 16.5);
+        ctx.fillText(displayLabel, 0, 0.5, labelW - 10);
+        ctx.restore();
     }
 
     // 5. Underfoot Nameplate Pill (Lv + 5-Role Dot + Boss Crown + Name)
@@ -956,4 +1235,138 @@ export function drawUnitNameplate(
     ctx.fillText(unit.name, cursorX, pillCy, maxTextW);
 
     ctx.restore();
+}
+
+/** 캔버스 좌측 상단에 1.0초간 슬라이드 인/아웃되는 스킬 컷인 배너를 렌더링합니다. */
+export function drawSkillCutinBanners(
+    ctx: CanvasRenderingContext2D,
+    banners: ActiveSkillBanner[],
+    perfNow: number,
+    spriteCache: Map<string, HTMLImageElement>
+): void {
+    if (!banners || banners.length === 0) return;
+
+    const visible = banners.slice(-2);
+    visible.forEach((banner, idx) => {
+        const age = perfNow - banner.startedPerfMs;
+        if (age < 0 || age >= banner.durationMs) return;
+        const p = Math.max(0, Math.min(1, age / banner.durationMs));
+
+        const enterT = p < 0.16 ? 1 - Math.pow(1 - p / 0.16, 3) : 1;
+        const exitT = p > 0.78 ? (p - 0.78) / 0.22 : 0;
+        const alpha = Math.max(0, Math.min(1, (p < 0.12 ? p / 0.12 : 1) * (1 - exitT)));
+        const slideX = -46 * (1 - enterT) - 24 * exitT;
+
+        const bx = 12 + slideX;
+        const by = 10 + idx * 42;
+        const bw = 222;
+        const bh = 36;
+
+        ctx.save();
+        ctx.globalAlpha = alpha;
+
+        // 반투명 네온 배너 배경
+        const bgGrad = ctx.createLinearGradient(bx, by, bx + bw, by);
+        if (banner.isSpecial) {
+            bgGrad.addColorStop(0, 'rgba(120, 53, 15, 0.94)');
+            bgGrad.addColorStop(0.55, 'rgba(30, 41, 59, 0.92)');
+            bgGrad.addColorStop(1, 'rgba(14, 116, 144, 0.88)');
+        } else if (banner.side === 'ally') {
+            bgGrad.addColorStop(0, 'rgba(49, 46, 129, 0.94)');
+            bgGrad.addColorStop(1, 'rgba(15, 23, 42, 0.88)');
+        } else {
+            bgGrad.addColorStop(0, 'rgba(136, 19, 55, 0.94)');
+            bgGrad.addColorStop(1, 'rgba(15, 23, 42, 0.88)');
+        }
+
+        ctx.shadowColor = banner.isSpecial
+            ? 'rgba(251, 191, 36, 0.55)'
+            : banner.side === 'ally'
+              ? 'rgba(99, 102, 241, 0.45)'
+              : 'rgba(244, 63, 94, 0.45)';
+        ctx.shadowBlur = 10;
+        ctx.fillStyle = bgGrad;
+        drawRoundedRect(ctx, bx, by, bw, bh, 10);
+        ctx.fill();
+
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = banner.isSpecial
+            ? 'rgba(251, 191, 36, 0.85)'
+            : banner.side === 'ally'
+              ? 'rgba(129, 140, 248, 0.72)'
+              : 'rgba(251, 113, 133, 0.72)';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        // 좌측 원형 초상화 프레임
+        const avatarCx = bx + 20;
+        const avatarCy = by + bh / 2;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.beginPath();
+        ctx.arc(avatarCx, avatarCy, 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = banner.isSpecial ? '#fbbf24' : '#cbd5e1';
+        ctx.lineWidth = 1.2;
+        ctx.stroke();
+
+        const portraitImg = spriteCache.get(banner.code);
+        if (portraitImg && portraitImg.complete && portraitImg.naturalWidth > 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(avatarCx, avatarCy, 12, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(portraitImg, avatarCx - 13, avatarCy - 14, 26, 26);
+            ctx.restore();
+        } else {
+            ctx.fillStyle = banner.side === 'ally' ? '#a5b4fc' : '#fda4af';
+            ctx.font = 'bold 11px sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(banner.side === 'ally' ? '⚔️' : '👹', avatarCx, avatarCy);
+        }
+
+        // 태그 배지 (SPECIAL / MAIN / SUB / BOSS)
+        const tagText = banner.isBoss
+            ? 'BOSS'
+            : banner.isSpecial
+              ? 'SPECIAL'
+              : banner.skillSlot === 'main'
+                ? 'SKILL'
+                : 'SUB';
+        const tagX = bx + 38;
+        const tagY = by + 6;
+        ctx.font = '900 8px sans-serif';
+        const tagW = Math.max(34, ctx.measureText(tagText).width + 8);
+        ctx.fillStyle = banner.isBoss
+            ? '#e11d48'
+            : banner.isSpecial
+              ? '#f59e0b'
+              : banner.skillSlot === 'main'
+                ? '#6366f1'
+                : '#0ea5e9';
+        drawRoundedRect(ctx, tagX, tagY, tagW, 12, 4);
+        ctx.fill();
+
+        ctx.fillStyle = banner.isSpecial ? '#0f172a' : '#ffffff';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(tagText, tagX + tagW / 2, tagY + 6.5);
+
+        // 시전자 이름
+        ctx.font = 'bold 9.5px sans-serif';
+        ctx.fillStyle = banner.isSpecial ? '#fde68a' : '#cbd5e1';
+        ctx.textAlign = 'left';
+        ctx.fillText(banner.casterName, tagX + tagW + 6, tagY + 6.5, bw - (tagW + 52));
+
+        // 스킬명
+        ctx.font = '900 11.5px sans-serif';
+        ctx.fillStyle = '#ffffff';
+        ctx.fillText(banner.skillName, tagX, by + 26, bw - 48);
+
+        // 하단 진행 바 (1초 카운트다운 인디케이터)
+        ctx.fillStyle = banner.isSpecial ? '#fbbf24' : '#818cf8';
+        ctx.fillRect(bx + 8, by + bh - 2.5, Math.max(0, (bw - 16) * (1 - p)), 1.8);
+
+        ctx.restore();
+    });
 }
