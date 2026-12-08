@@ -7,6 +7,12 @@ export type ColorScheme = 'green' | 'blue' | 'purple' | 'orange' | 'dark';
 export type LayoutStyle = 'portal' | 'minimal' | 'card';
 export type NewsCategory = 'politics' | 'economy' | 'sports' | 'tech' | 'entertainment' | 'society';
 export type GameType = 'sudoku' | '2048' | 'minesweeper' | 'freecell';
+export type MascotCharacter = 'female' | 'male';
+
+export interface MascotConfig {
+    character: MascotCharacter;
+    visible: boolean;
+}
 
 export interface QuickMenuItem {
     id: string;
@@ -47,6 +53,7 @@ export interface HomepageConfig {
     mobileTabs: string[];         // 모바일 하단 탭 구성/순서 (id 목록, 최대 3개 + 전체메뉴 고정)
     preferences: HomepagePreferences;
     theme: HomepageTheme;
+    mascot?: MascotConfig;        // 베라 마스코트 설정
     isConfigured: boolean;        // 설정 완료 여부
 }
 
@@ -69,6 +76,10 @@ export const DEFAULT_HOMEPAGE_CONFIG: HomepageConfig = {
         colorScheme: 'blue',
         layout: 'portal',
         greeting: '',
+    },
+    mascot: {
+        character: 'female',
+        visible: true,
     },
     isConfigured: false,
 };

@@ -9,6 +9,8 @@ import ProfitCalculator from '@/components/finance/ProfitCalculator';
 import SparklineChart from '@/components/finance/SparklineChart';
 import { BannerSlot } from '@/components/BannerSlot';
 
+const SHOW_FINANCE_NEWS_CARD = false;
+
 interface StockCard {
     ticker: string;
     name: string;
@@ -868,56 +870,58 @@ export default function FinancePage() {
                 )}
 
                 {/* 뉴스 + 빠른 링크 */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
-                    <Card className="p-6">
-                        <div className="flex items-center justify-between mb-6">
-                            <h2 className="text-xl font-bold text-gray-900">
-                                <i className="fas fa-newspaper text-blue-500 mr-2"></i>
-                                증시 뉴스
-                            </h2>
-                            <Link
-                                href="/news"
-                                className="text-sm text-green-600 hover:text-green-700 font-medium"
-                            >
-                                더보기 <i className="fas fa-chevron-right text-xs"></i>
-                            </Link>
-                        </div>
-                        <div className="space-y-4">
-                            {stockNews.length > 0 ? (
-                                stockNews.map((news) => (
-                                    <Link
-                                        key={news.id}
-                                        href={`/news/${news.id}`}
-                                        className="block p-4 rounded-lg hover:bg-gray-50 transition-all duration-300 border border-transparent hover:border-gray-100 group"
-                                    >
-                                        <div className="font-medium text-gray-900 mb-1 line-clamp-2 group-hover:text-green-700 transition-colors">
-                                            {decodeHtmlEntities(news.title)}
+                <div className={SHOW_FINANCE_NEWS_CARD ? 'grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8' : 'grid grid-cols-1 gap-6 mb-8'}>
+                    {SHOW_FINANCE_NEWS_CARD && (
+                        <Card className="p-6">
+                            <div className="flex items-center justify-between mb-6">
+                                <h2 className="text-xl font-bold text-gray-900">
+                                    <i className="fas fa-newspaper text-blue-500 mr-2"></i>
+                                    증시 뉴스
+                                </h2>
+                                <Link
+                                    href="/news"
+                                    className="text-sm text-green-600 hover:text-green-700 font-medium"
+                                >
+                                    더보기 <i className="fas fa-chevron-right text-xs"></i>
+                                </Link>
+                            </div>
+                            <div className="space-y-4">
+                                {stockNews.length > 0 ? (
+                                    stockNews.map((news) => (
+                                        <Link
+                                            key={news.id}
+                                            href={`/news/${news.id}`}
+                                            className="block p-4 rounded-lg hover:bg-gray-50 transition-all duration-300 border border-transparent hover:border-gray-100 group"
+                                        >
+                                            <div className="font-medium text-gray-900 mb-1 line-clamp-2 group-hover:text-green-700 transition-colors">
+                                                {decodeHtmlEntities(news.title)}
+                                            </div>
+                                            <div className="flex items-center gap-2 text-xs text-gray-400">
+                                                {news.source && <span>{news.source}</span>}
+                                                {news.source && <span>·</span>}
+                                                <span>
+                                                    {getTimeAgo(
+                                                        news.created_at || news.published_at || ''
+                                                    )}
+                                                </span>
+                                            </div>
+                                        </Link>
+                                    ))
+                                ) : loading ? (
+                                    Array.from({ length: 4 }).map((_, i) => (
+                                        <div key={i} className="p-4 animate-pulse space-y-2">
+                                            <div className="h-4 bg-slate-200 rounded w-4/5"></div>
+                                            <div className="h-3 bg-slate-100 rounded w-1/3"></div>
                                         </div>
-                                        <div className="flex items-center gap-2 text-xs text-gray-400">
-                                            {news.source && <span>{news.source}</span>}
-                                            {news.source && <span>·</span>}
-                                            <span>
-                                                {getTimeAgo(
-                                                    news.created_at || news.published_at || ''
-                                                )}
-                                            </span>
-                                        </div>
-                                    </Link>
-                                ))
-                            ) : loading ? (
-                                Array.from({ length: 4 }).map((_, i) => (
-                                    <div key={i} className="p-4 animate-pulse space-y-2">
-                                        <div className="h-4 bg-slate-200 rounded w-4/5"></div>
-                                        <div className="h-3 bg-slate-100 rounded w-1/3"></div>
+                                    ))
+                                ) : (
+                                    <div className="p-6 text-center text-slate-400 text-xs">
+                                        등록된 증시 뉴스가 없습니다.
                                     </div>
-                                ))
-                            ) : (
-                                <div className="p-6 text-center text-slate-400 text-xs">
-                                    등록된 증시 뉴스가 없습니다.
-                                </div>
-                            )}
-                        </div>
-                    </Card>
+                                )}
+                            </div>
+                        </Card>
+                    )}
 
                     <div className="grid grid-cols-2 gap-4 content-start">
                         <Link

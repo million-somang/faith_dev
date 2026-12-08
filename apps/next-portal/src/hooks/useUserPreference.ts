@@ -10,6 +10,25 @@ import {
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || '';
 const LOCAL_STORAGE_KEY = 'faithportal_homepage_config';
 
+function normalizeHomepageConfig(raw?: Partial<HomepageConfig> | null): HomepageConfig {
+    return {
+        ...DEFAULT_HOMEPAGE_CONFIG,
+        ...(raw || {}),
+        preferences: {
+            ...DEFAULT_HOMEPAGE_CONFIG.preferences,
+            ...(raw?.preferences || {}),
+        },
+        theme: {
+            ...DEFAULT_HOMEPAGE_CONFIG.theme,
+            ...(raw?.theme || {}),
+        },
+        mascot: {
+            character: raw?.mascot?.character === 'male' ? 'male' : 'female',
+            visible: raw?.mascot?.visible !== undefined ? Boolean(raw.mascot.visible) : true,
+        },
+    };
+}
+
 interface UseUserPreferenceReturn {
     config: HomepageConfig;
     isLoading: boolean;
@@ -41,7 +60,7 @@ export function useUserPreference(isLoggedIn: boolean): UseUserPreferenceReturn 
                         { withCredentials: true }
                     );
                     if (res.data.success) {
-                        setConfig(res.data.config);
+                        setConfig(normalizeHomepageConfig(res.data.config));
                     }
                 } catch (err) {
                     console.warn('[Homepage] API 설정 로드 실패, 로컬 데이터 사용:', err);
@@ -49,7 +68,7 @@ export function useUserPreference(isLoggedIn: boolean): UseUserPreferenceReturn 
                     const local = localStorage.getItem(LOCAL_STORAGE_KEY);
                     if (local) {
                         try {
-                            setConfig(JSON.parse(local) as HomepageConfig);
+                            setConfig(normalizeHomepageConfig(JSON.parse(local) as Partial<HomepageConfig>));
                         } catch {
                             setConfig(DEFAULT_HOMEPAGE_CONFIG);
                         }
@@ -62,7 +81,7 @@ export function useUserPreference(isLoggedIn: boolean): UseUserPreferenceReturn 
                 const local = localStorage.getItem(LOCAL_STORAGE_KEY);
                 if (local) {
                     try {
-                        setConfig(JSON.parse(local) as HomepageConfig);
+                        setConfig(normalizeHomepageConfig(JSON.parse(local) as Partial<HomepageConfig>));
                     } catch {
                         setConfig(DEFAULT_HOMEPAGE_CONFIG);
                     }
@@ -83,7 +102,17 @@ export function useUserPreference(isLoggedIn: boolean): UseUserPreferenceReturn 
     const saveConfig = useCallback(async (override?: Partial<HomepageConfig>): Promise<boolean> => {
         setIsSaving(true);
         try {
-            const configToSave: HomepageConfig = { ...config, ...override, isConfigured: true };
+            const configToSave: HomepageConfig = normalizeHomepageConfig({
+                ...config,
+                ...override,
+                mascot: override?.mascot
+                    ? {
+                          character: override.mascot.character,
+                          visible: override.mascot.visible,
+                      }
+                    : config.mascot,
+                isConfigured: true,
+            });
 
             // 항상 localStorage에 저장 (오프라인 fallback)
             localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(configToSave));

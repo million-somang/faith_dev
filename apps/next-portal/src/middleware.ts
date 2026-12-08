@@ -7,6 +7,18 @@ import type { NextRequest } from 'next/server';
  * "Error: Failed to find Server Action" 예외를 출력하는 현상을 원천 차단합니다.
  */
 export function middleware(request: NextRequest) {
+    const { pathname } = request.nextUrl;
+    if (pathname === '/news' || pathname.startsWith('/news/')) {
+        return new NextResponse('Not Found', {
+            status: 404,
+            headers: {
+                'content-type': 'text/plain; charset=utf-8',
+                'x-robots-tag': 'noindex, nofollow',
+                'cache-control': 'no-store',
+            },
+        });
+    }
+
     const nextAction = request.headers.get('next-action');
     if (nextAction) {
         return new NextResponse(

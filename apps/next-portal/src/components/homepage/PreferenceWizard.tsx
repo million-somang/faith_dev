@@ -9,9 +9,11 @@ import {
     LayoutStyle,
     NewsCategory,
     GameType,
+    MascotConfig,
     DEFAULT_HOMEPAGE_CONFIG,
 } from '../../types/homepage.types';
 import { QuickMenuEditor } from './QuickMenuEditor';
+import { MASCOT_CHARACTER_LIST, VERA_MASCOTS } from '@/data/veraMascotData';
 
 interface PreferenceWizardProps {
     currentConfig: HomepageConfig;
@@ -79,6 +81,10 @@ export function PreferenceWizard({ currentConfig, isSaving, onSave, onClose }: P
         ...DEFAULT_HOMEPAGE_CONFIG.theme,
         ...currentConfig.theme,
     });
+    const [mascot, setMascot] = useState<MascotConfig>({
+        character: currentConfig.mascot?.character === 'male' ? 'male' : 'female',
+        visible: currentConfig.mascot?.visible !== undefined ? currentConfig.mascot.visible : true,
+    });
 
     const updatePreference = <K extends keyof HomepagePreferences>(key: K, value: HomepagePreferences[K]) => {
         setPreferences(prev => ({ ...prev, [key]: value }));
@@ -96,6 +102,7 @@ export function PreferenceWizard({ currentConfig, isSaving, onSave, onClose }: P
                 : DEFAULT_HOMEPAGE_CONFIG.mobileTabs,
             preferences,
             theme,
+            mascot,
             isConfigured: true,
         };
         await onSave(newConfig);
@@ -371,6 +378,64 @@ export function PreferenceWizard({ currentConfig, isSaving, onSave, onClose }: P
                                 </div>
                             </div>
 
+                            {/* 베라 마스코트 설정 */}
+                            <div className="pt-2 border-t border-gray-100 space-y-3">
+                                <div className="flex items-center justify-between gap-3">
+                                    <div>
+                                        <h3 className="text-base font-bold text-gray-800">베라 마스코트 캐릭터</h3>
+                                        <p className="text-xs text-gray-500">우측 하단에 표시할 SD 캐릭터(남/여)와 노출 여부를 선택하세요.</p>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setMascot(prev => ({ ...prev, visible: !prev.visible }))}
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors shrink-0 ${
+                                            mascot.visible
+                                                ? 'bg-blue-600 text-white border-blue-600'
+                                                : 'bg-gray-100 text-gray-600 border-gray-200 hover:bg-gray-200'
+                                        }`}
+                                    >
+                                        {mascot.visible ? '표시 ON' : '숨김 OFF'}
+                                    </button>
+                                </div>
+
+                                <div className="grid grid-cols-2 gap-3">
+                                    {MASCOT_CHARACTER_LIST.map((item) => {
+                                        const isSelected = mascot.character === item.id;
+                                        return (
+                                            <button
+                                                key={item.id}
+                                                type="button"
+                                                onClick={() => setMascot({ character: item.id, visible: true })}
+                                                className={`flex items-center gap-3 p-3 rounded-xl border-2 text-left transition-all ${
+                                                    isSelected
+                                                        ? item.activeCardClass
+                                                        : 'border-gray-200 bg-white hover:border-gray-300'
+                                                }`}
+                                            >
+                                                <div className="w-12 h-12 rounded-xl bg-white border border-gray-200 overflow-hidden shrink-0 flex items-center justify-center">
+                                                    <img
+                                                        src={item.imageUrl}
+                                                        alt={`${item.name} (${item.genderLabel})`}
+                                                        className="w-full h-full object-contain p-0.5"
+                                                    />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <div className="flex items-center gap-1.5">
+                                                        <span className="font-bold text-sm text-gray-900">{item.name}</span>
+                                                        <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${item.badgeClass}`}>
+                                                            {item.genderLabel}
+                                                        </span>
+                                                    </div>
+                                                    <p className="text-[11px] text-gray-500 line-clamp-2 mt-0.5">
+                                                        {item.description}
+                                                    </p>
+                                                </div>
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
                             {/* 미리보기 요약 */}
                             <div className="bg-gray-50 rounded-xl p-4 border border-gray-200">
                                 <h4 className="text-xs font-bold text-gray-500 mb-2 uppercase tracking-wider">설정 요약</h4>
@@ -384,6 +449,9 @@ export function PreferenceWizard({ currentConfig, isSaving, onSave, onClose }: P
                                     </span></li>
                                     <li><i className="fas fa-check text-blue-500 mr-2 text-xs"></i>색상 테마: <span className="font-semibold">
                                         {COLOR_SCHEMES.find(c => c.id === theme.colorScheme)?.label}
+                                    </span></li>
+                                    <li><i className="fas fa-smile text-indigo-500 mr-2 text-xs"></i>마스코트: <span className="font-semibold">
+                                        {VERA_MASCOTS[mascot.character].name} ({VERA_MASCOTS[mascot.character].genderLabel}) · {mascot.visible ? '표시' : '숨김'}
                                     </span></li>
                                     {theme.greeting && (
                                         <li><i className="fas fa-comment-alt text-yellow-400 mr-2 text-xs"></i>인사말: <span className="font-semibold">"{theme.greeting}"</span></li>

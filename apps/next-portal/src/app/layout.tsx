@@ -9,6 +9,7 @@ import { AuthProvider } from "@/context/AuthContext";
 import { UserPreferenceProvider } from "@/context/UserPreferenceContext";
 import { DrivePlayerProvider } from "@/context/DrivePlayerContext";
 import { GlobalMiniPlayerBar } from "@/components/mypage/GlobalMiniPlayerBar";
+import { VeraMascotWidget } from "@/components/mascot/VeraMascotWidget";
 import { PageViewTracker } from "@/components/analytics/PageViewTracker";
 
 const naverSiteVerification = (process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION || "").trim();
@@ -119,6 +120,7 @@ gtag('config', 'G-J62JHHDLRY');`}
                 {children}
               </div>
               <GlobalMiniPlayerBar />
+              <VeraMascotWidget />
               <PortalFooter />
               <MobileTabBar />
             </DrivePlayerProvider>

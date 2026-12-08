@@ -253,7 +253,7 @@ const WATCHDOG_PROBES: WatchdogProbeDef[] = [
         targetUrl: '/',
         immediateAlert: true,
         run: async () => {
-            const paths = ['/', '/news', '/lifestyle', '/game', '/finance'];
+            const paths = ['/', '/guides', '/lifestyle', '/game', '/finance'];
             const settled = await Promise.all(
                 paths.map(async (p) => {
                     try {
