@@ -1918,14 +1918,14 @@ export interface AzitAnimSheetSlotMeta {
 
 /** 선택적 용병 스프라이트 시트 슬롯 (추후 나노바나나 시트 PNG 추가 시 enabled: true로 자동 활성화) */
 export const AZIT_MERC_ANIM_SHEET_SLOTS: Record<AzitMercCode, AzitAnimSheetSlotMeta> = {
-    'merc-leo': { code: 'merc-leo', sheetUrl: '/images/minihome/azit/anim/merc-leo-sheet.png', columns: 4, rows: 4, enabled: false },
-    'merc-rina': { code: 'merc-rina', sheetUrl: '/images/minihome/azit/anim/merc-rina-sheet.png', columns: 4, rows: 4, enabled: false },
-    'merc-kael': { code: 'merc-kael', sheetUrl: '/images/minihome/azit/anim/merc-kael-sheet.png', columns: 4, rows: 4, enabled: false },
-    'merc-serena': { code: 'merc-serena', sheetUrl: '/images/minihome/azit/anim/merc-serena-sheet.png', columns: 4, rows: 4, enabled: false },
-    'merc-garr': { code: 'merc-garr', sheetUrl: '/images/minihome/azit/anim/merc-garr-sheet.png', columns: 4, rows: 4, enabled: false },
-    'merc-aria': { code: 'merc-aria', sheetUrl: '/images/minihome/azit/anim/merc-aria-sheet.png', columns: 4, rows: 4, enabled: false },
-    'merc-kain': { code: 'merc-kain', sheetUrl: '/images/minihome/azit/anim/merc-kain-sheet.png', columns: 4, rows: 4, enabled: false },
-    'merc-jupiter': { code: 'merc-jupiter', sheetUrl: '/images/minihome/azit/anim/merc-jupiter-sheet.png', columns: 4, rows: 4, enabled: false },
+    'merc-leo': { code: 'merc-leo', sheetUrl: '/images/minihome/azit/anim/merc-leo-sheet.png', columns: 4, rows: 4, enabled: true },
+    'merc-rina': { code: 'merc-rina', sheetUrl: '/images/minihome/azit/anim/merc-rina-sheet.png', columns: 4, rows: 4, enabled: true },
+    'merc-kael': { code: 'merc-kael', sheetUrl: '/images/minihome/azit/anim/merc-kael-sheet.png', columns: 4, rows: 4, enabled: true },
+    'merc-serena': { code: 'merc-serena', sheetUrl: '/images/minihome/azit/anim/merc-serena-sheet.png', columns: 4, rows: 4, enabled: true },
+    'merc-garr': { code: 'merc-garr', sheetUrl: '/images/minihome/azit/anim/merc-garr-sheet.png', columns: 4, rows: 4, enabled: true },
+    'merc-aria': { code: 'merc-aria', sheetUrl: '/images/minihome/azit/anim/merc-aria-sheet.png', columns: 4, rows: 4, enabled: true },
+    'merc-kain': { code: 'merc-kain', sheetUrl: '/images/minihome/azit/anim/merc-kain-sheet.png', columns: 4, rows: 4, enabled: true },
+    'merc-jupiter': { code: 'merc-jupiter', sheetUrl: '/images/minihome/azit/anim/merc-jupiter-sheet.png', columns: 4, rows: 4, enabled: true },
 };
 
 /** 선택적 거대 보스/몬스터 스프라이트 시트 슬롯 */
