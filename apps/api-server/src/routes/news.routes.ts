@@ -51,13 +51,31 @@ function toHttpsThumbnail(url?: string | null): string | null {
 
 // 기존 DB 썸네일 일괄 변환은 완료되었으며, 조회·등록·수정 시 toHttpsThumbnail()으로 실시간 정규화해 기동 블로킹을 방지합니다.
 
+const VALID_NEWS_CATEGORIES = new Set([
+    'all', 'general', 'fun', 'politics', 'economy', 'tech', 'sports', 'entertainment', 'stock'
+]);
+
 // GET /api/news - Get news list (화면에 보이는 개수 ID만 커버링 인덱스에서 먼저 뽑는 Deferred Join)
 news.get('/api/news', async (c) => {
-    const category = c.req.query('category');
+    const rawCategory = c.req.query('category')?.trim();
+    const category = rawCategory || undefined;
     const limit = Math.min(Math.max(parseInt(c.req.query('limit') || '12'), 1), 50);
     const offset = Math.max(parseInt(c.req.query('offset') || '0'), 0);
     const includeStocks = c.req.query('includeStocks') === 'true';
-    const publisher = c.req.query('publisher');
+    const rawPublisher = c.req.query('publisher')?.trim();
+    const publisher = rawPublisher || undefined;
+
+    if (category && !VALID_NEWS_CATEGORIES.has(category)) {
+        c.header('Cache-Control', 'public, max-age=15');
+        c.header('X-Cache', 'INVALID');
+        return c.json({ success: true, news: [], count: 0 });
+    }
+
+    if (publisher && publisher.length > 40) {
+        c.header('Cache-Control', 'public, max-age=15');
+        c.header('X-Cache', 'INVALID');
+        return c.json({ success: true, news: [], count: 0 });
+    }
 
     const now = Date.now();
     const t0 = performance.now();
@@ -88,7 +106,7 @@ news.get('/api/news', async (c) => {
 
         if (publisher) {
             const escaped = publisher.replace(/[\\%_]/g, (ch) => '\\' + ch);
-            whereClause += ` AND title LIKE $${params.length + 1} ESCAPE '\\'`;
+            whereClause += ` AND id IN (SELECT id FROM news WHERE hidden = 0 ORDER BY created_at DESC, id DESC LIMIT 3000) AND title LIKE $${params.length + 1} ESCAPE '\\'`;
             params.push(`% - ${escaped}`);
         }
 
