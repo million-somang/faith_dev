@@ -216,7 +216,7 @@ export const AzitMercGuildModal: React.FC<AzitMercGuildModalProps> = ({
 
                     <div className="flex items-center gap-2 shrink-0">
                         <span className="px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-black font-mono">
-                            🪙 {gameState.veraPoints.toLocaleString()} P
+                            🪙 {(gameState.azitGold ?? gameState.veraPoints).toLocaleString()} AG
                         </span>
                         <button
                             type="button"
@@ -1077,7 +1077,7 @@ export const AzitMercGuildModal: React.FC<AzitMercGuildModalProps> = ({
                                         🛒 아지트 보급 상점 (부활 · 전투 비약)
                                     </h4>
                                     <span className="text-[11px] font-black font-mono text-amber-700">
-                                        보유 🪙 {gameState.veraPoints.toLocaleString()} P
+                                        보유 🪙 {(gameState.azitGold ?? gameState.veraPoints).toLocaleString()} AG
                                     </span>
                                 </div>
 

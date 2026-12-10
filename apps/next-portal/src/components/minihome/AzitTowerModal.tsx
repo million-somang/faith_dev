@@ -626,7 +626,7 @@ export const AzitTowerModal: React.FC<AzitTowerModalProps> = ({
                         <p className="text-[11px] text-slate-600 font-semibold flex flex-wrap items-center gap-x-2.5 gap-y-0.5 mt-0.5">
                             <span>정복 {totalClears.toLocaleString()}회 · 총 시도 {totalAttempts.toLocaleString()}회</span>
                             <span className="text-amber-700 font-black font-mono">
-                                🪙 {gameState.veraPoints.toLocaleString()} P
+                                🪙 {(gameState.azitGold ?? gameState.veraPoints).toLocaleString()} AG
                             </span>
                         </p>
                     </div>

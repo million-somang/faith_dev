@@ -135,7 +135,7 @@ export const AzitMercGachaPanel: React.FC<AzitMercGachaPanelProps> = ({
                 {/* 보유 포인트 & 확률표 토글 */}
                 <div className="flex sm:flex-col items-center sm:items-end justify-between gap-1.5 shrink-0">
                     <div className="px-2.5 py-1 rounded-xl bg-white border border-amber-200 text-xs font-black font-mono text-amber-800">
-                        🪙 보유 {gameState.veraPoints.toLocaleString()}P
+                        🪙 보유 {(gameState.azitGold ?? gameState.veraPoints).toLocaleString()} AG
                     </div>
                     <button
                         type="button"

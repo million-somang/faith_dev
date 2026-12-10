@@ -40,7 +40,7 @@ interface AzitApiResponse<T> {
 
 interface UseAzitGameOptions {
     enabled: boolean;
-    onSyncState?: (veraPoints: number, garden?: MinihomeGardenState) => void;
+    onSyncState?: (azitGold: number, garden?: MinihomeGardenState) => void;
     onToast?: (message: string) => void;
     onUnauthorized?: () => void;
 }
@@ -86,8 +86,11 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
     }, []);
 
     const applyState = useCallback((nextState: AzitFullGameState) => {
+        const resolvedGold = nextState.azitGold ?? nextState.veraPoints ?? 0;
         const normalizedState: AzitFullGameState = {
             ...nextState,
+            veraPoints: resolvedGold,
+            azitGold: resolvedGold,
             specialDishes: nextState.specialDishes ?? ({} as Record<AzitRecipeId, number>),
             farmers: Array.isArray(nextState.farmers) ? nextState.farmers : [],
             farmerLogs: Array.isArray(nextState.farmerLogs) ? nextState.farmerLogs : [],
@@ -120,7 +123,7 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
         }
         cachedAzitGameState = normalizedState;
         setState(normalizedState);
-        onSyncRef.current?.(normalizedState.veraPoints, normalizedState.garden);
+        onSyncRef.current?.(normalizedState.azitGold ?? normalizedState.veraPoints, normalizedState.garden);
     }, []);
 
     const fetchStateInternal = useCallback(

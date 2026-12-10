@@ -81,9 +81,9 @@ export const AzitLevelHeaderBadge: React.FC<AzitLevelHeaderBadgeProps> = ({
 
                 <span
                     className="px-2.5 py-0.5 rounded-full bg-white/95 border border-white text-[#1e293b] text-[11px] font-black font-mono shadow-[2px_2px_5px_rgba(163,177,198,0.35),-2px_-2px_5px_rgba(255,255,255,0.9)] shrink-0"
-                    title="포털·아지트 통합 베라포인트"
+                    title="아지트 키우기 전용 인게임 화폐 (아지트 골드 AG)"
                 >
-                    🪙 {veraPoints.toLocaleString()} P
+                    🪙 {(gameState.azitGold ?? veraPoints).toLocaleString()} AG
                 </span>
             </div>
 

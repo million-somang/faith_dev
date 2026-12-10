@@ -1,23 +1,78 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface BannerSlotProps {
   label?: string;
   minHeight?: string;
 }
 
+interface MiniappBanner {
+  id: number;
+  title: string;
+  image_url: string;
+  link_url?: string | null;
+  open_new_tab?: number;
+  ad_code?: string | null;
+}
+
 export const BannerSlot: React.FC<BannerSlotProps> = ({
-  label = 'SPONSORED AD',
-  minHeight = 'min-h-[50px]',
+  minHeight = 'min-h-[52px]',
 }) => {
+  const [banner, setBanner] = useState<MiniappBanner | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    fetch('/api/banners/miniapp_game_bottom', { signal: controller.signal })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (controller.signal.aborted) return;
+        if (data?.success && Array.isArray(data.banners) && data.banners.length > 0) {
+          setBanner(data.banners[0]);
+        }
+      })
+      .catch(() => {
+        // Ignore network/abort failures and hide slot cleanly
+      });
+
+    return () => {
+      controller.abort();
+    };
+  }, []);
+
+  if (!banner) return null;
+
   return (
-    <div className={`w-full ${minHeight} bg-white rounded-xl border border-[#EBE6DD] flex flex-col items-center justify-center p-2 text-center shadow-2xs relative overflow-hidden`}>
-      <span className="text-[9px] font-black tracking-widest text-[#A39C90] uppercase mb-0.5">
-        {label}
+    <div
+      className={`w-full min-h-[52px] ${minHeight} bg-white rounded-xl border border-[#EBE6DD] flex flex-col items-center justify-center p-2 text-center shadow-2xs relative overflow-hidden`}
+    >
+      <span className="text-[9px] font-black tracking-widest text-[#A39C90] uppercase mb-1">
+        ADVERTISEMENT
       </span>
-      <div className="flex items-center gap-2 text-xs font-bold text-[#7A756D]">
-        <i className="fas fa-shield-halved text-indigo-600 text-xs"></i>
-        <span>VeraNex Premium Certified Ads</span>
-      </div>
+      {banner.ad_code ? (
+        <div
+          className="w-full flex justify-center overflow-hidden"
+          dangerouslySetInnerHTML={{ __html: banner.ad_code }}
+        />
+      ) : banner.link_url ? (
+        <a
+          href={banner.link_url}
+          target={banner.open_new_tab ? '_blank' : undefined}
+          rel="noopener noreferrer"
+          className="block max-w-full"
+        >
+          <img
+            src={banner.image_url}
+            alt={banner.title}
+            className="max-w-full h-auto rounded-lg"
+          />
+        </a>
+      ) : (
+        <img
+          src={banner.image_url}
+          alt={banner.title}
+          className="max-w-full h-auto rounded-lg"
+        />
+      )}
     </div>
   );
 };

@@ -75,7 +75,7 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                     💰 아지트 작물·요리 장터
                                 </h3>
                                 <p className="text-xs text-slate-600 font-semibold">
-                                    보유 포인트: <span className="text-amber-700 font-black font-mono">{gameState.veraPoints.toLocaleString()} P</span>
+                                    보유 아지트 골드: <span className="text-amber-700 font-black font-mono">{(gameState.azitGold ?? gameState.veraPoints).toLocaleString()} AG</span>
                                 </p>
                             </div>
                             <button
@@ -374,7 +374,7 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                 <p className="text-xs text-slate-600 font-semibold">
                                     고용 한도 {gameState.farmers.length}/{gameState.profile.limits.maxFarmers}명 · 보유{' '}
                                     <span className="text-amber-700 font-black font-mono">
-                                        {gameState.veraPoints.toLocaleString()} P
+                                        {(gameState.azitGold ?? gameState.veraPoints).toLocaleString()} AG
                                     </span>
                                 </p>
                             </div>
@@ -742,7 +742,7 @@ export const AzitGameModals: React.FC<AzitGameModalsProps> = ({
                                 <p className="text-xs text-slate-600 font-semibold">
                                     고용 한도 {gameState.chefs.length}/{gameState.profile.limits.maxChefs}명 · 보유{' '}
                                     <span className="text-amber-700 font-black font-mono">
-                                        {gameState.veraPoints.toLocaleString()} P
+                                        {(gameState.azitGold ?? gameState.veraPoints).toLocaleString()} AG
                                     </span>
                                 </p>
                             </div>

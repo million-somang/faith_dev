@@ -355,26 +355,32 @@ export default function MinihomePage() {
                                         </div>
                                     </div>
 
-                                    {/* 보유 포인트 & 아이템 현황 */}
-                                    <div className="pt-3 border-t border-slate-100 grid grid-cols-2 gap-2.5 text-left">
+                                    {/* 보유 포인트 & 아지트 골드 & 아이템 현황 */}
+                                    <div className={`pt-3 border-t border-slate-100 grid gap-2.5 text-left ${isOwner && azitGame.state ? 'grid-cols-2 sm:grid-cols-3' : 'grid-cols-2'}`}>
                                         <div className="p-3 rounded-2xl bg-amber-50/80 border border-amber-200/70 text-left">
                                             <div className="text-[10px] font-bold text-amber-700 flex items-center justify-between">
                                                 <span>🪙 베라포인트</span>
                                             </div>
                                             <div className="text-xs font-black text-amber-900 mt-0.5 font-mono truncate">
-                                                {(isOwner && azitGame.state
-                                                    ? azitGame.state.veraPoints
-                                                    : profile.veraPoints
-                                                ).toLocaleString()}{' '}
-                                                P
+                                                {profile.veraPoints.toLocaleString()} VP
                                             </div>
                                         </div>
+                                        {isOwner && azitGame.state && (
+                                            <div className="p-3 rounded-2xl bg-emerald-50/80 border border-emerald-200/70 text-left">
+                                                <div className="text-[10px] font-bold text-emerald-700 flex items-center justify-between">
+                                                    <span>🪙 아지트 골드</span>
+                                                </div>
+                                                <div className="text-xs font-black text-emerald-900 mt-0.5 font-mono truncate">
+                                                    {(azitGame.state.azitGold ?? azitGame.state.veraPoints).toLocaleString()} AG
+                                                </div>
+                                            </div>
+                                        )}
                                         <div
                                             onClick={() => {
                                                 if (!isEditMode) handleEnterEditMode(true);
                                                 else setIsShopModalOpen(true);
                                             }}
-                                            className="p-3 rounded-2xl bg-indigo-50/80 border border-indigo-200/70 cursor-pointer hover:bg-indigo-100/70 text-left transition-colors"
+                                            className={`p-3 rounded-2xl bg-indigo-50/80 border border-indigo-200/70 cursor-pointer hover:bg-indigo-100/70 text-left transition-colors ${isOwner && azitGame.state ? 'col-span-2 sm:col-span-1' : ''}`}
                                         >
                                             <div className="text-[10px] font-bold text-indigo-700 flex items-center justify-between">
                                                 <span>🎁 아지트 아이템</span>
@@ -654,7 +660,12 @@ export default function MinihomePage() {
                             setIsShopModalOpen(false);
                         }}
                         ownedItemIds={profile.ownedItemIds}
-                        veraPoints={isOwner && azitGame.state ? azitGame.state.veraPoints : profile.veraPoints}
+                        veraPoints={profile.veraPoints}
+                        azitGold={
+                            isOwner && azitGame.state
+                                ? (azitGame.state.azitGold ?? azitGame.state.veraPoints)
+                                : undefined
+                        }
                         draftLayout={draftLayout}
                         isBuyingItemId={isBuyingItemId}
                         onApplyItem={handleApplyCatalogItem}

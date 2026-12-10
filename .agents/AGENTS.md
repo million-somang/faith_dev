@@ -32,3 +32,18 @@
   2. `GET http://127.0.0.1:4200/api/mini-apps` (`success: true`, active non-game utility tools >= 10)
   3. `GET http://127.0.0.1:4200/api/news?limit=1` (`success: true`)
 - **No Silent Minimal Fallback in Dynamic Lists**: Frontend catalog pages (such as `/lifestyle`) MUST implement automatic retry with clear temporary-delay recovery UI instead of silently replacing dynamic API results with a minimal hardcoded subset.
+
+## 7. Direct SSH Production Deployment Execution (SSH 직접 접속 프로덕션 배포 규칙)
+- **Execute Deployment Directly via SSH**: Whenever the user asks to deploy (e.g. "배포해줘", "서버에 반영해줘", "프로덕션 배포"), directly connect to the production server via SSH and perform the deployment end-to-end instead of only printing manual commands.
+- **SSH Target & Environment** (do NOT hardcode server IPs or private keys in repo files):
+  - SSH Host alias: `faithlinkportal` (resolved from local `~/.ssh/config`)
+  - Remote project directory: `/root/faith_dev`
+  - PM2 processes: `faith-api` (port `4200`), `faith-portal` (port `3000`)
+- **Mandatory Deployment Sequence**:
+  1. **Local Pre-Deploy Check & Push**: Verify `git status` and `git diff --stat` (Rule #5), commit approved changes if needed, and push to `origin main` (`git push origin main`).
+  2. **Remote Sync**: Run `ssh -o BatchMode=yes faithlinkportal "cd /root/faith_dev && git fetch origin && git reset --hard origin/main"`. If `package.json` or `package-lock.json` changed, run `npm install --legacy-peer-deps` on the server.
+  3. **Scope-Isolated Build & Restart** (honoring Rules #5 and #6):
+     - **Frontend-only (`apps/next-portal` / mini-apps)**: NEVER restart `faith-api`. Build modified mini-apps (or `bash scripts/build-miniapps.sh` when needed), build `apps/next-portal` (`npm run build --workspace=@faithportal/next-portal`), and run `pm2 restart faith-portal`.
+     - **Backend (`apps/api-server`) changes**: Restart `faith-api` first (`pm2 restart faith-api`), verify port `4200` responds within 10 seconds AND verify all 3 core endpoints (`/health`, `/api/mini-apps`, `/api/news?limit=1`) pass before restarting `faith-portal` (if frontend also changed).
+     - **Full redeploy (frontend + backend + all mini-apps)**: Run `bash redeploy-production.sh` in `/root/faith_dev` (after `npm install --legacy-peer-deps` if dependencies changed).
+  4. **Post-Deploy Verification**: Confirm remote `git log -n 1 --oneline`, `pm2 status` (all services `online`), and `df -h /`, then report concisely to the user.

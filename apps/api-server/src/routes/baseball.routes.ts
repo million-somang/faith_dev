@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import { getDB } from '../db/adapter.js';
 import { optionalAuth, requireAuth } from '../middleware/auth.js';
+import {
+    PointLedgerError,
+    PointLedgerService,
+    runSerializedTransaction,
+} from '../services/point-ledger.service.js';
 
 export const baseballRoutes = new Hono<{ Variables: { user?: { id: string; email: string } } }>();
 
@@ -104,9 +109,13 @@ baseballRoutes.put('/api/games/baseball/team-name', requireAuth, async (c) => {
 });
 
 // 3. 게임 경기 결과 기록 (승/패 및 소모 이닝)
-baseballRoutes.post('/api/games/baseball/record', async (c) => {
+baseballRoutes.post('/api/games/baseball/record', requireAuth, async (c) => {
     const DB = getDB(c);
     const user = c.get('user');
+
+    if (!user) {
+        return c.json({ success: false, message: 'Unauthorized' }, 401);
+    }
 
     try {
         const body = await c.req.json();
@@ -114,70 +123,59 @@ baseballRoutes.post('/api/games/baseball/record', async (c) => {
         const innings = Math.min(Math.max(Number(body.innings ?? body.inningsUsed) || 1, 1), 9);
         const secretLength = Number(body.secretLength) || 3;
 
-        // 비회원은 전적 저장 없이 가상 결과만 반환
-        if (!user) {
-            return c.json({
-                success: true,
-                isMember: false,
-                isWin,
-                inningsUsed: innings,
-                badge: isWin ? (innings <= 3 ? '완봉승' : innings <= 6 ? '퀄리티 스타트' : '승리') : '패배',
-            });
-        }
-
-        // 회원: 기존 전적 조회
-        const profile = await DB.prepare(`
-            SELECT wins, losses, shutouts, total_innings
-            FROM baseball_profiles
-            WHERE user_id = ?
-        `).bind(user.id).first();
-
-        const currentWins = (Number(profile?.wins) || 0) + (isWin ? 1 : 0);
-        const currentLosses = (Number(profile?.losses) || 0) + (!isWin ? 1 : 0);
-        const totalGames = currentWins + currentLosses;
-        const newWinRate = totalGames > 0 ? ((currentWins / totalGames) * 100).toFixed(1) : '0.0';
         const isShutout = isWin && innings <= 3;
         const isQualityStart = isWin && innings > 3 && innings <= 6;
         const badge = isWin ? (isShutout ? '완봉승' : isQualityStart ? '퀄리티 스타트' : '승리') : '패배';
 
-        // 뱃지 및 점수 포인트 계산
-        let earnedPoints = 10;
+        // Phase 0: Freeze VP award at 0 while preserving score/ranking records
+        const earnedPoints = 0;
         let score = 50;
         if (isWin) {
             if (isShutout) {
-                earnedPoints = 50;
                 score = 300;
             } else if (isQualityStart) {
-                earnedPoints = 30;
                 score = 200;
             } else {
-                earnedPoints = 20;
                 score = 120;
             }
         }
 
-        // 1) baseball_profiles 업데이트
-        await DB.prepare(`
-            INSERT INTO baseball_profiles (user_id, wins, losses, shutouts, total_innings, win_rate)
-            VALUES (?, ?, ?, ?, ?, ?)
-            ON CONFLICT (user_id) DO UPDATE SET
-                wins = EXCLUDED.wins,
-                losses = EXCLUDED.losses,
-                shutouts = baseball_profiles.shutouts + EXCLUDED.shutouts,
-                total_innings = baseball_profiles.total_innings + EXCLUDED.total_innings,
-                win_rate = EXCLUDED.win_rate,
-                updated_at = CURRENT_TIMESTAMP
-        `).bind(
-            user.id,
-            currentWins,
-            currentLosses,
-            isShutout ? 1 : 0,
-            innings,
-            Number(newWinRate)
-        ).run();
+        const result = await runSerializedTransaction(async () => {
+            await PointLedgerService.assertActiveUser(Number(user.id));
 
-        // 2) game_scores 통합 랭킹 테이블 기록
-        try {
+            // 회원: 기존 전적 조회
+            const profile = await DB.prepare(`
+                SELECT wins, losses, shutouts, total_innings
+                FROM baseball_profiles
+                WHERE user_id = ?
+            `).bind(user.id).first();
+
+            const currentWins = (Number(profile?.wins) || 0) + (isWin ? 1 : 0);
+            const currentLosses = (Number(profile?.losses) || 0) + (!isWin ? 1 : 0);
+            const totalGames = currentWins + currentLosses;
+            const newWinRate = totalGames > 0 ? ((currentWins / totalGames) * 100).toFixed(1) : '0.0';
+
+            // 1) baseball_profiles 업데이트
+            await DB.prepare(`
+                INSERT INTO baseball_profiles (user_id, wins, losses, shutouts, total_innings, win_rate)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT (user_id) DO UPDATE SET
+                    wins = EXCLUDED.wins,
+                    losses = EXCLUDED.losses,
+                    shutouts = baseball_profiles.shutouts + EXCLUDED.shutouts,
+                    total_innings = baseball_profiles.total_innings + EXCLUDED.total_innings,
+                    win_rate = EXCLUDED.win_rate,
+                    updated_at = CURRENT_TIMESTAMP
+            `).bind(
+                user.id,
+                currentWins,
+                currentLosses,
+                isShutout ? 1 : 0,
+                innings,
+                Number(newWinRate)
+            ).run();
+
+            // 2) game_scores 통합 랭킹 테이블 기록
             await DB.prepare(`
                 INSERT INTO game_scores (game_id, user_id, score, metadata)
                 VALUES ('baseball', ?, ?, ?)
@@ -186,25 +184,14 @@ baseballRoutes.post('/api/games/baseball/record', async (c) => {
                 score,
                 JSON.stringify({ isWin, inningsUsed: innings, badge, earnedPoints, secretLength })
             ).run();
-        } catch (e) {
-            console.warn('[Baseball] Game scores insert warning:', e);
-        }
 
-        // 3) user_points 적립
-        if (earnedPoints > 0) {
-            try {
-                await DB.prepare(`
-                    INSERT INTO user_points (user_id, points, activity_points)
-                    VALUES (?, ?, ?)
-                    ON CONFLICT(user_id) DO UPDATE SET
-                        points = user_points.points + excluded.points,
-                        activity_points = user_points.activity_points + excluded.activity_points,
-                        updated_at = CURRENT_TIMESTAMP
-                `).bind(user.id, earnedPoints, earnedPoints).run();
-            } catch (pErr) {
-                console.warn('[Baseball] Points update warning:', pErr);
-            }
-        }
+            return {
+                wins: currentWins,
+                losses: currentLosses,
+                winRate: Number(newWinRate),
+                shutouts: (Number(profile?.shutouts) || 0) + (isShutout ? 1 : 0),
+            };
+        });
 
         return c.json({
             success: true,
@@ -212,14 +199,12 @@ baseballRoutes.post('/api/games/baseball/record', async (c) => {
             badge,
             earnedPoints,
             score,
-            profile: {
-                wins: currentWins,
-                losses: currentLosses,
-                winRate: Number(newWinRate),
-                shutouts: (Number(profile?.shutouts) || 0) + (isShutout ? 1 : 0),
-            }
+            profile: result,
         });
     } catch (error) {
+        if (error instanceof PointLedgerError) {
+            return c.json({ success: false, message: error.message }, error.statusCode as any);
+        }
         console.error('[Baseball] Record game error:', error);
         return c.json({ success: false, message: '경기 기록 저장 중 오류가 발생했습니다.' }, 500);
     }

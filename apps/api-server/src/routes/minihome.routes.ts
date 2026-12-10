@@ -3,6 +3,7 @@ import { pool } from '@faithportal/database';
 import { optionalAuth, checkSession } from '../middleware/auth.js';
 import { getActorLabel, logActivity } from '../middleware/activityLogger.js';
 import { MinihomeService, MinihomeMoodType, MinihomeRoomLayout } from '../services/minihome.service.js';
+import { PointLedgerError } from '../services/point-ledger.service.js';
 
 type RouteUser = {
     id: number;
@@ -182,6 +183,12 @@ minihomeRoutes.post('/api/minihome/shop/buy', optionalAuth, async (c) => {
             data: result,
         });
     } catch (err) {
+        if (err instanceof PointLedgerError) {
+            return c.json({
+                success: false,
+                error: { code: err.statusCode, message: err.message },
+            }, err.statusCode as any);
+        }
         const message = err instanceof Error ? err.message : '아이템 구매에 실패했습니다.';
         console.error('[Minihome] POST shop/buy error:', err);
         return c.json({

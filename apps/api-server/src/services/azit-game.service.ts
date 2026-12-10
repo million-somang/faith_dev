@@ -1,7 +1,10 @@
-import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'crypto';
 import { pool } from '@faithportal/database';
 import { NotificationService } from './notification.service.js';
+import {
+    runSerializedDbOp,
+    runSerializedTransaction,
+} from './point-ledger.service.js';
 import {
     estimateExpeditionWinRate,
     runCombatSimulation,
@@ -423,6 +426,7 @@ export interface AzitFullGameState {
         totalExpeditionsLost: number;
     };
     veraPoints: number;
+    azitGold: number;
     serverNowMs: number;
     garden: ServerGardenState;
     materials: Record<AzitMaterialId, number>;
@@ -560,45 +564,6 @@ function createEmptyDishMap(): Record<AzitRecipeId, number> {
     return map;
 }
 
-let sqliteTxQueue: Promise<void> = Promise.resolve();
-const sqliteQueueStorage = new AsyncLocalStorage<{ inQueue: boolean }>();
-
-async function runSerializedDbOp<T>(fn: () => Promise<T>): Promise<T> {
-    if (sqliteQueueStorage.getStore()?.inQueue) {
-        return fn();
-    }
-    const previous = sqliteTxQueue;
-    let release!: () => void;
-    sqliteTxQueue = new Promise<void>((resolve) => {
-        release = resolve;
-    });
-
-    await previous;
-    try {
-        return await sqliteQueueStorage.run({ inQueue: true }, fn);
-    } finally {
-        release();
-    }
-}
-
-async function runSerializedTransaction<T>(fn: () => Promise<T>): Promise<T> {
-    return runSerializedDbOp(async () => {
-        await pool.query('BEGIN IMMEDIATE');
-        try {
-            const result = await fn();
-            await pool.query('COMMIT');
-            return result;
-        } catch (err) {
-            try {
-                await pool.query('ROLLBACK');
-            } catch (rollbackErr) {
-                console.error('[AzitGameService] SQLite ROLLBACK failed:', rollbackErr);
-            }
-            throw err;
-        }
-    });
-}
-
 export class AzitGameService {
     private static ensureTablesPromise: Promise<void> | null = null;
     private static readonly userLocks = new Map<number, Promise<void>>();
@@ -639,6 +604,8 @@ export class AzitGameService {
                 user_id INTEGER PRIMARY KEY,
                 azit_level INTEGER NOT NULL DEFAULT 1,
                 azit_xp INTEGER NOT NULL DEFAULT 0,
+                azit_gold INTEGER NOT NULL DEFAULT 0,
+                phase0_gold_migrated INTEGER NOT NULL DEFAULT 0,
                 garden_migrated INTEGER NOT NULL DEFAULT 0,
                 total_crops_sold INTEGER NOT NULL DEFAULT 0,
                 total_dishes_cooked INTEGER NOT NULL DEFAULT 0,
@@ -888,6 +855,8 @@ export class AzitGameService {
         }
 
         await this.ensureColumns('azit_profiles', [
+            ['azit_gold', 'ALTER TABLE azit_profiles ADD COLUMN azit_gold INTEGER NOT NULL DEFAULT 0;'],
+            ['phase0_gold_migrated', 'ALTER TABLE azit_profiles ADD COLUMN phase0_gold_migrated INTEGER NOT NULL DEFAULT 0;'],
             ['unlocked_plots', 'ALTER TABLE azit_profiles ADD COLUMN unlocked_plots INTEGER NOT NULL DEFAULT 6;'],
             ['fertilizer_qty', 'ALTER TABLE azit_profiles ADD COLUMN fertilizer_qty INTEGER NOT NULL DEFAULT 0;'],
             ['camp_overhaul_v2', 'ALTER TABLE azit_profiles ADD COLUMN camp_overhaul_v2 INTEGER NOT NULL DEFAULT 0;'],
@@ -948,13 +917,13 @@ export class AzitGameService {
 
     private static async getVeraPoints(userId: number): Promise<number> {
         await pool.query(
-            `INSERT INTO user_points (user_id, points, pending_amount, attendance_points, activity_points)
-             VALUES ($1, 0, 0, 0, 0)
+            `INSERT INTO azit_profiles (user_id, azit_level, azit_xp, azit_gold)
+             VALUES ($1, 1, 0, 0)
              ON CONFLICT (user_id) DO NOTHING`,
             [userId]
         );
-        const res = await pool.query('SELECT points FROM user_points WHERE user_id = $1', [userId]);
-        return Number(res.rows[0]?.points ?? 0);
+        const res = await pool.query('SELECT azit_gold FROM azit_profiles WHERE user_id = $1', [userId]);
+        return Number(res.rows[0]?.azit_gold ?? 0);
     }
 
     private static async deductVeraPoints(params: {
@@ -971,16 +940,16 @@ export class AzitGameService {
 
         await this.getVeraPoints(params.userId);
         const updateRes = await pool.query(
-            `UPDATE user_points
-             SET points = points - $1,
+            `UPDATE azit_profiles
+             SET azit_gold = azit_gold - $1,
                  updated_at = CURRENT_TIMESTAMP
-             WHERE user_id = $2 AND points >= $3`,
+             WHERE user_id = $2 AND azit_gold >= $3`,
             [cost, params.userId, cost]
         );
         if (updateRes.rowCount === 0) {
             const current = await this.getVeraPoints(params.userId);
             throw new AzitGameError(
-                `베라포인트가 부족합니다. (보유: ${current.toLocaleString()}P / 필요: ${cost.toLocaleString()}P)`,
+                `아지트 골드(AG)가 부족합니다. (보유: ${current.toLocaleString()} AG / 필요: ${cost.toLocaleString()} AG)`,
                 400
             );
         }
@@ -1007,15 +976,13 @@ export class AzitGameService {
             return this.getVeraPoints(params.userId);
         }
 
-        const actGain = params.countAsActivity === false ? 0 : gain;
         await pool.query(
-            `INSERT INTO user_points (user_id, points, pending_amount, attendance_points, activity_points, updated_at)
-             VALUES ($1, $2, 0, 0, $3, CURRENT_TIMESTAMP)
+            `INSERT INTO azit_profiles (user_id, azit_level, azit_xp, azit_gold, updated_at)
+             VALUES ($1, 1, 0, $2, CURRENT_TIMESTAMP)
              ON CONFLICT (user_id) DO UPDATE SET
-                points = user_points.points + $4,
-                activity_points = user_points.activity_points + $5,
+                azit_gold = azit_profiles.azit_gold + $3,
                 updated_at = CURRENT_TIMESTAMP`,
-            [params.userId, gain, actGain, gain, actGain]
+            [params.userId, gain, gain]
         );
 
         const balanceAfter = await this.getVeraPoints(params.userId);
@@ -2047,6 +2014,7 @@ export class AzitGameService {
                 totalExpeditionsLost: Number(pRow.total_expeditions_lost ?? 0),
             },
             veraPoints,
+            azitGold: veraPoints,
             serverNowMs: Date.now(),
             garden,
             materials,
@@ -6640,7 +6608,7 @@ export class AzitGameService {
             const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
             return {
                 message: won
-                    ? `🏰 베라의 탑 ${floor}층 ${isFirstClear ? '최초 정복' : '클리어'}! (+${rewards.veraPoints.toLocaleString()}P · 용병 EXP +${rewards.mercXp})`
+                    ? `🏰 베라의 탑 ${floor}층 ${isFirstClear ? '최초 정복' : '클리어'}! (+${rewards.veraPoints.toLocaleString()} AG · 용병 EXP +${rewards.mercXp})`
                     : `🛡️ 베라의 탑 ${floor}층 공략 실패 — 탑의 결계로 용병이 부상 없이 회복되었습니다!`,
                 won,
                 floor,

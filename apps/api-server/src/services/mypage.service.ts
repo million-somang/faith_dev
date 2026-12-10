@@ -1,4 +1,5 @@
 import { pool } from '@faithportal/database';
+import { PointLedgerService } from './point-ledger.service.js';
 
 export class MyPageService {
     // ===== News Keywords =====
@@ -215,41 +216,20 @@ export class MyPageService {
     // ===== Vera Points =====
 
     static async getVeraPoints(userId: number) {
-        let res = await pool.query(
-            `SELECT points, pending_amount, attendance_points, activity_points
-             FROM user_points
-             WHERE user_id = $1`,
-            [userId]
-        );
+        const balance = await PointLedgerService.getBalance(userId);
 
-        if (res.rows.length === 0) {
-            await pool.query(
-                `INSERT INTO user_points (user_id, points, pending_amount, attendance_points, activity_points)
-                 VALUES ($1, 0, 0, 0, 0)
-                 ON CONFLICT DO NOTHING`,
-                [userId]
-            );
-            res = await pool.query(
-                `SELECT points, pending_amount, attendance_points, activity_points
-                 FROM user_points
-                 WHERE user_id = $1`,
-                [userId]
-            );
-        }
-
-        const data = res.rows[0] || { points: 0, pending_amount: 0, attendance_points: 0, activity_points: 0 };
-
-        const total = (data.attendance_points || 0) + (data.activity_points || 0);
-        const attendanceRatio = total > 0 ? Math.round(((data.attendance_points || 0) / total) * 100) : 0;
+        const total = balance.attendancePoints + balance.activityPoints;
+        const attendanceRatio = total > 0 ? Math.round((balance.attendancePoints / total) * 100) : 0;
         const activityRatio = total > 0 ? (100 - attendanceRatio) : 0;
 
         return {
-            points: data.points || 0,
-            pendingAmount: data.pending_amount || 0,
-            attendancePoints: data.attendance_points || 0,
-            activityPoints: data.activity_points || 0,
+            points: balance.points,
+            pendingAmount: balance.pendingAmount,
+            attendancePoints: balance.attendancePoints,
+            activityPoints: balance.activityPoints,
             attendanceRatio,
-            activityRatio
+            activityRatio,
+            isFrozen: balance.isFrozen,
         };
     }
 }

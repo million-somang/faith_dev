@@ -987,6 +987,7 @@ export interface AzitFullGameState {
         totalExpeditionsLost: number;
     };
     veraPoints: number;
+    azitGold?: number;
     serverNowMs?: number;
     garden: ServerGardenState;
     materials: Record<AzitMaterialId, number>;

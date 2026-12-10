@@ -22,6 +22,7 @@ interface MinihomeShopDrawerProps {
     onClose: () => void;
     ownedItemIds: string[];
     veraPoints: number;
+    azitGold?: number;
     draftLayout: MinihomeRoomLayout;
     isBuyingItemId: string | null;
     onApplyItem: (itemId: string) => void;
@@ -80,6 +81,7 @@ export const MinihomeShopDrawer: React.FC<MinihomeShopDrawerProps> = ({
     onClose,
     ownedItemIds,
     veraPoints,
+    azitGold,
     draftLayout,
     isBuyingItemId,
     onApplyItem,
@@ -109,6 +111,11 @@ export const MinihomeShopDrawer: React.FC<MinihomeShopDrawerProps> = ({
     if (!isOpen) return null;
 
     const garden = ensureGardenState(draftLayout.garden);
+    const gardenGold = azitGold ?? veraPoints;
+    const isGardenCategory = selectedCategory === 'seed' || selectedCategory === 'fertilizer';
+    const showGardenGoldBadge =
+        typeof azitGold === 'number' || Boolean(onBuySeed) || Boolean(onBuyFertilizer);
+    const showVeraPointBadge = VERA_POINT_SHOP_ENABLED && !isGardenCategory;
     const effectiveCrops =
         cropCatalog && cropCatalog.length > 0
             ? cropCatalog
@@ -285,11 +292,18 @@ export const MinihomeShopDrawer: React.FC<MinihomeShopDrawerProps> = ({
                         </div>
 
                         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
-                            {(VERA_POINT_SHOP_ENABLED || Boolean(onBuySeed) || Boolean(onBuyFertilizer)) && (
+                            {showGardenGoldBadge && (
+                                <div className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] sm:text-xs font-black flex items-center gap-1">
+                                    <i className="fas fa-coins text-emerald-500"></i>
+                                    <span className="hidden sm:inline">아지트 골드:</span>
+                                    <span>{gardenGold.toLocaleString()} AG</span>
+                                </div>
+                            )}
+                            {showVeraPointBadge && (
                                 <div className="px-2.5 sm:px-3.5 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-[11px] sm:text-xs font-black flex items-center gap-1">
                                     <i className="fas fa-coins text-amber-500"></i>
                                     <span className="hidden sm:inline">보유 베라포인트:</span>
-                                    <span>{veraPoints.toLocaleString()} P</span>
+                                    <span>{veraPoints.toLocaleString()} VP</span>
                                 </div>
                             )}
 
@@ -404,9 +418,9 @@ export const MinihomeShopDrawer: React.FC<MinihomeShopDrawerProps> = ({
                                         const reqLv = crop.requiredAzitLevel ?? 1;
                                         const isLocked = azitLevel < reqLv;
                                         const canBuyOne =
-                                            !isLocked && !isActing && (seedPrice === 0 || veraPoints >= seedPrice);
+                                            !isLocked && !isActing && (seedPrice === 0 || gardenGold >= seedPrice);
                                         const canBuyFive =
-                                            !isLocked && !isActing && (seedPrice === 0 || veraPoints >= seedPrice * 5);
+                                            !isLocked && !isActing && (seedPrice === 0 || gardenGold >= seedPrice * 5);
                                         return (
                                             <div
                                                 key={`warehouse-seed-${crop.cropId}`}
@@ -515,12 +529,12 @@ export const MinihomeShopDrawer: React.FC<MinihomeShopDrawerProps> = ({
                                             Boolean(onBuyFertilizer) &&
                                             !isLocked &&
                                             !isActing &&
-                                            veraPoints >= fert.price;
+                                            gardenGold >= fert.price;
                                         const canBuyFive =
                                             Boolean(onBuyFertilizer) &&
                                             !isLocked &&
                                             !isActing &&
-                                            veraPoints >= fert.price * 5;
+                                            gardenGold >= fert.price * 5;
                                         return (
                                             <div
                                                 key={`warehouse-fert-${fert.fertilizerId}`}
@@ -660,9 +674,9 @@ export const MinihomeShopDrawer: React.FC<MinihomeShopDrawerProps> = ({
                                     const sPrice = crop.seedPrice ?? 0;
                                     const reqLv = crop.requiredAzitLevel ?? 1;
                                     const isLocked = azitLevel < reqLv;
-                                    const canOne = !isLocked && !isActing && (sPrice === 0 || veraPoints >= sPrice);
+                                    const canOne = !isLocked && !isActing && (sPrice === 0 || gardenGold >= sPrice);
                                     const canFive =
-                                        !isLocked && !isActing && (sPrice === 0 || veraPoints >= sPrice * 5);
+                                        !isLocked && !isActing && (sPrice === 0 || gardenGold >= sPrice * 5);
                                     return (
                                         <div
                                             key={`shop-seed-${crop.cropId}`}
@@ -762,12 +776,12 @@ export const MinihomeShopDrawer: React.FC<MinihomeShopDrawerProps> = ({
                                         Boolean(onBuyFertilizer) &&
                                         !isLocked &&
                                         !isActing &&
-                                        veraPoints >= fert.price;
+                                        gardenGold >= fert.price;
                                     const canFive =
                                         Boolean(onBuyFertilizer) &&
                                         !isLocked &&
                                         !isActing &&
-                                        veraPoints >= fert.price * 5;
+                                        gardenGold >= fert.price * 5;
                                     return (
                                         <div
                                             key={`shop-fert-${fert.fertilizerId}`}

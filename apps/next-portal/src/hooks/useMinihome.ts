@@ -442,10 +442,6 @@ export function useMinihome(
                         prev
                             ? {
                                   ...prev,
-                                  veraPoints:
-                                      typeof srvState.veraPoints === 'number'
-                                          ? srvState.veraPoints
-                                          : prev.veraPoints,
                                   layout: {
                                       ...prev.layout,
                                       garden: nextGarden,
@@ -707,7 +703,7 @@ export function useMinihome(
         [user, isEditMode, draftLayout, profile, commitGardenState, postAzitGardenEndpoint]
     );
 
-    const syncAzitState = useCallback((veraPoints: number, garden?: MinihomeGardenState) => {
+    const syncAzitState = useCallback((_azitGold: number, garden?: MinihomeGardenState) => {
         const normalizedGarden = garden ? ensureGardenState(garden) : undefined;
         if (normalizedGarden) {
             setDraftLayout((prev) => ({
@@ -719,7 +715,6 @@ export function useMinihome(
             prev
                 ? {
                       ...prev,
-                      veraPoints,
                       layout: normalizedGarden
                           ? {
                                 ...prev.layout,

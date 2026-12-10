@@ -1,4 +1,9 @@
 import { pool } from '@faithportal/database';
+import {
+    PointLedgerError,
+    PointLedgerService,
+    runSerializedTransaction,
+} from './point-ledger.service.js';
 
 /**
  * 베라포인트 유료 상점 활성화 여부 스위치
@@ -267,26 +272,14 @@ export class MinihomeService {
 
     static async getVeraPoints(userId: number | null): Promise<number> {
         if (!userId) return 0;
-        const res = await pool.query(
-            'SELECT points, attendance_points, activity_points FROM user_points WHERE user_id = $1',
-            [userId]
-        );
-        if (res.rows.length === 0) {
-            await pool.query(
-                `INSERT INTO user_points (user_id, points, pending_amount, attendance_points, activity_points)
-                 VALUES ($1, 0, 0, 0, 0)
-                 ON CONFLICT DO NOTHING`,
-                [userId]
-            );
-            return 0;
-        }
-        const row = res.rows[0];
-        return Number(row.points || 0);
+        const balance = await PointLedgerService.getBalance(userId);
+        return balance.points;
     }
 
     static async ensureDefaultInventory(userId: number | null, handle: string): Promise<string[]> {
         const cleanHandle = this.normalizeHandle(handle);
 
+        // Season 1 카탈로그(기존 42종)는 회수하지 않고 유지하며, Phase 1에서 별도 시즌2 VP 전용 카탈로그로 분리 확장한다.
         const initialItemIds = VERA_POINT_SHOP_ENABLED
             ? DEFAULT_FREE_ITEM_IDS
             : Object.keys(SERVER_CATALOG_ITEMS);
@@ -589,34 +582,42 @@ export class MinihomeService {
 
         const effectivePrice = VERA_POINT_SHOP_ENABLED ? catalogItem.pointPrice : 0;
 
-        let remainingPoints = 0;
-        if (params.userId) {
-            const currentPoints = await this.getVeraPoints(params.userId);
-            if (VERA_POINT_SHOP_ENABLED && currentPoints < effectivePrice) {
-                throw new Error(`베라포인트가 부족합니다. (보유: ${currentPoints}P / 필요: ${effectivePrice}P)`);
-            }
-
-            if (effectivePrice > 0) {
-                await pool.query(
-                    'UPDATE user_points SET points = points - $1 WHERE user_id = $2',
-                    [effectivePrice, params.userId]
-                );
-            }
-            remainingPoints = currentPoints - effectivePrice;
+        if (effectivePrice > 0 && !params.userId) {
+            throw new PointLedgerError(401, '유료 아이템 구매를 위해 로그인이 필요합니다.');
         }
 
-        await pool.query(
-            `INSERT INTO user_minihome_inventory (user_id, user_handle, item_id, acquired_type, price_paid, is_deleted)
-             VALUES ($1, $2, $3, $4, $5, 0)
-             ON CONFLICT (user_handle, item_id) DO UPDATE SET is_deleted = 0, deleted_at = NULL`,
-            [
-                params.userId,
-                cleanHandle,
-                params.itemId,
-                VERA_POINT_SHOP_ENABLED ? 'purchase' : 'free',
-                effectivePrice,
-            ]
-        );
+        const remainingPoints = await runSerializedTransaction(async () => {
+            let nextBalance = 0;
+
+            if (params.userId) {
+                if (effectivePrice > 0) {
+                    const ledgerRes = await PointLedgerService.applyDeltaInTx({
+                        userId: params.userId,
+                        delta: -effectivePrice,
+                        title: `미니홈피 상점 구매: ${catalogItem.name}`,
+                        kind: 'adjustment',
+                    });
+                    nextBalance = ledgerRes.balanceAfter;
+                } else {
+                    nextBalance = await this.getVeraPoints(params.userId);
+                }
+            }
+
+            await pool.query(
+                `INSERT INTO user_minihome_inventory (user_id, user_handle, item_id, acquired_type, price_paid, is_deleted)
+                 VALUES ($1, $2, $3, $4, $5, 0)
+                 ON CONFLICT (user_handle, item_id) DO UPDATE SET is_deleted = 0, deleted_at = NULL`,
+                [
+                    params.userId,
+                    cleanHandle,
+                    params.itemId,
+                    VERA_POINT_SHOP_ENABLED ? 'purchase' : 'free',
+                    effectivePrice,
+                ]
+            );
+
+            return nextBalance;
+        });
 
         const ownedItemIds = await this.ensureDefaultInventory(params.userId, cleanHandle);
         return {
@@ -689,16 +690,17 @@ export class MinihomeService {
             ]
         );
 
-        // 베라포인트 활성화 시에만 방명록 포인트 적립
+        // 베라포인트 활성화 시에만 방명록 포인트 적립 (중앙 원장 경유)
         if (VERA_POINT_SHOP_ENABLED && params.authorUserId) {
             try {
-                await this.getVeraPoints(params.authorUserId);
-                await pool.query(
-                    'UPDATE user_points SET points = points + 10, activity_points = activity_points + 10 WHERE user_id = $1',
-                    [params.authorUserId]
-                );
+                await PointLedgerService.applyDelta({
+                    userId: params.authorUserId,
+                    delta: 2,
+                    title: '방명록 작성 리워드',
+                    kind: 'activity',
+                });
             } catch (_) {
-                // 포인트 지급 실패 시 무시
+                // 비활성 계정 등 포인트 지급 불가 시 방명록 작성 자체는 유지
             }
         }
     }

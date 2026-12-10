@@ -867,7 +867,7 @@ export const AzitTowerBattleFullscreen: React.FC<AzitTowerBattleFullscreenProps>
                                                     아지트 골드
                                                 </div>
                                                 <div className="text-sm font-black font-mono text-amber-300">
-                                                    +{battleResponse.rewards.veraPoints.toLocaleString()} P
+                                                    +{battleResponse.rewards.veraPoints.toLocaleString()} AG
                                                 </div>
                                             </div>
                                             <div className="p-2 rounded-xl bg-slate-900/90 border border-indigo-500/30">

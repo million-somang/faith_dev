@@ -639,7 +639,7 @@ export const AzitExpeditionModal: React.FC<AzitExpeditionModalProps> = ({
                         </div>
 
                         <span className="hidden sm:inline-flex px-2.5 py-1 rounded-xl bg-amber-50 border border-amber-200 text-amber-800 text-xs font-black font-mono">
-                            🪙 {gameState.veraPoints.toLocaleString()} P
+                            🪙 {(gameState.azitGold ?? gameState.veraPoints).toLocaleString()} AG
                         </span>
                         <button
                             type="button"

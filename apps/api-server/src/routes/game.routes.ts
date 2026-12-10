@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import { getDB } from '../db/adapter.js';
 import { requireAuth } from '../middleware/auth.js';
+import {
+    PointLedgerError,
+    PointLedgerService,
+    runSerializedTransaction,
+} from '../services/point-ledger.service.js';
 
 export const gameRoutes = new Hono<{ Variables: { user?: { id: string; email: string } } }>();
 
@@ -103,34 +108,30 @@ gameRoutes.post('/api/games/:gameId/score', requireAuth, async (c) => {
 
     try {
         const { score, metadata } = await c.req.json();
-        const metadataJson = metadata ? JSON.stringify(metadata) : null;
+        const sanitizedMetadata =
+            metadata && typeof metadata === 'object' && !Array.isArray(metadata)
+                ? { ...metadata, earnedPoints: 0 }
+                : metadata;
+        const metadataJson = sanitizedMetadata ? JSON.stringify(sanitizedMetadata) : null;
 
         console.log(`[Game] Saving score: gameId=${gameId}, userId=${user.id}, score=${score}`);
 
-        await DB.prepare("INSERT INTO game_scores (game_id, user_id, score, metadata) VALUES (?, ?, ?, ?)")
-            .bind(gameId, user.id, score, metadataJson)
-            .run();
+        // Phase 0: Freeze game VP awards at 0 VP (rank/score tracking only; client metadata.earnedPoints ignored)
+        const earnedPoints = 0;
 
-        const earnedPoints = metadata?.earnedPoints || 0;
-        if (earnedPoints > 0) {
-            try {
-                await DB.prepare(`
-                    INSERT INTO user_points (user_id, points, activity_points)
-                    VALUES (?, ?, ?)
-                    ON CONFLICT(user_id) DO UPDATE SET
-                        points = user_points.points + excluded.points,
-                        activity_points = user_points.activity_points + excluded.activity_points,
-                        updated_at = CURRENT_TIMESTAMP
-                `).bind(user.id, earnedPoints, earnedPoints).run();
-                console.log(`[Game] ✅ Awarded ${earnedPoints} Vera points to user ${user.id}`);
-            } catch (pErr) {
-                console.warn(`[Game] Point award warning:`, pErr);
-            }
-        }
+        await runSerializedTransaction(async () => {
+            await PointLedgerService.assertActiveUser(Number(user.id));
+            await DB.prepare("INSERT INTO game_scores (game_id, user_id, score, metadata) VALUES (?, ?, ?, ?)")
+                .bind(gameId, user.id, score, metadataJson)
+                .run();
+        });
 
         console.log(`[Game] ✅ Score saved successfully: ${gameId} / ${user.email} / ${score}점`);
         return c.json({ success: true, earnedPoints });
     } catch (error: unknown) {
+        if (error instanceof PointLedgerError) {
+            return c.json({ success: false, message: error.message }, error.statusCode as any);
+        }
         const message = error instanceof Error ? error.message : 'Unknown error';
         console.error(`[Game] ❌ Score save error (${gameId}):`, message);
         if (error instanceof Error) console.error('[Game] Stack:', error.stack);

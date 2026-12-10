@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import { getDB } from '../db/adapter.js';
-import { optionalAuth } from '../middleware/auth.js';
+import { optionalAuth, requireAuth } from '../middleware/auth.js';
+import {
+  PointLedgerError,
+  PointLedgerService,
+  runSerializedTransaction,
+} from '../services/point-ledger.service.js';
 
 export const submarineRoutes = new Hono<{ Variables: { user?: { id: string; email: string; name?: string } } }>();
 
@@ -141,10 +146,14 @@ submarineRoutes.put('/api/games/submarine/fleet-name', async (c) => {
 });
 
 // 3. 전투 결과 전적 저장
-submarineRoutes.post('/api/games/submarine/record', async (c) => {
+submarineRoutes.post('/api/games/submarine/record', requireAuth, async (c) => {
   const db = getDB(c);
   await ensureSubmarineTables(db);
   const user = c.get('user');
+
+  if (!user) {
+    return c.json({ success: false, message: 'Unauthorized' }, 401);
+  }
 
   try {
     const body = await c.req.json();
@@ -160,72 +169,62 @@ submarineRoutes.post('/api/games/submarine/record', async (c) => {
     const ratingDelta = isVictory
       ? Math.max(15, 50 - turns + Math.round(accuracy / 10) + diffBonus)
       : -15;
-    const earnedPoints = isVictory ? (turns <= 25 ? 50 : turns <= 35 ? 30 : 20) : 10;
 
-    if (!user) {
-      return c.json({
-        success: true,
-        isMember: false,
-        isVictory,
-        turns,
-        accuracy,
-        score: matchScore,
-        ratingDelta: 0,
-        earnedPoints: 0,
-        message: '게스트 기록 완료',
-      });
-    }
+    // Phase 0: Freeze VP award at 0 while preserving score/rating records
+    const earnedPoints = 0;
 
     const userIdStr = String(user.id);
-    const existing = await db
-      .prepare('SELECT * FROM submarine_profiles WHERE user_id = ?')
-      .bind(userIdStr)
-      .first();
+    const txResult = await runSerializedTransaction(async () => {
+      await PointLedgerService.assertActiveUser(Number(user.id));
 
-    const defaultFleetName = `${user.name || '베라'} 제독전대`;
-    const fleetName = existing?.fleet_name || defaultFleetName;
-    const prevWins = Number(existing?.wins) || 0;
-    const prevLosses = Number(existing?.losses) || 0;
-    const prevBestTurns = Number(existing?.best_turns) || 99;
-    const prevMatches = Number(existing?.total_matches) || 0;
-    const prevRating = Number(existing?.rating) || 1200;
+      const existing = await db
+        .prepare('SELECT * FROM submarine_profiles WHERE user_id = ?')
+        .bind(userIdStr)
+        .first();
 
-    const nextWins = prevWins + (isVictory ? 1 : 0);
-    const nextLosses = prevLosses + (isVictory ? 0 : 1);
-    const nextBestTurns = isVictory
-      ? prevBestTurns === 99 || prevBestTurns === 0
-        ? turns
-        : Math.min(prevBestTurns, turns)
-      : prevBestTurns;
-    const nextMatches = prevMatches + 1;
-    const nextRating = Math.max(800, prevRating + ratingDelta);
+      const defaultFleetName = `${user.name || '베라'} 제독전대`;
+      const fleetName = existing?.fleet_name || defaultFleetName;
+      const prevWins = Number(existing?.wins) || 0;
+      const prevLosses = Number(existing?.losses) || 0;
+      const prevBestTurns = Number(existing?.best_turns) || 99;
+      const prevMatches = Number(existing?.total_matches) || 0;
+      const prevRating = Number(existing?.rating) || 1200;
 
-    // 1) submarine_profiles 업데이트
-    await db
-      .prepare(`
-        INSERT INTO submarine_profiles (user_id, fleet_name, wins, losses, best_turns, total_matches, rating, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT (user_id) DO UPDATE SET
-          wins = EXCLUDED.wins,
-          losses = EXCLUDED.losses,
-          best_turns = EXCLUDED.best_turns,
-          total_matches = EXCLUDED.total_matches,
-          rating = EXCLUDED.rating,
-          updated_at = CURRENT_TIMESTAMP
-      `)
-      .bind(
-        userIdStr,
-        fleetName,
-        nextWins,
-        nextLosses,
-        nextBestTurns,
-        nextMatches,
-        nextRating
-      )
-      .run();
+      const nextWins = prevWins + (isVictory ? 1 : 0);
+      const nextLosses = prevLosses + (isVictory ? 0 : 1);
+      const nextBestTurns = isVictory
+        ? prevBestTurns === 99 || prevBestTurns === 0
+          ? turns
+          : Math.min(prevBestTurns, turns)
+        : prevBestTurns;
+      const nextMatches = prevMatches + 1;
+      const nextRating = Math.max(800, prevRating + ratingDelta);
 
-    // 2) 통합 game_scores 테이블 기록 (마이페이지 내 게임 통계 & 통합 랭킹 연동)
-    try {
+      // 1) submarine_profiles 업데이트
+      await db
+        .prepare(`
+          INSERT INTO submarine_profiles (user_id, fleet_name, wins, losses, best_turns, total_matches, rating, updated_at)
+          VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+          ON CONFLICT (user_id) DO UPDATE SET
+            wins = EXCLUDED.wins,
+            losses = EXCLUDED.losses,
+            best_turns = EXCLUDED.best_turns,
+            total_matches = EXCLUDED.total_matches,
+            rating = EXCLUDED.rating,
+            updated_at = CURRENT_TIMESTAMP
+        `)
+        .bind(
+          userIdStr,
+          fleetName,
+          nextWins,
+          nextLosses,
+          nextBestTurns,
+          nextMatches,
+          nextRating
+        )
+        .run();
+
+      // 2) 통합 game_scores 테이블 기록 (마이페이지 내 게임 통계 & 통합 랭킹 연동)
       await db
         .prepare(`
           INSERT INTO game_scores (game_id, user_id, score, metadata)
@@ -245,47 +244,38 @@ submarineRoutes.post('/api/games/submarine/record', async (c) => {
           })
         )
         .run();
-    } catch (scoreErr) {
-      console.warn('[Submarine] game_scores insert warning:', scoreErr);
-    }
 
-    // 3) user_points 활동 포인트 적립
-    if (earnedPoints > 0) {
-      try {
-        await db
-          .prepare(`
-            INSERT INTO user_points (user_id, points, activity_points)
-            VALUES (?, ?, ?)
-            ON CONFLICT(user_id) DO UPDATE SET
-              points = user_points.points + excluded.points,
-              activity_points = user_points.activity_points + excluded.activity_points,
-              updated_at = CURRENT_TIMESTAMP
-          `)
-          .bind(user.id, earnedPoints, earnedPoints)
-          .run();
-      } catch (ptErr) {
-        console.warn('[Submarine] user_points award warning:', ptErr);
-      }
-    }
+      return {
+        fleetName,
+        nextWins,
+        nextLosses,
+        nextBestTurns,
+        nextMatches,
+        nextRating,
+      };
+    });
 
     return c.json({
       success: true,
       isMember: true,
       isVictory,
       score: matchScore,
-      rating: nextRating,
+      rating: txResult.nextRating,
       ratingDelta,
       earnedPoints,
       profile: {
-        fleetName,
-        wins: nextWins,
-        losses: nextLosses,
-        bestTurns: nextBestTurns === 99 ? 0 : nextBestTurns,
-        totalMatches: nextMatches,
-        rating: nextRating,
+        fleetName: txResult.fleetName,
+        wins: txResult.nextWins,
+        losses: txResult.nextLosses,
+        bestTurns: txResult.nextBestTurns === 99 ? 0 : txResult.nextBestTurns,
+        totalMatches: txResult.nextMatches,
+        rating: txResult.nextRating,
       },
     });
   } catch (error) {
+    if (error instanceof PointLedgerError) {
+      return c.json({ success: false, message: error.message }, error.statusCode as any);
+    }
     console.error('[Submarine Record Error]', error);
     return c.json({ success: false, message: '전적 저장 실패' }, 500);
   }
