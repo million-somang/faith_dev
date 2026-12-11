@@ -3,11 +3,15 @@ import { optionalAuth, requireAuth, type SessionUser } from '../middleware/auth.
 import { PointLedgerError } from '../services/point-ledger.service.js';
 import {
     ShuttleValidationError,
+    clearSavedShuttleProgress,
     getDailyChallenge,
     getMyShuttleRecords,
+    getSavedShuttleProgress,
     getShuttleLeaderboard,
     recordShuttleClear,
+    saveShuttleProgress,
     type ShuttleRecordInput,
+    type ShuttleSaveInput,
 } from '../services/shuttle.service.js';
 
 export const shuttleRoutes = new Hono<{ Variables: { user?: SessionUser | null } }>();
@@ -133,5 +137,86 @@ shuttleRoutes.get('/api/games/shuttle/my-records', optionalAuth, async (c) => {
         });
     } catch (error) {
         return handleShuttleError(c, error, '내 기록을 조회하는 중 오류가 발생했습니다.');
+    }
+});
+
+// 5. 수동 저장된 진행 상태 조회 (로그인 회원 전용)
+shuttleRoutes.get('/api/games/shuttle/save', requireAuth, async (c) => {
+    const user = c.get('user');
+    if (!user) {
+        return c.json({ success: false, message: 'Unauthorized' }, 401);
+    }
+
+    try {
+        const result = await getSavedShuttleProgress(Number(user.id));
+        return c.json({
+            success: true,
+            hasActiveSave: result.hasActiveSave,
+            highestStage: result.highestStage,
+            save: result.save,
+        });
+    } catch (error) {
+        return handleShuttleError(c, error, '저장된 진행 상태를 불러오는 중 오류가 발생했습니다.');
+    }
+});
+
+// 6. 현재 진행 상태 수동 저장 (로그인 회원 전용)
+shuttleRoutes.put('/api/games/shuttle/save', requireAuth, async (c) => {
+    const user = c.get('user');
+    if (!user) {
+        return c.json({ success: false, message: 'Unauthorized' }, 401);
+    }
+
+    let rawBody: unknown;
+    try {
+        rawBody = await c.req.json();
+    } catch {
+        return c.json({ success: false, message: '유효한 JSON 요청 본문이 필요합니다.' }, 400);
+    }
+
+    if (!rawBody || typeof rawBody !== 'object' || Array.isArray(rawBody)) {
+        return c.json({ success: false, message: '요청 본문 형식이 올바르지 않습니다.' }, 400);
+    }
+
+    const bodyRecord = rawBody as Record<string, unknown>;
+    const input: ShuttleSaveInput = {
+        mode: bodyRecord.mode,
+        stageNumber: bodyRecord.stageNumber,
+        challengeDate: bodyRecord.challengeDate,
+        levelSeed: bodyRecord.levelSeed,
+        level: bodyRecord.level,
+        gameState: bodyRecord.gameState,
+        elapsedMs: bodyRecord.elapsedMs,
+    };
+
+    try {
+        const result = await saveShuttleProgress(Number(user.id), input);
+        return c.json({
+            success: true,
+            savedAt: result.savedAt,
+            highestStage: result.highestStage,
+            save: result.save,
+        });
+    } catch (error) {
+        return handleShuttleError(c, error, '진행 상태 저장 중 오류가 발생했습니다.');
+    }
+});
+
+// 7. 저장된 진행 보드 비우기 (Soft Delete, 로그인 회원 전용)
+shuttleRoutes.post('/api/games/shuttle/save/clear', requireAuth, async (c) => {
+    const user = c.get('user');
+    if (!user) {
+        return c.json({ success: false, message: 'Unauthorized' }, 401);
+    }
+
+    try {
+        const result = await clearSavedShuttleProgress(Number(user.id));
+        return c.json({
+            success: true,
+            cleared: result.cleared,
+            highestStage: result.highestStage,
+        });
+    } catch (error) {
+        return handleShuttleError(c, error, '저장 데이터를 초기화하는 중 오류가 발생했습니다.');
     }
 });

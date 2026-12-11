@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import {
+  CheckCircle2,
   Maximize2,
   Minimize2,
   Play,
   RotateCcw,
+  Save,
   Timer,
   Volume2,
   VolumeX,
@@ -25,7 +27,7 @@ import {
   getRemainingHalfSlots,
   inspectVehicleExit,
 } from '../engine/simulator.js';
-import type { ShuttleAnimEvent } from '../hooks/useShuttleGame';
+import type { SaveActionFeedback, ShuttleAnimEvent } from '../hooks/useShuttleGame';
 import {
   getPassengerAssetKey,
   getShuttleAsset,
@@ -49,11 +51,15 @@ interface ShuttleCanvasProps {
   readonly isMuted: boolean;
   readonly animEvent: ShuttleAnimEvent | null;
   readonly isDailyLoading: boolean;
+  readonly isLoggedIn: boolean;
+  readonly isSavingProgress: boolean;
+  readonly saveFeedback: SaveActionFeedback | null;
   readonly onStartImmersive: () => void;
   readonly onExitImmersive: () => void;
   readonly onReset: () => void;
   readonly onToggleMute: () => void;
   readonly onDispatchVehicle: (vehicleId: string) => void;
+  readonly onSaveProgress: () => void;
 }
 
 interface GridGeometry {
@@ -94,29 +100,34 @@ interface LayoutMetrics {
 }
 
 function computeLayoutMetrics(cssW: number, cssH: number): LayoutMetrics {
-  const padX = Math.max(8, Math.min(18, Math.floor(cssW * 0.025)));
-  const padY = Math.max(6, Math.min(14, Math.floor(cssH * 0.018)));
+  const isCompact = cssH < 360;
+  const padX = Math.max(6, Math.min(18, Math.floor(cssW * 0.025)));
+  const padY = Math.max(4, Math.min(14, Math.floor(cssH * 0.015)));
   const contentW = cssW - padX * 2;
   const contentX = padX;
 
-  const queueH = Math.max(52, Math.min(80, Math.floor(cssH * 0.155)));
-  const bayH = Math.max(58, Math.min(90, Math.floor(cssH * 0.175)));
-  const gapY = Math.max(6, Math.min(12, Math.floor(cssH * 0.018)));
+  const queueH = isCompact
+    ? Math.max(40, Math.min(54, Math.floor(cssH * 0.155)))
+    : Math.max(52, Math.min(80, Math.floor(cssH * 0.145)));
+  const bayH = isCompact
+    ? Math.max(44, Math.min(60, Math.floor(cssH * 0.17)))
+    : Math.max(58, Math.min(88, Math.floor(cssH * 0.165)));
+  const gapY = isCompact ? 4 : Math.max(6, Math.min(12, Math.floor(cssH * 0.016)));
 
   const queueY = padY;
   const bayY = queueY + queueH + gapY;
   const plazaAreaY = bayY + bayH + gapY;
   const plazaAreaH = Math.max(120, cssH - plazaAreaY - padY);
 
-  const pSlotSize = Math.max(24, Math.min(38, Math.floor(queueH * 0.56)));
+  const pSlotSize = Math.max(20, Math.min(38, Math.floor(queueH * 0.56)));
   const pGap = 6;
-  const pStartX = contentX + 14;
+  const pStartX = contentX + 12;
   const pCenterY = queueY + queueH * 0.62;
 
-  const bayInnerPad = 10;
-  const bayGap = 8;
-  const baysTop = bayY + 23;
-  const baysHeight = Math.max(30, bayH - 30);
+  const bayInnerPad = isCompact ? 6 : 10;
+  const bayGap = isCompact ? 5 : 8;
+  const baysTop = bayY + (isCompact ? 18 : 23);
+  const baysHeight = Math.max(24, bayH - (isCompact ? 22 : 30));
   const bayWidth = (contentW - bayInnerPad * 2 - bayGap * 3) / 4;
 
   return {
@@ -438,11 +449,15 @@ export function ShuttleCanvas({
   isMuted,
   animEvent,
   isDailyLoading,
+  isLoggedIn,
+  isSavingProgress,
+  saveFeedback,
   onStartImmersive,
   onExitImmersive,
   onReset,
   onToggleMute,
   onDispatchVehicle,
+  onSaveProgress,
 }: ShuttleCanvasProps) {
   const wrapperRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -450,6 +465,8 @@ export function ShuttleCanvas({
   const canvasSizeRef = useRef<{ width: number; height: number }>({ width: 420, height: 320 });
   const hoveredVehicleIdRef = useRef<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const saveToastTimerRef = useRef<number | null>(null);
+  const lastSaveFeedbackIdRef = useRef<number>(0);
   const effectsRef = useRef<ShuttleEffectsManager>(new ShuttleEffectsManager());
   const prevNowRef = useRef<number>(0);
   const lastProcessedAnimIdRef = useRef<number>(0);
@@ -460,6 +477,7 @@ export function ShuttleCanvas({
   >(new Map());
 
   const [rejectToast, setRejectToast] = useState<string | null>(null);
+  const [visibleSaveToast, setVisibleSaveToast] = useState<SaveActionFeedback | null>(null);
 
   const remainingHalfSlots = getRemainingHalfSlots(gameState);
   const remainingSlotsLabel = `${(remainingHalfSlots / 2).toFixed(1)} / 4.0`;
@@ -792,9 +810,25 @@ export function ShuttleCanvas({
   }, [animEvent]);
 
   useEffect(() => {
+    if (!saveFeedback || saveFeedback.id === lastSaveFeedbackIdRef.current) return;
+    lastSaveFeedbackIdRef.current = saveFeedback.id;
+    setVisibleSaveToast(saveFeedback);
+    if (saveToastTimerRef.current !== null) {
+      window.clearTimeout(saveToastTimerRef.current);
+    }
+    saveToastTimerRef.current = window.setTimeout(() => {
+      setVisibleSaveToast(null);
+      saveToastTimerRef.current = null;
+    }, 2200);
+  }, [saveFeedback]);
+
+  useEffect(() => {
     return () => {
       if (toastTimerRef.current !== null) {
         window.clearTimeout(toastTimerRef.current);
+      }
+      if (saveToastTimerRef.current !== null) {
+        window.clearTimeout(saveToastTimerRef.current);
       }
     };
   }, []);
@@ -1340,13 +1374,13 @@ export function ShuttleCanvas({
       }
 
       // -----------------------------------------------------------
-      // ZONE 3: 하단 출차 광장 (5x5 / 6x6 Dispatch Plaza Grid)
+      // ZONE 3: 하단 출차 광장 (12x12 Dispatch Plaza Grid)
       // -----------------------------------------------------------
       const rows = gameState.rows;
       const cols = gameState.cols;
-      const plazaMaxW = contentW - 12;
-      const plazaMaxH = plazaAreaH - 10;
-      const cellSize = Math.max(24, Math.floor(Math.min(plazaMaxW / cols, plazaMaxH / rows)));
+      const plazaMaxW = contentW - 10;
+      const plazaMaxH = plazaAreaH - 8;
+      const cellSize = Math.max(8, Math.floor(Math.min(plazaMaxW / cols, plazaMaxH / rows)));
       const gridW = cellSize * cols;
       const gridH = cellSize * rows;
       const gridX = Math.floor(contentX + (contentW - gridW) / 2);
@@ -1381,37 +1415,56 @@ export function ShuttleCanvas({
       const openGatesSet = new Set(gameState.openGates);
       const planterImg = getShuttleAsset('prop-planter');
 
+      const tileRadius = Math.max(2, Math.min(7, cellSize * 0.16));
+      const tileInset = cellSize >= 28 ? 1.5 : cellSize >= 18 ? 1 : 0.5;
+
       // 격자 타일 렌더링
       for (let r = 0; r < rows; r += 1) {
         for (let c = 0; c < cols; c += 1) {
           const tile = gameState.grid[r][c];
           const cx = gridX + c * cellSize;
           const cy = gridY + r * cellSize;
-          const inset = 1.5;
 
           // 기본 사암 포장 타일
-          drawRoundedRect(ctx, cx + inset, cy + inset, cellSize - inset * 2, cellSize - inset * 2, 7);
+          drawRoundedRect(
+            ctx,
+            cx + tileInset,
+            cy + tileInset,
+            cellSize - tileInset * 2,
+            cellSize - tileInset * 2,
+            tileRadius
+          );
           ctx.fillStyle = (r + c) % 2 === 0 ? '#EAE4D8' : '#E5DFD2';
           ctx.fill();
           ctx.strokeStyle = '#D9D1C3';
-          ctx.lineWidth = 1;
+          ctx.lineWidth = cellSize >= 24 ? 1 : 0.65;
           ctx.stroke();
 
           // 상단 미세 하이라이트 베벨
-          ctx.save();
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
-          ctx.lineWidth = 1;
-          ctx.beginPath();
-          ctx.moveTo(cx + inset + 4, cy + inset + 1.2);
-          ctx.lineTo(cx + cellSize - inset - 4, cy + inset + 1.2);
-          ctx.stroke();
-          ctx.restore();
+          if (cellSize >= 20) {
+            ctx.save();
+            ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+            ctx.lineWidth = 0.9;
+            ctx.beginPath();
+            ctx.moveTo(cx + tileInset + 3, cy + tileInset + 1.1);
+            ctx.lineTo(cx + cellSize - tileInset - 3, cy + tileInset + 1.1);
+            ctx.stroke();
+            ctx.restore();
+          }
 
           if (tile.type === 'obstacle') {
+            const padObs = Math.max(1.5, cellSize * 0.1);
             if (planterImg) {
               ctx.save();
               ctx.fillStyle = 'rgba(45, 42, 38, 0.16)';
-              drawRoundedRect(ctx, cx + 5, cy + 7, cellSize - 10, cellSize - 10, 8);
+              drawRoundedRect(
+                ctx,
+                cx + padObs,
+                cy + padObs + 1.5,
+                cellSize - padObs * 2,
+                cellSize - padObs * 2,
+                tileRadius
+              );
               ctx.fill();
               drawSpriteContained(
                 ctx,
@@ -1423,7 +1476,14 @@ export function ShuttleCanvas({
               );
               ctx.restore();
             } else {
-              drawRoundedRect(ctx, cx + 4, cy + 4, cellSize - 8, cellSize - 8, 8);
+              drawRoundedRect(
+                ctx,
+                cx + padObs,
+                cy + padObs,
+                cellSize - padObs * 2,
+                cellSize - padObs * 2,
+                tileRadius
+              );
               ctx.fillStyle = '#D6CFC2';
               ctx.fill();
               ctx.beginPath();
@@ -1432,18 +1492,19 @@ export function ShuttleCanvas({
               ctx.fill();
             }
           } else if (tile.type === 'one_way' && tile.arrowDir) {
-            drawRoundedRect(ctx, cx + 2, cy + 2, cellSize - 4, cellSize - 4, 7);
+            const owPad = Math.max(1, cellSize * 0.05);
+            drawRoundedRect(ctx, cx + owPad, cy + owPad, cellSize - owPad * 2, cellSize - owPad * 2, tileRadius);
             ctx.fillStyle = '#E0EEF1';
             ctx.fill();
             ctx.strokeStyle = '#99C7D0';
-            ctx.lineWidth = 1.25;
+            ctx.lineWidth = cellSize >= 22 ? 1.2 : 0.8;
             ctx.stroke();
             drawFlowingChevrons(
               ctx,
               cx + cellSize / 2,
               cy + cellSize / 2,
               tile.arrowDir,
-              cellSize * 0.48,
+              cellSize * 0.5,
               '#0E7490',
               now
             );
@@ -1451,13 +1512,21 @@ export function ShuttleCanvas({
             const accent = getGateAccentColor(tile.gateId);
             const isPressed = Boolean(tile.gateId && openGatesSet.has(tile.gateId));
             const pulse = !isPressed ? 0.5 + 0.5 * Math.sin(now * 0.006) : 0;
+            const btnPad = Math.max(1.5, cellSize * 0.1);
 
             ctx.save();
-            drawRoundedRect(ctx, cx + 5, cy + 5, cellSize - 10, cellSize - 10, 8);
+            drawRoundedRect(
+              ctx,
+              cx + btnPad,
+              cy + btnPad,
+              cellSize - btnPad * 2,
+              cellSize - btnPad * 2,
+              tileRadius
+            );
             ctx.fillStyle = '#F7F4EE';
             ctx.fill();
             ctx.strokeStyle = '#CFC7B9';
-            ctx.lineWidth = 1;
+            ctx.lineWidth = 0.9;
             ctx.stroke();
 
             ctx.beginPath();
@@ -1465,7 +1534,7 @@ export function ShuttleCanvas({
             ctx.fillStyle = isPressed ? '#D1FAE5' : '#FFFFFF';
             ctx.fill();
             ctx.strokeStyle = isPressed ? '#059669' : accent;
-            ctx.lineWidth = 2;
+            ctx.lineWidth = Math.max(1.2, cellSize * 0.06);
             ctx.stroke();
 
             ctx.beginPath();
@@ -1485,44 +1554,46 @@ export function ShuttleCanvas({
               }
             }
 
-            drawRoundedRect(ctx, cx + 3, cy + 3, cellSize - 6, cellSize - 6, 7);
+            const gPad = Math.max(1, cellSize * 0.07);
+            drawRoundedRect(ctx, cx + gPad, cy + gPad, cellSize - gPad * 2, cellSize - gPad * 2, tileRadius);
             ctx.fillStyle = isOpen ? '#ECFDF5' : '#FEF3C7';
             ctx.fill();
             ctx.strokeStyle = isOpen ? '#10B981' : accent;
-            ctx.lineWidth = isOpen ? 1.25 : 1.75;
+            ctx.lineWidth = Math.max(1, isOpen ? 1.1 : 1.5);
             ctx.stroke();
 
             // 회전식 기계식 차단기 바 (pivot: 좌측 포스트)
-            const pivotX = cx + 8;
+            const edgeOffset = Math.max(3, cellSize * 0.18);
+            const pivotX = cx + edgeOffset;
             const pivotY = cy + cellSize / 2;
-            const barLen = cellSize - 16;
+            const barLen = Math.max(4, cellSize - edgeOffset * 2);
             const barAngle = -openProgress * ((Math.PI * 82) / 180);
 
             ctx.save();
             ctx.translate(pivotX, pivotY);
             ctx.rotate(barAngle);
             ctx.strokeStyle = isOpen ? '#059669' : accent;
-            ctx.lineWidth = Math.max(3.5, cellSize * 0.12);
+            ctx.lineWidth = Math.max(2, cellSize * 0.12);
             ctx.lineCap = 'round';
             ctx.beginPath();
             ctx.moveTo(0, 0);
             ctx.lineTo(barLen, 0);
             ctx.stroke();
 
-            if (!isOpen) {
+            if (!isOpen && barLen >= 8) {
               ctx.strokeStyle = '#FFFFFF';
-              ctx.lineWidth = Math.max(1.5, cellSize * 0.05);
-              ctx.setLineDash([4, 4]);
+              ctx.lineWidth = Math.max(1, cellSize * 0.05);
+              ctx.setLineDash([Math.max(2, cellSize * 0.1), Math.max(2, cellSize * 0.1)]);
               ctx.beginPath();
-              ctx.moveTo(3, 0);
-              ctx.lineTo(barLen - 3, 0);
+              ctx.moveTo(2, 0);
+              ctx.lineTo(barLen - 2, 0);
               ctx.stroke();
             }
             ctx.restore();
 
             // 피벗 기둥 캡
             ctx.beginPath();
-            ctx.arc(pivotX, pivotY, Math.max(3, cellSize * 0.09), 0, Math.PI * 2);
+            ctx.arc(pivotX, pivotY, Math.max(2, cellSize * 0.09), 0, Math.PI * 2);
             ctx.fillStyle = isOpen ? '#059669' : accent;
             ctx.fill();
           }
@@ -1644,7 +1715,7 @@ export function ShuttleCanvas({
         ctx.translate(centerX, centerY + liftY);
         ctx.rotate(angleRad);
         const noseY = -localH * 0.44;
-        const chevronSize = Math.max(5.5, Math.min(9.5, localW * 0.2));
+        const chevronSize = Math.max(3.5, Math.min(8.5, localW * 0.22));
         drawNoseDirectionChevron(
           ctx,
           noseY,
@@ -1654,24 +1725,27 @@ export function ShuttleCanvas({
         );
         ctx.restore();
 
-        // 정원 배지 (우하단 작은 알약 + 색약 심볼)
-        const badgeW = 20;
-        const badgeH = 12;
-        const bx = centerX + boxW / 2 - badgeW * 0.58;
-        const by = centerY + liftY + boxH / 2 - badgeH * 0.65;
-        drawRoundedRect(ctx, bx - badgeW / 2, by - badgeH / 2, badgeW, badgeH, 5);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
-        ctx.fill();
-        ctx.strokeStyle = token.body;
-        ctx.lineWidth = 1;
-        ctx.stroke();
+        // 정원 배지 (셀 >= 22px일 때 우하단 작은 알약 + 색약 심볼 표시)
+        if (cellSize >= 22) {
+          const badgeW = Math.max(14, Math.min(20, cellSize * 0.56));
+          const badgeH = Math.max(9, Math.min(12, cellSize * 0.34));
+          const bx = centerX + boxW / 2 - badgeW * 0.52;
+          const by = centerY + liftY + boxH / 2 - badgeH * 0.58;
+          drawRoundedRect(ctx, bx - badgeW / 2, by - badgeH / 2, badgeW, badgeH, Math.min(5, badgeH * 0.42));
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+          ctx.fill();
+          ctx.strokeStyle = token.body;
+          ctx.lineWidth = 0.9;
+          ctx.stroke();
 
-        drawColorSymbol(ctx, token.symbol, bx - 4.5, by, 6.5, token.body);
-        ctx.fillStyle = '#2D2A26';
-        ctx.font = '900 8.5px monospace';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillText(String(v.capacity), bx + 4.5, by + 0.5);
+          const symSize = badgeH * 0.5;
+          drawColorSymbol(ctx, token.symbol, bx - badgeW * 0.22, by, symSize, token.body);
+          ctx.fillStyle = '#2D2A26';
+          ctx.font = `900 ${Math.max(6.5, Math.min(8.5, badgeH * 0.72))}px monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(String(v.capacity), bx + badgeW * 0.22, by + 0.5);
+        }
 
         ctx.restore();
       };
@@ -1753,7 +1827,7 @@ export function ShuttleCanvas({
           const maxR = Math.max(rear.row, front.row);
           const minC = Math.min(rear.col, front.col);
           const maxC = Math.max(rear.col, front.col);
-          const pad = Math.max(2, cellSize * 0.06);
+          const pad = Math.max(1, cellSize * 0.04);
           const vw = (maxC - minC + 1) * cellSize - pad * 2;
           const vh = (maxR - minR + 1) * cellSize - pad * 2;
           const cx = gridX + ((minC + maxC + 1) * cellSize) / 2 + bumpOffset.dx + hitJiggleX;
@@ -1775,7 +1849,7 @@ export function ShuttleCanvas({
           );
         } else {
           const isMicro = v.type === 'micro';
-          const pad = isMicro ? Math.max(4, cellSize * 0.14) : Math.max(2, cellSize * 0.06);
+          const pad = isMicro ? Math.max(1.5, cellSize * 0.1) : Math.max(1, cellSize * 0.04);
           const size = cellSize - pad * 2;
           const cx = gridX + (v.col + 0.5) * cellSize + bumpOffset.dx + hitJiggleX;
           const cy = gridY + (v.row + 0.5) * cellSize + bumpOffset.dy;
@@ -2190,6 +2264,26 @@ export function ShuttleCanvas({
             <div className="flex items-center gap-1 shrink-0">
               <button
                 type="button"
+                data-testid="save-progress-btn"
+                disabled={isSavingProgress}
+                onClick={onSaveProgress}
+                aria-label={
+                  isLoggedIn
+                    ? '클라우드에 진행 상황 수동 저장'
+                    : '이 브라우저에 진행 상황 수동 저장 (로그인 시 클라우드 저장)'
+                }
+                title={
+                  isLoggedIn
+                    ? '클라우드 수동 저장'
+                    : '브라우저 로컬 수동 저장 (로그인 시 클라우드 저장)'
+                }
+                className="h-8 px-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 flex items-center gap-1 text-[11px] font-black text-indigo-800 cursor-pointer disabled:opacity-60"
+              >
+                <Save className={`w-3.5 h-3.5 ${isSavingProgress ? 'animate-pulse' : ''}`} />
+                <span>{isSavingProgress ? '저장 중' : '저장'}</span>
+              </button>
+              <button
+                type="button"
                 onClick={onToggleMute}
                 aria-label={isMuted ? '효과음 켜기' : '효과음 끄기'}
                 className="w-8 h-8 rounded-xl bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] flex items-center justify-center text-[#2D2A26] cursor-pointer"
@@ -2226,8 +2320,30 @@ export function ShuttleCanvas({
         </div>
       )}
 
-      {/* 거부 토스트 배지 */}
-      {isImmersive && rejectToast && (
+      {/* 거부 / 저장 토스트 배지 */}
+      {isImmersive && visibleSaveToast && (
+        <div
+          data-testid="save-toast"
+          className="fixed top-14 inset-x-0 z-50 flex justify-center px-3 pointer-events-none animate-gesture-pop"
+        >
+          <div
+            className={`px-3 py-1.5 rounded-full text-xs font-black shadow-md flex items-center gap-1.5 border ${
+              visibleSaveToast.ok
+                ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                : 'bg-rose-50 border-rose-300 text-rose-950'
+            }`}
+          >
+            {visibleSaveToast.ok ? (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            ) : (
+              <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+            )}
+            <span>{visibleSaveToast.message}</span>
+          </div>
+        </div>
+      )}
+
+      {isImmersive && !visibleSaveToast && rejectToast && (
         <div className="fixed top-14 inset-x-0 z-50 flex justify-center px-3 pointer-events-none animate-gesture-pop">
           <div className="bg-amber-50 border border-amber-300 text-amber-950 px-3 py-1.5 rounded-full text-xs font-black shadow-md flex items-center gap-1.5">
             <AlertCircle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
@@ -2242,7 +2358,7 @@ export function ShuttleCanvas({
         className={
           isImmersive
             ? 'flex-1 min-h-0 w-full max-w-3xl mx-auto p-1.5 sm:p-3 relative'
-            : 'relative w-full h-[270px] sm:h-[310px] md:h-[390px] bg-[#FAF8F5] rounded-2xl border-2 border-[#EBE6DD] shadow-sm overflow-clip'
+            : 'relative w-full h-[270px] sm:h-[310px] md:h-[430px] bg-[#FAF8F5] rounded-2xl border-2 border-[#EBE6DD] shadow-sm overflow-clip'
         }
       >
         <canvas

@@ -21,6 +21,34 @@ import type {
 import { safeStorage } from '../utils/security';
 
 const LOCAL_STATS_KEY = 'vera_shuttle_local_stats_v1';
+const LOCAL_SAVE_KEY = 'vera_shuttle_local_save_v1';
+
+export type SaveStorageKind = 'cloud' | 'local';
+
+export interface ShuttleSavedProgress {
+  readonly mode: ShuttleMode;
+  readonly stageNumber: number;
+  readonly highestStage: number;
+  readonly challengeDate: string | null;
+  readonly levelSeed: string;
+  readonly level: ShuttleLevel;
+  readonly gameState: ShuttleGameState;
+  readonly elapsedMs: number;
+  readonly updatedAt: string;
+  readonly storage: SaveStorageKind;
+}
+
+export interface SaveActionFeedback {
+  readonly id: number;
+  readonly ok: boolean;
+  readonly storage: SaveStorageKind;
+  readonly message: string;
+}
+
+interface LocalSaveEnvelope {
+  readonly highestStage: number;
+  readonly save: ShuttleSavedProgress | null;
+}
 
 export interface ShuttleLeaderboardEntry {
   readonly rank: number;
@@ -123,6 +151,60 @@ function computeClientEfficiencyScore(remainingHalfSlots: number, clearTimeMs: n
   return remainingHalfSlots * 1000 + Math.max(0, 600 - Math.floor(clearTimeMs / 1000));
 }
 
+function loadLocalSavedEnvelope(): LocalSaveEnvelope {
+  const raw = safeStorage.get<unknown>(LOCAL_SAVE_KEY, null);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return { highestStage: 1, save: null };
+  }
+  const obj = raw as Record<string, unknown>;
+  const highestStage =
+    typeof obj.highestStage === 'number' && Number.isFinite(obj.highestStage)
+      ? Math.max(1, Math.floor(obj.highestStage))
+      : 1;
+
+  // Support both envelope { highestStage, save } and direct save object
+  const candidateSave = ('save' in obj ? obj.save : obj) as Partial<ShuttleSavedProgress> | null;
+  if (
+    !candidateSave ||
+    typeof candidateSave !== 'object' ||
+    !candidateSave.level ||
+    !Array.isArray(candidateSave.level.vehicles) ||
+    !candidateSave.gameState ||
+    !Array.isArray(candidateSave.gameState.vehiclesOnGrid)
+  ) {
+    return { highestStage, save: null };
+  }
+
+  const validModes: readonly ShuttleMode[] = ['infinite', 'daily', 'practice'];
+  const savedMode: ShuttleMode = validModes.includes(candidateSave.mode as ShuttleMode)
+    ? (candidateSave.mode as ShuttleMode)
+    : 'infinite';
+
+  if (savedMode === 'daily' && candidateSave.challengeDate !== getClientKstDateString()) {
+    return { highestStage, save: null };
+  }
+
+  return {
+    highestStage,
+    save: {
+      mode: savedMode,
+      stageNumber: Math.max(1, Math.floor(Number(candidateSave.stageNumber) || 1)),
+      highestStage,
+      challengeDate:
+        typeof candidateSave.challengeDate === 'string' ? candidateSave.challengeDate : null,
+      levelSeed: String(candidateSave.levelSeed || candidateSave.level.seed || ''),
+      level: candidateSave.level,
+      gameState: candidateSave.gameState,
+      elapsedMs: Math.max(0, Math.floor(Number(candidateSave.elapsedMs) || 0)),
+      updatedAt:
+        typeof candidateSave.updatedAt === 'string'
+          ? candidateSave.updatedAt
+          : new Date().toISOString(),
+      storage: 'local',
+    },
+  };
+}
+
 export function useShuttleGame() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const { sendToPortal } = usePortalMessenger();
@@ -163,7 +245,14 @@ export function useShuttleGame() {
   const [recordSavedOk, setRecordSavedOk] = useState<boolean>(false);
   const [lastEfficiencyScore, setLastEfficiencyScore] = useState<number>(0);
 
+  const [savedProgress, setSavedProgress] = useState<ShuttleSavedProgress | null>(null);
+  const [highestStage, setHighestStage] = useState<number>(1);
+  const [isLoadingSave, setIsLoadingSave] = useState<boolean>(false);
+  const [isSavingProgress, setIsSavingProgress] = useState<boolean>(false);
+  const [saveFeedback, setSaveFeedback] = useState<SaveActionFeedback | null>(null);
+
   const animSeqRef = useRef<number>(0);
+  const saveSeqRef = useRef<number>(0);
   const reportedWinLevelRef = useRef<string | null>(null);
   const timerStartedRef = useRef<boolean>(false);
   const runStartPerfRef = useRef<number>(0);
@@ -225,6 +314,45 @@ export function useShuttleGame() {
   useEffect(() => {
     void fetchMyRecords();
   }, [fetchMyRecords, user?.id]);
+
+  // 저장된 진행 상태 조회 (로그인: 서버 클라우드 / 비로그인: 브라우저 로컬)
+  const fetchSavedProgress = useCallback(async () => {
+    if (isAuthLoading) return;
+    if (!user) {
+      const localEnv = loadLocalSavedEnvelope();
+      setHighestStage(localEnv.highestStage);
+      setSavedProgress(localEnv.save);
+      return;
+    }
+
+    setIsLoadingSave(true);
+    try {
+      const res = await axios.get<{
+        success: boolean;
+        hasActiveSave?: boolean;
+        highestStage?: number;
+        save?: Omit<ShuttleSavedProgress, 'storage'> | null;
+      }>('/api/games/shuttle/save', { withCredentials: true });
+
+      if (res.data?.success) {
+        const nextHighest = Math.max(1, Number(res.data.highestStage) || 1);
+        setHighestStage(nextHighest);
+        if (res.data.hasActiveSave && res.data.save) {
+          setSavedProgress({ ...res.data.save, storage: 'cloud' });
+        } else {
+          setSavedProgress(null);
+        }
+      }
+    } catch {
+      setSavedProgress(null);
+    } finally {
+      setIsLoadingSave(false);
+    }
+  }, [isAuthLoading, user]);
+
+  useEffect(() => {
+    void fetchSavedProgress();
+  }, [fetchSavedProgress]);
 
   // 타이머 구동: 몰입 모드 + playing 상태일 때 정확하게 경과 시간 갱신
   useEffect(() => {
@@ -319,8 +447,11 @@ export function useShuttleGame() {
       });
 
       if (res.data?.success && res.data.puzzle) {
-        const hasAllDirs = res.data.puzzle.vehicles.every((v) => v.dir !== undefined);
-        const effectivePuzzle = hasAllDirs
+        const hasValid12x12 =
+          res.data.puzzle.rows === 12 &&
+          res.data.puzzle.cols === 12 &&
+          res.data.puzzle.vehicles.every((v) => v.dir !== undefined);
+        const effectivePuzzle = hasValid12x12
           ? res.data.puzzle
           : buildLocalLevel('daily', 1, res.data.challengeDate);
         setDailyMeta({
@@ -401,6 +532,197 @@ export function useShuttleGame() {
   const exitImmersive = useCallback(() => {
     setIsImmersive(false);
   }, []);
+
+  // 수동 저장 전용 핸들러 (자동 저장 없음 — 명시적 버튼 클릭 시에만 저장)
+  const saveCurrentProgress = useCallback(async (): Promise<SaveActionFeedback> => {
+    const currentElapsedMs =
+      runStartPerfRef.current > 0
+        ? Math.max(0, Math.round(accumulatedMsRef.current + (performance.now() - runStartPerfRef.current)))
+        : Math.max(0, Math.round(elapsedMs));
+
+    const effStage = mode === 'daily' ? 1 : stageNumber;
+    const modeLabel =
+      mode === 'daily'
+        ? '오늘의 출근길'
+        : mode === 'practice'
+          ? `연습 ST.${stageNumber}`
+          : `무한 ST.${stageNumber}`;
+
+    if (!user) {
+      const nextHighest = Math.max(highestStage, effStage);
+      const localSave: ShuttleSavedProgress = {
+        mode,
+        stageNumber: effStage,
+        highestStage: nextHighest,
+        challengeDate: mode === 'daily' ? dailyMeta.challengeDate : null,
+        levelSeed: level.seed,
+        level,
+        gameState,
+        elapsedMs: currentElapsedMs,
+        updatedAt: new Date().toISOString(),
+        storage: 'local',
+      };
+      const ok = safeStorage.set<LocalSaveEnvelope>(LOCAL_SAVE_KEY, {
+        highestStage: nextHighest,
+        save: localSave,
+      });
+      if (ok) {
+        setSavedProgress(localSave);
+        setHighestStage(nextHighest);
+      }
+      saveSeqRef.current += 1;
+      const fb: SaveActionFeedback = {
+        id: saveSeqRef.current,
+        ok,
+        storage: 'local',
+        message: ok
+          ? `이 브라우저에 저장되었습니다 (${modeLabel} · 로그인 시 클라우드 저장)`
+          : '브라우저 로컬 저장소를 사용할 수 없습니다.',
+      };
+      setSaveFeedback(fb);
+      return fb;
+    }
+
+    setIsSavingProgress(true);
+    try {
+      const res = await axios.put<{
+        success: boolean;
+        highestStage?: number;
+        save?: Omit<ShuttleSavedProgress, 'storage'>;
+      }>(
+        '/api/games/shuttle/save',
+        {
+          mode,
+          stageNumber: effStage,
+          challengeDate: mode === 'daily' ? dailyMeta.challengeDate : null,
+          levelSeed: level.seed,
+          level,
+          gameState,
+          elapsedMs: currentElapsedMs,
+        },
+        { withCredentials: true }
+      );
+
+      if (res.data?.success && res.data.save) {
+        const nextHighest = Math.max(1, Number(res.data.highestStage) || effStage);
+        setHighestStage(nextHighest);
+        setSavedProgress({ ...res.data.save, storage: 'cloud' });
+        saveSeqRef.current += 1;
+        const fb: SaveActionFeedback = {
+          id: saveSeqRef.current,
+          ok: true,
+          storage: 'cloud',
+          message: `클라우드에 저장되었습니다 (${modeLabel} · 이동 ${gameState.movesCount}회)`,
+        };
+        setSaveFeedback(fb);
+        return fb;
+      }
+    } catch {
+      // handled below
+    } finally {
+      setIsSavingProgress(false);
+    }
+
+    saveSeqRef.current += 1;
+    const errFb: SaveActionFeedback = {
+      id: saveSeqRef.current,
+      ok: false,
+      storage: 'cloud',
+      message: '서버 저장에 실패했습니다. 잠시 후 다시 시도해 주세요.',
+    };
+    setSaveFeedback(errFb);
+    return errFb;
+  }, [dailyMeta.challengeDate, elapsedMs, gameState, highestStage, level, mode, stageNumber, user]);
+
+  const resumeSavedProgress = useCallback((): boolean => {
+    if (!savedProgress) return false;
+    reportedWinLevelRef.current = null;
+    setRecordSavedOk(false);
+    setIsSavingRecord(false);
+    setLastEfficiencyScore(0);
+    setAnimEvent(null);
+    setRolloverPending(false);
+
+    timerStartedRef.current = false;
+    runStartPerfRef.current = 0;
+    accumulatedMsRef.current = savedProgress.elapsedMs;
+    setElapsedMs(savedProgress.elapsedMs);
+
+    setMode(savedProgress.mode);
+    setStageNumber(savedProgress.mode === 'daily' ? 1 : savedProgress.stageNumber);
+    if (savedProgress.mode === 'daily' && savedProgress.challengeDate) {
+      setDailyMeta((prev) => ({
+        ...prev,
+        challengeDate: savedProgress.challengeDate ?? prev.challengeDate,
+        seed: savedProgress.levelSeed || prev.seed,
+      }));
+    }
+    setLevel(savedProgress.level);
+    setGameState(savedProgress.gameState);
+    setIsImmersive(true);
+
+    saveSeqRef.current += 1;
+    setSaveFeedback({
+      id: saveSeqRef.current,
+      ok: true,
+      storage: savedProgress.storage,
+      message:
+        savedProgress.storage === 'cloud'
+          ? '클라우드 저장 지점부터 이어서 시작합니다.'
+          : '브라우저에 저장된 지점부터 이어서 시작합니다.',
+    });
+    return true;
+  }, [savedProgress]);
+
+  const clearSavedProgress = useCallback(async (): Promise<void> => {
+    if (!user) {
+      safeStorage.set<LocalSaveEnvelope>(LOCAL_SAVE_KEY, {
+        highestStage,
+        save: null,
+      });
+      setSavedProgress(null);
+      saveSeqRef.current += 1;
+      setSaveFeedback({
+        id: saveSeqRef.current,
+        ok: true,
+        storage: 'local',
+        message: '이 브라우저의 저장 데이터를 비웠습니다.',
+      });
+      return;
+    }
+
+    setIsSavingProgress(true);
+    try {
+      const res = await axios.post<{ success: boolean; highestStage?: number }>(
+        '/api/games/shuttle/save/clear',
+        {},
+        { withCredentials: true }
+      );
+      if (res.data?.success) {
+        if (typeof res.data.highestStage === 'number') {
+          setHighestStage(Math.max(1, res.data.highestStage));
+        }
+        setSavedProgress(null);
+        saveSeqRef.current += 1;
+        setSaveFeedback({
+          id: saveSeqRef.current,
+          ok: true,
+          storage: 'cloud',
+          message: '클라우드 저장 데이터를 비웠습니다.',
+        });
+      }
+    } catch {
+      saveSeqRef.current += 1;
+      setSaveFeedback({
+        id: saveSeqRef.current,
+        ok: false,
+        storage: 'cloud',
+        message: '저장 데이터 초기화에 실패했습니다.',
+      });
+    } finally {
+      setIsSavingProgress(false);
+    }
+  }, [highestStage, user]);
 
   const handleVictoryPersistence = useCallback(
     async (wonState: ShuttleGameState, clearTimeMs: number) => {
@@ -601,6 +923,11 @@ export function useShuttleGame() {
     isSavingRecord,
     recordSavedOk,
     lastEfficiencyScore,
+    savedProgress,
+    highestStage,
+    isLoadingSave,
+    isSavingProgress,
+    saveFeedback,
     selectMode,
     jumpToStage,
     resetCurrentLevel,
@@ -609,5 +936,8 @@ export function useShuttleGame() {
     exitImmersive,
     loadDailyChallenge,
     dispatch,
+    saveCurrentProgress,
+    resumeSavedProgress,
+    clearSavedProgress,
   };
 }

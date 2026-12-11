@@ -186,11 +186,17 @@ export default function App() {
                 isMuted={audio.isMuted}
                 animEvent={game.animEvent}
                 isDailyLoading={game.isDailyLoading}
+                isLoggedIn={Boolean(game.user)}
+                isSavingProgress={game.isSavingProgress}
+                saveFeedback={game.saveFeedback}
                 onStartImmersive={game.startImmersive}
                 onExitImmersive={game.exitImmersive}
                 onReset={game.resetCurrentLevel}
                 onToggleMute={audio.toggleMute}
                 onDispatchVehicle={handleDispatchVehicle}
+                onSaveProgress={() => {
+                  void game.saveCurrentProgress();
+                }}
               />
 
               <div className="mt-2.5">
@@ -208,12 +214,26 @@ export default function App() {
                 dailyMeta={game.dailyMeta}
                 countdownLabel={game.countdownLabel}
                 isLoggedIn={Boolean(game.user)}
+                savedProgress={game.savedProgress}
+                highestStage={game.highestStage}
+                isLoadingSave={game.isLoadingSave}
+                isSavingProgress={game.isSavingProgress}
+                saveFeedback={game.saveFeedback}
                 leaderboardMode={game.leaderboardMode}
                 onChangeLeaderboardMode={game.setLeaderboardMode}
                 leaderboard={game.leaderboard}
                 isLeaderboardLoading={game.isLeaderboardLoading}
                 localStats={game.localStats}
                 onSelectDaily={() => game.selectMode('daily')}
+                onSaveProgress={() => {
+                  void game.saveCurrentProgress();
+                }}
+                onResumeSavedProgress={() => {
+                  game.resumeSavedProgress();
+                }}
+                onClearSavedProgress={() => {
+                  void game.clearSavedProgress();
+                }}
               />
             </div>
           </div>

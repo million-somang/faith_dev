@@ -41,58 +41,58 @@ interface StageProfile {
 function getStageProfile(config: GenerationConfig, prng: Prng): StageProfile {
   if (config.mode === 'daily') {
     return {
-      size: 6,
-      limoCount: prng.int(1, 2),
-      microCount: prng.int(2, 4),
-      standardCount: prng.int(3, 5),
-      obstacleCount: prng.int(2, 3),
-      oneWayCount: prng.int(2, 4),
+      size: 12,
+      limoCount: prng.int(2, 3),
+      microCount: prng.int(6, 8),
+      standardCount: prng.int(9, 11),
+      obstacleCount: prng.int(8, 12),
+      oneWayCount: prng.int(4, 6),
       gatePairCount: prng.int(1, 2),
-      minMystery: 3,
-      maxMystery: 5,
+      minMystery: 4,
+      maxMystery: 6,
     };
   }
 
   const stage = Math.max(1, Math.floor(config.stageNumber));
   if (stage === 1) {
     return {
-      size: 5,
-      limoCount: 0,
-      microCount: 2,
-      standardCount: 4,
-      obstacleCount: 1,
+      size: 12,
+      limoCount: 1,
+      microCount: 5,
+      standardCount: 8,
+      obstacleCount: 6,
       oneWayCount: 0,
       gatePairCount: 0,
-      minMystery: 1,
-      maxMystery: 2,
+      minMystery: 2,
+      maxMystery: 4,
     };
   }
 
   if (stage === 2) {
     return {
-      size: 5,
-      limoCount: 1,
-      microCount: 2,
-      standardCount: 4,
-      obstacleCount: 2,
-      oneWayCount: prng.int(0, 1),
+      size: 12,
+      limoCount: 2,
+      microCount: 6,
+      standardCount: 8,
+      obstacleCount: 8,
+      oneWayCount: prng.int(2, 4),
       gatePairCount: 0,
-      minMystery: 2,
-      maxMystery: 3,
+      minMystery: 3,
+      maxMystery: 5,
     };
   }
 
-  const extraStd = Math.min(2, Math.floor((stage - 3) / 3));
+  const extraStd = Math.min(4, Math.floor((stage - 3) / 2));
   return {
-    size: 6,
-    limoCount: prng.int(1, 2),
-    microCount: prng.int(2, 4),
-    standardCount: 3 + extraStd,
-    obstacleCount: prng.int(2, 3),
-    oneWayCount: prng.int(1, 3),
-    gatePairCount: 1,
-    minMystery: 2,
-    maxMystery: 4,
+    size: 12,
+    limoCount: prng.int(2, 3),
+    microCount: prng.int(6, 8),
+    standardCount: 8 + extraStd,
+    obstacleCount: prng.int(8, 12),
+    oneWayCount: prng.int(3, 6),
+    gatePairCount: prng.int(1, 2),
+    minMystery: 3,
+    maxMystery: 6,
   };
 }
 
@@ -509,9 +509,12 @@ function meetsDailyOrStageInvariants(
 
   const initState = createInitialState(level);
   let blockedCount = 0;
+  let extractableCount = 0;
   for (let i = 0; i < level.vehicles.length; i += 1) {
     if (findExitPath(initState, level.vehicles[i].id) === null) {
       blockedCount += 1;
+    } else {
+      extractableCount += 1;
     }
   }
 
@@ -542,45 +545,50 @@ function meetsDailyOrStageInvariants(
 
   if (config.mode === 'daily') {
     return (
-      level.rows === 6 &&
-      level.cols === 6 &&
-      limo >= 1 &&
-      micro >= 2 &&
-      standard >= 1 &&
+      level.rows === 12 &&
+      level.cols === 12 &&
+      limo >= 2 &&
+      micro >= 5 &&
+      standard >= 6 &&
       gates.size >= 1 &&
-      oneWays >= 2 &&
-      mysteryCount >= 3 &&
-      blockedCount >= 3
+      oneWays >= 3 &&
+      mysteryCount >= 4 &&
+      blockedCount >= 6
     );
   }
 
   const stage = Math.max(1, Math.floor(config.stageNumber));
   if (stage === 1) {
     return (
-      level.rows === 5 &&
+      level.rows === 12 &&
+      level.cols === 12 &&
+      limo >= 1 &&
       gates.size === 0 &&
       oneWays === 0 &&
-      mysteryCount >= 1 &&
-      blockedCount >= 2
+      mysteryCount >= 2 &&
+      blockedCount >= 4 &&
+      extractableCount >= 3
     );
   }
   if (stage === 2) {
     return (
-      level.rows === 5 &&
-      limo >= 1 &&
-      mysteryCount >= 2 &&
-      blockedCount >= 2
+      level.rows === 12 &&
+      level.cols === 12 &&
+      limo >= 2 &&
+      mysteryCount >= 3 &&
+      blockedCount >= 5
     );
   }
   return (
-    level.rows === 6 &&
-    limo >= 1 &&
-    micro >= 1 &&
-    standard >= 1 &&
+    level.rows === 12 &&
+    level.cols === 12 &&
+    limo >= 2 &&
+    micro >= 4 &&
+    standard >= 4 &&
     gates.size >= 1 &&
-    oneWays >= 1 &&
-    mysteryCount >= 2 &&
-    blockedCount >= 3
+    oneWays >= 2 &&
+    mysteryCount >= 3 &&
+    blockedCount >= 6
   );
 }
 
@@ -679,7 +687,18 @@ function tryGenerateAttempt(
     return null;
   }
 
-  // Place micro & standard vehicles (with directional straight-line exit & interlocking preference)
+  // Track lane alignment across 12x12 grid so vehicles form realistic intersecting lanes
+  const occupiedRows = new Set<number>();
+  const occupiedCols = new Set<number>();
+  for (let i = 0; i < vehicles.length; i += 1) {
+    const cells = getVehicleCells(vehicles[i]);
+    for (let j = 0; j < cells.length; j += 1) {
+      occupiedRows.add(cells[j].row);
+      occupiedCols.add(cells[j].col);
+    }
+  }
+
+  // Place micro & standard vehicles (lane-clustered & interlocking preference on 12x12)
   const freeCells: Array<{ row: number; col: number; validDirs: Direction[] }> = [];
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
@@ -692,7 +711,7 @@ function tryGenerateAttempt(
       }
     }
   }
-  const shuffledFreeCells = prng.shuffle(freeCells);
+  const availablePool = prng.shuffle(freeCells);
 
   const singleTypes: VehicleType[] = [];
   for (let i = 0; i < profile.microCount; i += 1) {
@@ -702,12 +721,22 @@ function tryGenerateAttempt(
     singleTypes.push('standard');
   }
 
-  if (shuffledFreeCells.length < singleTypes.length) {
+  if (availablePool.length < singleTypes.length) {
     return null;
   }
 
   for (let i = 0; i < singleTypes.length; i += 1) {
-    const cell = shuffledFreeCells[i];
+    let pickIdx = 0;
+    if ((occupiedRows.size > 0 || occupiedCols.size > 0) && prng.next() < 0.78) {
+      const laneIdx = availablePool.findIndex(
+        (c) => occupiedRows.has(c.row) || occupiedCols.has(c.col)
+      );
+      if (laneIdx !== -1) {
+        pickIdx = laneIdx;
+      }
+    }
+    const [cell] = availablePool.splice(pickIdx, 1);
+
     const vType = singleTypes[i];
     const spec = VEHICLE_SPECS[vType];
     const blockingDirs = cell.validDirs.filter((d) =>
@@ -739,6 +768,8 @@ function tryGenerateAttempt(
       halfSlots: spec.halfSlots,
     });
     occupied.add(`${cell.row},${cell.col}`);
+    occupiedRows.add(cell.row);
+    occupiedCols.add(cell.col);
   }
 
   // 4. Place button+gate pairs on remaining empty cells aligned with straight-line rays
@@ -937,55 +968,96 @@ function createParametricFallbackLevel(
   const c2 = colors[2];
   const c3 = colors[3];
 
-  const isSmall = config.mode !== 'daily' && config.stageNumber <= 2;
-  const size = isSmall ? 5 : 6;
+  const size = 12;
   const grid = createEmptyGrid(size, size);
   const vehicles: GridVehicle[] = [];
   let extractionOrder: GridVehicle[] = [];
 
   if (config.mode !== 'daily' && config.stageNumber === 1) {
-    // Stage 1 (5x5): standard + micro with directional blocking, 1 obstacle, >=1 mystery
-    grid[2][2] = { type: 'obstacle' };
+    // Stage 1 (12x12): 1 limo, 5 micro, 8 standard, obstacles, >=4 blocked, >=2 mystery
+    grid[5][5] = { type: 'obstacle' };
+    grid[5][6] = { type: 'obstacle' };
+    grid[6][5] = { type: 'obstacle' };
+    grid[6][6] = { type: 'obstacle' };
+    grid[4][10] = { type: 'obstacle' };
+    grid[11][10] = { type: 'obstacle' };
     vehicles.push(
-      { id: 'v_1', type: 'standard', color: c0, row: 0, col: 1, dir: 'N', capacity: 4, halfSlots: 2 },
-      { id: 'v_2', type: 'micro', color: c1, row: 0, col: 3, dir: 'E', capacity: 2, halfSlots: 1 },
-      { id: 'v_3', type: 'micro', color: c2, row: 1, col: 1, dir: 'N', capacity: 2, halfSlots: 1 },
-      { id: 'v_4', type: 'standard', color: c3, row: 1, col: 3, dir: 'N', capacity: 4, halfSlots: 2 },
-      { id: 'v_5', type: 'standard', color: c0, row: 3, col: 1, dir: 'W', capacity: 4, halfSlots: 2 },
-      { id: 'v_6', type: 'standard', color: c1, row: 3, col: 3, dir: 'W', capacity: 4, halfSlots: 2 }
+      { id: 'v_1', type: 'limousine', color: c0, row: 1, col: 3, dir: 'E', capacity: 8, halfSlots: 2 },
+      { id: 'v_2', type: 'standard', color: c1, row: 0, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_3', type: 'micro', color: c2, row: 0, col: 5, dir: 'E', capacity: 2, halfSlots: 1 },
+      { id: 'v_4', type: 'standard', color: c3, row: 0, col: 9, dir: 'E', capacity: 4, halfSlots: 2 },
+      { id: 'v_5', type: 'standard', color: c0, row: 2, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_6', type: 'micro', color: c1, row: 2, col: 3, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_7', type: 'micro', color: c2, row: 2, col: 4, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_8', type: 'standard', color: c3, row: 3, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_9', type: 'standard', color: c0, row: 3, col: 3, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_10', type: 'standard', color: c1, row: 8, col: 2, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_11', type: 'standard', color: c2, row: 8, col: 5, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_12', type: 'standard', color: c3, row: 8, col: 8, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_13', type: 'micro', color: c0, row: 10, col: 3, dir: 'S', capacity: 2, halfSlots: 1 },
+      { id: 'v_14', type: 'micro', color: c1, row: 9, col: 3, dir: 'S', capacity: 2, halfSlots: 1 }
     );
     extractionOrder = [...vehicles];
   } else if (config.mode !== 'daily' && config.stageNumber === 2) {
-    // Stage 2 (5x5): adds limousine + 1 one_way + directional interlocking + >=2 mystery
-    grid[2][2] = { type: 'obstacle' };
-    grid[0][4] = { type: 'one_way', arrowDir: 'E' };
+    // Stage 2 (12x12): 2 limo, 6 micro, 8 standard, one_way, >=5 blocked, >=3 mystery
+    grid[5][5] = { type: 'obstacle' };
+    grid[5][6] = { type: 'obstacle' };
+    grid[6][5] = { type: 'obstacle' };
+    grid[6][6] = { type: 'obstacle' };
+    grid[0][11] = { type: 'one_way', arrowDir: 'E' };
+    grid[1][11] = { type: 'one_way', arrowDir: 'E' };
+    grid[10][11] = { type: 'one_way', arrowDir: 'E' };
     vehicles.push(
-      { id: 'v_1', type: 'limousine', color: c0, row: 0, col: 2, dir: 'E', capacity: 8, halfSlots: 2 },
-      { id: 'v_2', type: 'micro', color: c1, row: 1, col: 2, dir: 'N', capacity: 2, halfSlots: 1 },
-      { id: 'v_3', type: 'micro', color: c2, row: 1, col: 3, dir: 'N', capacity: 2, halfSlots: 1 },
-      { id: 'v_4', type: 'standard', color: c3, row: 4, col: 1, dir: 'W', capacity: 4, halfSlots: 2 },
-      { id: 'v_5', type: 'standard', color: c1, row: 4, col: 3, dir: 'W', capacity: 4, halfSlots: 2 }
+      { id: 'v_1', type: 'limousine', color: c0, row: 1, col: 3, dir: 'E', capacity: 8, halfSlots: 2 },
+      { id: 'v_2', type: 'limousine', color: c1, row: 10, col: 5, dir: 'E', capacity: 8, halfSlots: 2 },
+      { id: 'v_3', type: 'standard', color: c2, row: 0, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_4', type: 'micro', color: c3, row: 0, col: 5, dir: 'E', capacity: 2, halfSlots: 1 },
+      { id: 'v_5', type: 'standard', color: c0, row: 2, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_6', type: 'micro', color: c1, row: 2, col: 3, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_7', type: 'micro', color: c2, row: 2, col: 4, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_8', type: 'standard', color: c3, row: 3, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_9', type: 'standard', color: c0, row: 8, col: 2, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_10', type: 'standard', color: c1, row: 8, col: 5, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_11', type: 'standard', color: c2, row: 8, col: 8, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_12', type: 'micro', color: c3, row: 9, col: 5, dir: 'S', capacity: 2, halfSlots: 1 },
+      { id: 'v_13', type: 'micro', color: c0, row: 9, col: 6, dir: 'S', capacity: 2, halfSlots: 1 },
+      { id: 'v_14', type: 'standard', color: c1, row: 7, col: 3, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_15', type: 'standard', color: c2, row: 7, col: 7, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_16', type: 'micro', color: c3, row: 11, col: 2, dir: 'S', capacity: 2, halfSlots: 1 }
     );
     extractionOrder = [...vehicles];
   } else {
-    // Stage 3+ & Daily (6x6): >=1 limo, >=2 micro, >=1 standard, >=1 button+gate, >=2 one_way, >=3 mystery, >=3 blocked
-    grid[2][2] = { type: 'obstacle' };
-    grid[3][3] = { type: 'obstacle' };
-    grid[0][4] = { type: 'one_way', arrowDir: 'E' };
-    grid[5][1] = { type: 'one_way', arrowDir: 'S' };
-    grid[1][5] = { type: 'one_way', arrowDir: 'E' };
-    grid[0][1] = { type: 'button', gateId: 'g_1' };
-    grid[4][4] = { type: 'gate', gateId: 'g_1' };
+    // Stage 3+ & Daily (12x12): >=2 limo, >=5 micro, >=6 standard, >=1 button+gate, >=3 one_way, >=4 mystery, >=6 blocked
+    grid[5][5] = { type: 'obstacle' };
+    grid[5][6] = { type: 'obstacle' };
+    grid[6][5] = { type: 'obstacle' };
+    grid[6][6] = { type: 'obstacle' };
+    grid[3][9] = { type: 'obstacle' };
+    grid[4][10] = { type: 'obstacle' };
+    grid[0][11] = { type: 'one_way', arrowDir: 'E' };
+    grid[1][11] = { type: 'one_way', arrowDir: 'E' };
+    grid[10][11] = { type: 'one_way', arrowDir: 'E' };
+    grid[11][2] = { type: 'one_way', arrowDir: 'S' };
+    grid[0][2] = { type: 'button', gateId: 'g_1' };
+    grid[8][1] = { type: 'gate', gateId: 'g_1' };
 
     vehicles.push(
-      { id: 'v_1', type: 'standard', color: c0, row: 1, col: 1, dir: 'N', capacity: 4, halfSlots: 2 },
-      { id: 'v_2', type: 'limousine', color: c1, row: 0, col: 2, dir: 'E', capacity: 8, halfSlots: 2 },
-      { id: 'v_3', type: 'micro', color: c2, row: 1, col: 3, dir: 'E', capacity: 2, halfSlots: 1 },
-      { id: 'v_4', type: 'micro', color: c3, row: 4, col: 1, dir: 'S', capacity: 2, halfSlots: 1 },
-      { id: 'v_5', type: 'standard', color: c0, row: 4, col: 5, dir: 'W', capacity: 4, halfSlots: 2 },
-      { id: 'v_6', type: 'standard', color: c2, row: 1, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
-      { id: 'v_7', type: 'micro', color: c3, row: 2, col: 3, dir: 'N', capacity: 2, halfSlots: 1 },
-      { id: 'v_8', type: 'micro', color: c1, row: 3, col: 1, dir: 'S', capacity: 2, halfSlots: 1 }
+      { id: 'v_1', type: 'limousine', color: c0, row: 1, col: 3, dir: 'E', capacity: 8, halfSlots: 2 },
+      { id: 'v_2', type: 'standard', color: c1, row: 1, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_3', type: 'limousine', color: c2, row: 10, col: 5, dir: 'E', capacity: 8, halfSlots: 2 },
+      { id: 'v_4', type: 'micro', color: c3, row: 0, col: 5, dir: 'E', capacity: 2, halfSlots: 1 },
+      { id: 'v_5', type: 'standard', color: c0, row: 2, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_6', type: 'micro', color: c1, row: 2, col: 3, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_7', type: 'micro', color: c2, row: 2, col: 4, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_8', type: 'standard', color: c3, row: 3, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_9', type: 'standard', color: c0, row: 8, col: 2, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_10', type: 'standard', color: c1, row: 8, col: 5, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_11', type: 'standard', color: c2, row: 8, col: 8, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_12', type: 'micro', color: c3, row: 9, col: 5, dir: 'S', capacity: 2, halfSlots: 1 },
+      { id: 'v_13', type: 'micro', color: c0, row: 9, col: 6, dir: 'S', capacity: 2, halfSlots: 1 },
+      { id: 'v_14', type: 'standard', color: c1, row: 7, col: 3, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_15', type: 'standard', color: c2, row: 7, col: 7, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_16', type: 'micro', color: c3, row: 10, col: 2, dir: 'S', capacity: 2, halfSlots: 1 }
     );
     extractionOrder = [...vehicles];
   }
@@ -1008,11 +1080,11 @@ function createParametricFallbackLevel(
 
   const minMystery =
     config.mode === 'daily'
-      ? 3
+      ? 4
       : config.stageNumber === 1
-        ? 1
+        ? 2
         : config.stageNumber === 2
-          ? 2
+          ? 3
           : 3;
 
   const queue = applyMysteryPassengers(rawQueue, minMystery, minMystery + 1, prng);

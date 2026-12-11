@@ -156,7 +156,7 @@ export function ResultModal({
                 ? '효율 랭킹 기록을 저장 중입니다...'
                 : isLoggedIn && recordSavedOk
                   ? `공식 랭킹 반영 완료 (효율 ${efficiencyScore.toLocaleString()}점)`
-                  : '로컬 기록 저장됨 (로그인 시 공식 효율 랭킹 자동 등재)'}
+                  : '브라우저 로컬 기록 저장됨 · 로그인 시 클라우드 저장 & 공식 랭킹 자동 등재'}
             </span>
           </div>
         )}

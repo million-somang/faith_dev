@@ -560,13 +560,8 @@ test('generateLevel produces valid, spawn-safe, solvable levels across stages 1 
     const seed = `veranex-shuttle-stage-${stage}`;
     const level = generateLevel(seed, { mode: 'infinite', stageNumber: stage });
 
-    if (stage <= 2) {
-      assert.equal(level.rows, 5, `Stage ${stage} should be 5x5`);
-      assert.equal(level.cols, 5);
-    } else {
-      assert.equal(level.rows, 6, `Stage ${stage} should be 6x6`);
-      assert.equal(level.cols, 6);
-    }
+    assert.equal(level.rows, 12, `Stage ${stage} should be 12x12`);
+    assert.equal(level.cols, 12);
 
     // Spawn invariant & directionality check
     const initState = createInitialState(level);
@@ -581,7 +576,7 @@ test('generateLevel produces valid, spawn-safe, solvable levels across stages 1 
       assert.notEqual(tile.type, 'gate');
       assert.notEqual(tile.type, 'obstacle');
     }
-    const minBlocked = stage <= 2 ? 2 : 3;
+    const minBlocked = stage === 1 ? 4 : stage === 2 ? 5 : 6;
     assert.ok(
       initiallyBlocked >= minBlocked,
       `Stage ${stage}: expected >= ${minBlocked} initially blocked vehicles, got ${initiallyBlocked}`
@@ -602,7 +597,7 @@ test('generateLevel produces valid, spawn-safe, solvable levels across stages 1 
   }
 });
 
-test('daily challenge generation is deterministic and meets all 6x6 gimmick invariants across multiple dates', () => {
+test('daily challenge generation is deterministic and meets all 12x12 gimmick invariants across multiple dates', () => {
   const dates = ['2026-12-11', '2026-12-12', '2026-12-13', '2026-12-31', '2027-01-01'];
 
   for (const date of dates) {
@@ -619,15 +614,15 @@ test('daily challenge generation is deterministic and meets all 6x6 gimmick inva
     });
 
     assert.deepEqual(levelA, levelB, `Daily level for ${date} must be deterministic`);
-    assert.equal(levelA.rows, 6);
-    assert.equal(levelA.cols, 6);
+    assert.equal(levelA.rows, 12);
+    assert.equal(levelA.cols, 12);
 
     const limos = levelA.vehicles.filter((v) => v.type === 'limousine').length;
     const micros = levelA.vehicles.filter((v) => v.type === 'micro').length;
     const standards = levelA.vehicles.filter((v) => v.type === 'standard').length;
-    assert.ok(limos >= 1, `${date}: expected >= 1 limousine, got ${limos}`);
-    assert.ok(micros >= 2, `${date}: expected >= 2 micro, got ${micros}`);
-    assert.ok(standards >= 1, `${date}: expected >= 1 standard, got ${standards}`);
+    assert.ok(limos >= 2, `${date}: expected >= 2 limousines, got ${limos}`);
+    assert.ok(micros >= 5, `${date}: expected >= 5 micro, got ${micros}`);
+    assert.ok(standards >= 6, `${date}: expected >= 6 standard, got ${standards}`);
 
     let oneWays = 0;
     const buttons = new Set<string>();
@@ -640,14 +635,14 @@ test('daily challenge generation is deterministic and meets all 6x6 gimmick inva
         if (cell.type === 'gate' && cell.gateId) gates.add(cell.gateId);
       }
     }
-    assert.ok(oneWays >= 2, `${date}: expected >= 2 one_way tiles, got ${oneWays}`);
+    assert.ok(oneWays >= 3, `${date}: expected >= 3 one_way tiles, got ${oneWays}`);
     assert.ok(gates.size >= 1, `${date}: expected >= 1 button+gate pair`);
     for (const gId of gates) {
       assert.ok(buttons.has(gId), `${date}: gate ${gId} missing button`);
     }
 
     const mysteries = levelA.queue.filter((p) => p.isMystery).length;
-    assert.ok(mysteries >= 3, `${date}: expected >= 3 mystery passengers, got ${mysteries}`);
+    assert.ok(mysteries >= 4, `${date}: expected >= 4 mystery passengers, got ${mysteries}`);
     assert.equal(verifyNoBlindGuess(levelA), true, `${date}: daily must be blind-guess safe`);
 
     const solved = verifySolvable(levelA);
@@ -688,7 +683,9 @@ test('stress: 65 seeds (stages 1..30 and 35 consecutive daily KST dates) satisfy
         assert.notEqual(tile.type, 'obstacle');
       }
     }
-    assert.ok(stageBlocked >= (stage <= 2 ? 2 : 3), `Stage ${stage}: expected blocked vehicles`);
+    assert.equal(level.rows, 12, `Stage ${stage}: expected 12 rows`);
+    assert.equal(level.cols, 12, `Stage ${stage}: expected 12 cols`);
+    assert.ok(stageBlocked >= (stage === 1 ? 4 : stage === 2 ? 5 : 6), `Stage ${stage}: expected blocked vehicles`);
 
     const solved = verifySolvable(level);
     assert.equal(solved.solvable, true, `Stage ${stage} must be solvable`);
@@ -706,14 +703,16 @@ test('stress: 65 seeds (stages 1..30 and 35 consecutive daily KST dates) satisfy
     });
     const totalCapacity = level.vehicles.reduce((acc, v) => acc + v.capacity, 0);
     assert.equal(totalCapacity, level.queue.length, `Daily ${dateStr}: capacity sum must equal queue length`);
-    assert.ok(level.vehicles.filter((v) => v.type === 'limousine').length >= 1);
-    assert.ok(level.vehicles.filter((v) => v.type === 'micro').length >= 2);
-    assert.ok(level.vehicles.filter((v) => v.type === 'standard').length >= 1);
-    assert.ok(level.queue.filter((p) => p.isMystery).length >= 3);
+    assert.equal(level.rows, 12);
+    assert.equal(level.cols, 12);
+    assert.ok(level.vehicles.filter((v) => v.type === 'limousine').length >= 2);
+    assert.ok(level.vehicles.filter((v) => v.type === 'micro').length >= 5);
+    assert.ok(level.vehicles.filter((v) => v.type === 'standard').length >= 6);
+    assert.ok(level.queue.filter((p) => p.isMystery).length >= 4);
     assert.ok(level.vehicles.every((v) => v.dir !== undefined), `Daily ${dateStr}: all vehicles must have dir`);
     const dailyInit = createInitialState(level);
     const dailyBlocked = level.vehicles.filter((v) => findExitPath(dailyInit, v.id) === null).length;
-    assert.ok(dailyBlocked >= 3, `Daily ${dateStr}: expected >= 3 initially blocked vehicles, got ${dailyBlocked}`);
+    assert.ok(dailyBlocked >= 6, `Daily ${dateStr}: expected >= 6 initially blocked vehicles, got ${dailyBlocked}`);
 
     const solved = verifySolvable(level);
     assert.equal(solved.solvable, true, `Daily ${dateStr} must be solvable`);

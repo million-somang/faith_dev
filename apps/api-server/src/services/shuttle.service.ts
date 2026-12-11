@@ -1,5 +1,5 @@
 import { pool } from '@faithportal/database';
-import type { ShuttleLevel } from '../../../app-shuttle/src/engine/types.js';
+import type { ShuttleGameState, ShuttleLevel } from '../../../app-shuttle/src/engine/types.js';
 import {
     PointLedgerService,
     runSerializedTransaction,
@@ -84,6 +84,45 @@ export interface ShuttleMyRecordsData {
     records: ShuttleClearRecord[];
 }
 
+export interface ShuttleSaveInput {
+    mode: unknown;
+    stageNumber: unknown;
+    challengeDate?: unknown;
+    levelSeed: unknown;
+    level: unknown;
+    gameState: unknown;
+    elapsedMs: unknown;
+}
+
+export interface ShuttleSavedProgress {
+    mode: ShuttleMode;
+    stageNumber: number;
+    highestStage: number;
+    challengeDate: string | null;
+    levelSeed: string;
+    level: ShuttleLevel;
+    gameState: ShuttleGameState;
+    elapsedMs: number;
+    updatedAt: string;
+}
+
+export interface ShuttleSaveGetResult {
+    hasActiveSave: boolean;
+    highestStage: number;
+    save: ShuttleSavedProgress | null;
+}
+
+export interface ShuttleSaveWriteResult {
+    savedAt: string;
+    highestStage: number;
+    save: ShuttleSavedProgress;
+}
+
+export interface ShuttleSaveClearResult {
+    cleared: boolean;
+    highestStage: number;
+}
+
 interface DailyChallengeRow {
     challenge_date: string;
     seed: string;
@@ -105,6 +144,20 @@ interface ClearRecordRow {
 
 interface LeaderboardJoinedRow extends ClearRecordRow {
     email: string;
+}
+
+interface UserSaveRow {
+    user_id: number;
+    mode: string;
+    stage_number: number;
+    highest_stage: number;
+    challenge_date: string | null;
+    level_seed: string;
+    level_json: string;
+    state_json: string;
+    elapsed_ms: number;
+    is_active: number;
+    updated_at: string;
 }
 
 const VALID_MODES: readonly ShuttleMode[] = ['infinite', 'daily', 'practice'];
@@ -152,6 +205,22 @@ export async function ensureShuttleTables(): Promise<void> {
         await pool.query(`
             CREATE INDEX IF NOT EXISTS idx_shuttle_records_user
                 ON shuttle_clear_records(user_id, created_at DESC)
+        `);
+
+        await pool.query(`
+            CREATE TABLE IF NOT EXISTS shuttle_user_saves (
+                user_id INTEGER PRIMARY KEY,
+                mode TEXT NOT NULL DEFAULT 'infinite',
+                stage_number INTEGER NOT NULL DEFAULT 1,
+                highest_stage INTEGER NOT NULL DEFAULT 1,
+                challenge_date TEXT,
+                level_seed TEXT NOT NULL,
+                level_json TEXT NOT NULL,
+                state_json TEXT NOT NULL,
+                elapsed_ms INTEGER NOT NULL DEFAULT 0,
+                is_active INTEGER NOT NULL DEFAULT 1,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
         `);
 
         tablesInitialized = true;
@@ -532,4 +601,275 @@ export async function getMyShuttleRecords(
         dailyClearedToday: dailyRes.rows.length > 0,
         records,
     };
+}
+
+const VALID_STATUSES: readonly ShuttleGameState['status'][] = ['playing', 'won', 'failed'];
+const MAX_SAVE_JSON_BYTES = 131_072;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+    return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function validateLevelPayload(raw: unknown): ShuttleLevel {
+    if (!isPlainRecord(raw)) {
+        throw new ShuttleValidationError(400, '유효한 퍼즐(level) 객체가 필요합니다.');
+    }
+    const rows = parseStrictInt(raw.rows, 3, 16, 'level.rows');
+    const cols = parseStrictInt(raw.cols, 3, 16, 'level.cols');
+    if (typeof raw.id !== 'string' || raw.id.length === 0 || raw.id.length > 120) {
+        throw new ShuttleValidationError(400, '유효한 level.id가 필요합니다.');
+    }
+    if (typeof raw.seed !== 'string' || raw.seed.length === 0 || raw.seed.length > 120) {
+        throw new ShuttleValidationError(400, '유효한 level.seed가 필요합니다.');
+    }
+    if (!Array.isArray(raw.grid) || raw.grid.length !== rows) {
+        throw new ShuttleValidationError(400, 'level.grid 크기가 일치하지 않습니다.');
+    }
+    for (let r = 0; r < rows; r += 1) {
+        if (!Array.isArray(raw.grid[r]) || raw.grid[r].length !== cols) {
+            throw new ShuttleValidationError(400, 'level.grid 열 크기가 일치하지 않습니다.');
+        }
+    }
+    if (!Array.isArray(raw.vehicles) || raw.vehicles.length > 64) {
+        throw new ShuttleValidationError(400, 'level.vehicles 형식이 올바르지 않습니다.');
+    }
+    if (!Array.isArray(raw.queue) || raw.queue.length > 400) {
+        throw new ShuttleValidationError(400, 'level.queue 형식이 올바르지 않습니다.');
+    }
+    return raw as unknown as ShuttleLevel;
+}
+
+function validateGameStatePayload(
+    raw: unknown,
+    expectedRows: number,
+    expectedCols: number
+): ShuttleGameState {
+    if (!isPlainRecord(raw)) {
+        throw new ShuttleValidationError(400, '유효한 게임 상태(gameState) 객체가 필요합니다.');
+    }
+    const rows = parseStrictInt(raw.rows, 3, 16, 'gameState.rows');
+    const cols = parseStrictInt(raw.cols, 3, 16, 'gameState.cols');
+    if (rows !== expectedRows || cols !== expectedCols) {
+        throw new ShuttleValidationError(400, '퍼즐과 게임 상태의 보드 크기가 일치하지 않습니다.');
+    }
+    if (
+        !Array.isArray(raw.vehiclesOnGrid) ||
+        raw.vehiclesOnGrid.length > 64 ||
+        !Array.isArray(raw.stationVehicles) ||
+        raw.stationVehicles.length > 16 ||
+        !Array.isArray(raw.queue) ||
+        raw.queue.length > 400 ||
+        !Array.isArray(raw.openGates) ||
+        raw.openGates.length > 32
+    ) {
+        throw new ShuttleValidationError(400, 'gameState 배열 필드가 올바르지 않습니다.');
+    }
+    parseStrictInt(raw.movesCount, 0, 5000, 'gameState.movesCount');
+    if (
+        typeof raw.status !== 'string' ||
+        !VALID_STATUSES.includes(raw.status as ShuttleGameState['status'])
+    ) {
+        throw new ShuttleValidationError(400, 'gameState.status 값이 올바르지 않습니다.');
+    }
+    return raw as unknown as ShuttleGameState;
+}
+
+export async function getSavedShuttleProgress(
+    userId: number,
+    nowMs: number = Date.now()
+): Promise<ShuttleSaveGetResult> {
+    await ensureShuttleTables();
+
+    const res = await pool.query(
+        `SELECT user_id, mode, stage_number, highest_stage, challenge_date,
+                level_seed, level_json, state_json, elapsed_ms, is_active, updated_at
+         FROM shuttle_user_saves
+         WHERE user_id = $1`,
+        [userId]
+    );
+
+    if (res.rows.length === 0) {
+        return { hasActiveSave: false, highestStage: 1, save: null };
+    }
+
+    const row = res.rows[0] as UserSaveRow;
+    const highestStage = Math.max(1, Number(row.highest_stage) || 1);
+    if (Number(row.is_active) !== 1) {
+        return { hasActiveSave: false, highestStage, save: null };
+    }
+
+    const modeValue: ShuttleMode = VALID_MODES.includes(row.mode as ShuttleMode)
+        ? (row.mode as ShuttleMode)
+        : 'infinite';
+
+    const todayKst = getKstDateString(nowMs);
+    if (modeValue === 'daily' && row.challenge_date !== todayKst) {
+        return { hasActiveSave: false, highestStage, save: null };
+    }
+
+    try {
+        const level = JSON.parse(row.level_json) as ShuttleLevel;
+        const gameState = JSON.parse(row.state_json) as ShuttleGameState;
+        if (
+            !isPlainRecord(level) ||
+            !Array.isArray(level.vehicles) ||
+            !isPlainRecord(gameState) ||
+            !Array.isArray(gameState.vehiclesOnGrid)
+        ) {
+            return { hasActiveSave: false, highestStage, save: null };
+        }
+
+        return {
+            hasActiveSave: true,
+            highestStage,
+            save: {
+                mode: modeValue,
+                stageNumber: Math.max(1, Number(row.stage_number) || 1),
+                highestStage,
+                challengeDate: row.challenge_date ?? null,
+                levelSeed: String(row.level_seed),
+                level,
+                gameState,
+                elapsedMs: Math.max(0, Number(row.elapsed_ms) || 0),
+                updatedAt: String(row.updated_at),
+            },
+        };
+    } catch {
+        return { hasActiveSave: false, highestStage, save: null };
+    }
+}
+
+export async function saveShuttleProgress(
+    userId: number,
+    input: ShuttleSaveInput,
+    nowMs: number = Date.now()
+): Promise<ShuttleSaveWriteResult> {
+    await ensureShuttleTables();
+
+    if (typeof input.mode !== 'string' || !VALID_MODES.includes(input.mode as ShuttleMode)) {
+        throw new ShuttleValidationError(400, "mode는 'infinite', 'daily', 'practice' 중 하나여야 합니다.");
+    }
+    const mode = input.mode as ShuttleMode;
+    const stageNumber = parseStrictInt(input.stageNumber, 1, 9999, 'stageNumber');
+    const elapsedMs = parseStrictInt(input.elapsedMs, 0, 86_400_000, 'elapsedMs');
+
+    if (
+        typeof input.levelSeed !== 'string' ||
+        input.levelSeed.trim().length === 0 ||
+        input.levelSeed.trim().length > 120
+    ) {
+        throw new ShuttleValidationError(400, 'levelSeed는 1~120자의 문자열이어야 합니다.');
+    }
+    const levelSeed = input.levelSeed.trim();
+
+    let challengeDate: string | null = null;
+    if (mode === 'daily') {
+        if (typeof input.challengeDate !== 'string' || !DATE_REGEX.test(input.challengeDate)) {
+            throw new ShuttleValidationError(400, 'daily 모드에서는 YYYY-MM-DD 형식의 challengeDate가 필요합니다.');
+        }
+        challengeDate = input.challengeDate;
+    }
+
+    const level = validateLevelPayload(input.level);
+    const gameState = validateGameStatePayload(input.gameState, level.rows, level.cols);
+
+    const levelJson = JSON.stringify(level);
+    const stateJson = JSON.stringify(gameState);
+    if (levelJson.length + stateJson.length > MAX_SAVE_JSON_BYTES) {
+        throw new ShuttleValidationError(400, '저장 데이터 크기가 허용 한도를 초과했습니다.');
+    }
+
+    const savedAt = new Date(nowMs).toISOString();
+    const candidateHighest = mode === 'daily' ? 1 : stageNumber;
+
+    const effectiveHighest = await runSerializedTransaction(async () => {
+        await PointLedgerService.assertActiveUser(userId);
+
+        const existingRes = await pool.query(
+            'SELECT highest_stage FROM shuttle_user_saves WHERE user_id = $1',
+            [userId]
+        );
+        const prevHighest =
+            existingRes.rows.length > 0
+                ? Math.max(1, Number((existingRes.rows[0] as { highest_stage?: number }).highest_stage) || 1)
+                : 1;
+        const nextHighest = Math.max(1, prevHighest, candidateHighest);
+
+        await pool.query(
+            `INSERT INTO shuttle_user_saves (
+                user_id, mode, stage_number, highest_stage, challenge_date,
+                level_seed, level_json, state_json, elapsed_ms, is_active, updated_at
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 1, $10)
+            ON CONFLICT (user_id) DO UPDATE SET
+                mode = excluded.mode,
+                stage_number = excluded.stage_number,
+                highest_stage = excluded.highest_stage,
+                challenge_date = excluded.challenge_date,
+                level_seed = excluded.level_seed,
+                level_json = excluded.level_json,
+                state_json = excluded.state_json,
+                elapsed_ms = excluded.elapsed_ms,
+                is_active = 1,
+                updated_at = excluded.updated_at`,
+            [
+                userId,
+                mode,
+                stageNumber,
+                nextHighest,
+                challengeDate,
+                levelSeed,
+                levelJson,
+                stateJson,
+                elapsedMs,
+                savedAt,
+            ]
+        );
+
+        return nextHighest;
+    });
+
+    return {
+        savedAt,
+        highestStage: effectiveHighest,
+        save: {
+            mode,
+            stageNumber,
+            highestStage: effectiveHighest,
+            challengeDate,
+            levelSeed,
+            level,
+            gameState,
+            elapsedMs,
+            updatedAt: savedAt,
+        },
+    };
+}
+
+export async function clearSavedShuttleProgress(
+    userId: number,
+    nowMs: number = Date.now()
+): Promise<ShuttleSaveClearResult> {
+    await ensureShuttleTables();
+    const updatedAt = new Date(nowMs).toISOString();
+
+    const highestStage = await runSerializedTransaction(async () => {
+        await PointLedgerService.assertActiveUser(userId);
+
+        await pool.query(
+            `UPDATE shuttle_user_saves
+             SET is_active = 0, updated_at = $1
+             WHERE user_id = $2`,
+            [updatedAt, userId]
+        );
+
+        const existingRes = await pool.query(
+            'SELECT highest_stage FROM shuttle_user_saves WHERE user_id = $1',
+            [userId]
+        );
+        return existingRes.rows.length > 0
+            ? Math.max(1, Number((existingRes.rows[0] as { highest_stage?: number }).highest_stage) || 1)
+            : 1;
+    });
+
+    return { cleared: true, highestStage };
 }
