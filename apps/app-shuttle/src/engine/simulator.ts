@@ -3,6 +3,7 @@ import {
   DIRECTIONS,
   MAX_STATION_HALF_SLOTS,
   OPPOSITE_DIR,
+  type BlockInfo,
   type BoardingEvent,
   type Direction,
   type DispatchResult,
@@ -88,13 +89,13 @@ function isTilePassable(
   return true;
 }
 
-function buildOccupiedByOthers(
+function buildOccupiedByOthersWithId(
   vehiclesOnGrid: readonly GridVehicle[],
   excludedVehicleId: string,
   rows: number,
   cols: number
-): Uint8Array {
-  const occupied = new Uint8Array(rows * cols);
+): Array<string | null> {
+  const occupied = new Array<string | null>(rows * cols).fill(null);
   for (let i = 0; i < vehiclesOnGrid.length; i += 1) {
     const v = vehiclesOnGrid[i];
     if (v.id === excludedVehicleId) {
@@ -104,101 +105,234 @@ function buildOccupiedByOthers(
     for (let j = 0; j < cells.length; j += 1) {
       const { row, col } = cells[j];
       if (row >= 0 && row < rows && col >= 0 && col < cols) {
-        occupied[row * cols + col] = 1;
+        occupied[row * cols + col] = v.id;
       }
     }
   }
   return occupied;
 }
 
-export function findExitPath(
+export interface ExitInspection {
+  readonly exitPath: GridCoord[] | null;
+  readonly blockInfo?: BlockInfo;
+}
+
+export function inspectVehicleExit(
   state: Pick<ShuttleGameState, 'rows' | 'cols' | 'grid' | 'vehiclesOnGrid' | 'openGates'>,
   vehicleId: string
-): GridCoord[] | null {
+): ExitInspection {
   const vehicle = state.vehiclesOnGrid.find((v) => v.id === vehicleId);
   if (!vehicle) {
-    return null;
+    return { exitPath: null };
   }
 
   const { rows, cols, grid } = state;
   const openGatesSet = new Set(state.openGates);
-  const occupied = buildOccupiedByOthers(state.vehiclesOnGrid, vehicleId, rows, cols);
+  const occupiedIds = buildOccupiedByOthersWithId(state.vehiclesOnGrid, vehicleId, rows, cols);
 
-  if (vehicle.type === 'limousine') {
+  if (vehicle.type === 'limousine' || vehicle.dir !== undefined) {
     const dir: Direction = vehicle.dir ?? 'E';
     const delta = DIR_DELTA[dir];
-    const { rear, front } = getLimousineFrontRear(vehicle);
 
-    if (
-      rear.row < 0 ||
-      rear.row >= rows ||
-      rear.col < 0 ||
-      rear.col >= cols ||
-      front.row < 0 ||
-      front.row >= rows ||
-      front.col < 0 ||
-      front.col >= cols
-    ) {
-      return null;
+    let startCell: GridCoord;
+    const path: GridCoord[] = [];
+
+    if (vehicle.type === 'limousine') {
+      const { rear, front } = getLimousineFrontRear(vehicle);
+      if (
+        rear.row < 0 ||
+        rear.row >= rows ||
+        rear.col < 0 ||
+        rear.col >= cols ||
+        front.row < 0 ||
+        front.row >= rows ||
+        front.col < 0 ||
+        front.col >= cols
+      ) {
+        return { exitPath: null };
+      }
+
+      const rearOccupant = occupiedIds[rear.row * cols + rear.col];
+      if (rearOccupant !== null) {
+        return {
+          exitPath: null,
+          blockInfo: {
+            kind: 'vehicle',
+            blockerCell: rear,
+            blockerVehicleId: rearOccupant,
+            clearSteps: 0,
+          },
+        };
+      }
+      const frontOccupant = occupiedIds[front.row * cols + front.col];
+      if (frontOccupant !== null) {
+        return {
+          exitPath: null,
+          blockInfo: {
+            kind: 'vehicle',
+            blockerCell: front,
+            blockerVehicleId: frontOccupant,
+            clearSteps: 0,
+          },
+        };
+      }
+
+      const checkOriginTile = (cell: GridCoord): BlockInfo | null => {
+        const tile = grid[cell.row][cell.col];
+        if (tile.type === 'obstacle') {
+          return { kind: 'obstacle', blockerCell: cell, clearSteps: 0 };
+        }
+        if (tile.type === 'gate' && !(tile.gateId && openGatesSet.has(tile.gateId))) {
+          return { kind: 'gate', blockerCell: cell, gateId: tile.gateId, clearSteps: 0 };
+        }
+        if (tile.type === 'one_way' && tile.arrowDir !== dir) {
+          return { kind: 'one_way', blockerCell: cell, clearSteps: 0 };
+        }
+        return null;
+      };
+
+      const rearBlock = checkOriginTile(rear);
+      if (rearBlock) return { exitPath: null, blockInfo: rearBlock };
+      const frontBlock = checkOriginTile(front);
+      if (frontBlock) return { exitPath: null, blockInfo: frontBlock };
+
+      startCell = front;
+      path.push(front);
+    } else {
+      startCell = { row: vehicle.row, col: vehicle.col };
+      if (
+        startCell.row < 0 ||
+        startCell.row >= rows ||
+        startCell.col < 0 ||
+        startCell.col >= cols
+      ) {
+        return { exitPath: null };
+      }
+
+      const selfOccupant = occupiedIds[startCell.row * cols + startCell.col];
+      if (selfOccupant !== null) {
+        return {
+          exitPath: null,
+          blockInfo: {
+            kind: 'vehicle',
+            blockerCell: startCell,
+            blockerVehicleId: selfOccupant,
+            clearSteps: 0,
+          },
+        };
+      }
+
+      const originTile = grid[startCell.row][startCell.col];
+      if (originTile.type === 'obstacle') {
+        return {
+          exitPath: null,
+          blockInfo: { kind: 'obstacle', blockerCell: startCell, clearSteps: 0 },
+        };
+      }
+      if (
+        originTile.type === 'gate' &&
+        !(originTile.gateId && openGatesSet.has(originTile.gateId))
+      ) {
+        return {
+          exitPath: null,
+          blockInfo: {
+            kind: 'gate',
+            blockerCell: startCell,
+            gateId: originTile.gateId,
+            clearSteps: 0,
+          },
+        };
+      }
+      if (originTile.type === 'one_way' && originTile.arrowDir !== dir) {
+        return {
+          exitPath: null,
+          blockInfo: { kind: 'one_way', blockerCell: startCell, clearSteps: 0 },
+        };
+      }
+
+      path.push(startCell);
     }
 
-    if (
-      occupied[rear.row * cols + rear.col] === 1 ||
-      occupied[front.row * cols + front.col] === 1
-    ) {
-      return null;
-    }
-
-    const rearTile = grid[rear.row][rear.col];
-    const frontTile = grid[front.row][front.col];
-    if (
-      !isTilePassable(rearTile, openGatesSet) ||
-      !isTilePassable(frontTile, openGatesSet)
-    ) {
-      return null;
-    }
-
-    if (rearTile.type === 'one_way' && rearTile.arrowDir !== dir) {
-      return null;
-    }
-    if (frontTile.type === 'one_way' && frontTile.arrowDir !== dir) {
-      return null;
-    }
-
-    const path: GridCoord[] = [front];
-    let cr = front.row + delta.dr;
-    let cc = front.col + delta.dc;
+    let cr = startCell.row + delta.dr;
+    let cc = startCell.col + delta.dc;
+    let clearSteps = 0;
 
     while (cr >= 0 && cr < rows && cc >= 0 && cc < cols) {
-      if (occupied[cr * cols + cc] === 1) {
-        return null;
+      const cell: GridCoord = { row: cr, col: cc };
+      const blockerVid = occupiedIds[cr * cols + cc];
+      if (blockerVid !== null) {
+        return {
+          exitPath: null,
+          blockInfo: {
+            kind: 'vehicle',
+            blockerCell: cell,
+            blockerVehicleId: blockerVid,
+            clearSteps,
+          },
+        };
       }
+
       const tile = grid[cr][cc];
-      if (!isTilePassable(tile, openGatesSet)) {
-        return null;
+      if (tile.type === 'obstacle') {
+        return {
+          exitPath: null,
+          blockInfo: { kind: 'obstacle', blockerCell: cell, clearSteps },
+        };
+      }
+      if (tile.type === 'gate' && !(tile.gateId && openGatesSet.has(tile.gateId))) {
+        return {
+          exitPath: null,
+          blockInfo: {
+            kind: 'gate',
+            blockerCell: cell,
+            gateId: tile.gateId,
+            clearSteps,
+          },
+        };
       }
       if (tile.type === 'one_way' && tile.arrowDir !== dir) {
-        return null;
+        return {
+          exitPath: null,
+          blockInfo: { kind: 'one_way', blockerCell: cell, clearSteps },
+        };
       }
-      path.push({ row: cr, col: cc });
+
+      path.push(cell);
+      clearSteps += 1;
       cr += delta.dr;
       cc += delta.dc;
     }
 
-    return path;
+    return { exitPath: path };
   }
 
-  // 1x1 vehicle (standard or micro): shortest 4-neighbor BFS to border exit
+  // Legacy fallback ONLY for 1x1 vehicles without dir (for old saved payloads)
   const startRow = vehicle.row;
   const startCol = vehicle.col;
   if (startRow < 0 || startRow >= rows || startCol < 0 || startCol >= cols) {
-    return null;
+    return { exitPath: null };
   }
-  if (occupied[startRow * cols + startCol] === 1) {
-    return null;
+  const startOcc = occupiedIds[startRow * cols + startCol];
+  if (startOcc !== null) {
+    return {
+      exitPath: null,
+      blockInfo: {
+        kind: 'vehicle',
+        blockerCell: { row: startRow, col: startCol },
+        blockerVehicleId: startOcc,
+        clearSteps: 0,
+      },
+    };
   }
   if (!isTilePassable(grid[startRow][startCol], openGatesSet)) {
-    return null;
+    return {
+      exitPath: null,
+      blockInfo: {
+        kind: 'obstacle',
+        blockerCell: { row: startRow, col: startCol },
+        clearSteps: 0,
+      },
+    };
   }
 
   const totalCells = rows * cols;
@@ -241,14 +375,14 @@ export function findExitPath(
           trace = parent[trace];
         }
         reversedPath.reverse();
-        return reversedPath;
+        return { exitPath: reversedPath };
       }
 
       const nextIdx = nr * cols + nc;
       if (visited[nextIdx] === 1) {
         continue;
       }
-      if (occupied[nextIdx] === 1) {
+      if (occupiedIds[nextIdx] !== null) {
         continue;
       }
 
@@ -267,7 +401,14 @@ export function findExitPath(
     }
   }
 
-  return null;
+  return { exitPath: null };
+}
+
+export function findExitPath(
+  state: Pick<ShuttleGameState, 'rows' | 'cols' | 'grid' | 'vehiclesOnGrid' | 'openGates'>,
+  vehicleId: string
+): GridCoord[] | null {
+  return inspectVehicleExit(state, vehicleId).exitPath;
 }
 
 export interface BoardingCascadeOutput {
@@ -439,12 +580,14 @@ export function dispatchVehicle(
   }
 
   const vehicle = state.vehiclesOnGrid[vehicleIndex];
-  const exitPath = findExitPath(state, vehicleId);
+  const inspection = inspectVehicleExit(state, vehicleId);
+  const exitPath = inspection.exitPath;
   if (exitPath === null) {
     return {
       state,
       accepted: false,
       rejectReason: 'BLOCKED',
+      blockInfo: inspection.blockInfo,
       exitPath: [],
       activatedGates: [],
       boardingEvents: [],

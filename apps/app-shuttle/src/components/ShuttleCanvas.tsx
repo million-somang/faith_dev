@@ -11,13 +11,20 @@ import {
 } from 'lucide-react';
 import {
   COLOR_TOKENS,
+  DIR_DELTA,
   type Direction,
   type GridVehicle,
+  type Passenger,
   type ShuttleGameState,
   type ShuttleMode,
   type StationVehicle,
 } from '../engine/types.js';
-import { findExitPath, getLimousineFrontRear, getRemainingHalfSlots } from '../engine/simulator.js';
+import {
+  findExitPath,
+  getLimousineFrontRear,
+  getRemainingHalfSlots,
+  inspectVehicleExit,
+} from '../engine/simulator.js';
 import type { ShuttleAnimEvent } from '../hooks/useShuttleGame';
 import {
   getPassengerAssetKey,
@@ -310,6 +317,28 @@ function directionToAngle(dir: Direction): number {
   return 0;
 }
 
+function drawNoseDirectionChevron(
+  ctx: CanvasRenderingContext2D,
+  centerY: number,
+  size: number,
+  fillColor: string,
+  strokeColor: string
+) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(0, centerY - size * 0.58);
+  ctx.lineTo(size * 0.62, centerY + size * 0.42);
+  ctx.lineTo(0, centerY + size * 0.14);
+  ctx.lineTo(-size * 0.62, centerY + size * 0.42);
+  ctx.closePath();
+  ctx.fillStyle = fillColor;
+  ctx.fill();
+  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = strokeColor;
+  ctx.stroke();
+  ctx.restore();
+}
+
 function computeBayPlacements(stationVehicles: readonly StationVehicle[]): VisualBayPlacement[] {
   const bayHalfUsed = [0, 0, 0, 0];
   const placements: VisualBayPlacement[] = [];
@@ -348,23 +377,50 @@ function computeBayPlacements(stationVehicles: readonly StationVehicle[]): Visua
   return placements;
 }
 
-function findFirstAvailableBaySlot(
-  placements: readonly VisualBayPlacement[],
+function findFreeVisualBaySlot(
+  occupiedRects: ReadonlyArray<{ bayIndex: number; halfOffset: 0 | 1; halfSpan: 1 | 2 }>,
   halfSlots: 1 | 2
 ): { bayIndex: number; halfOffset: 0 | 1; halfSpan: 1 | 2 } {
-  const used = [0, 0, 0, 0];
-  for (const p of placements) {
-    used[p.bayIndex] = Math.min(2, used[p.bayIndex] + p.halfSpan);
+  // Track each half-slot (4 bays * 2 halves = 8 half-slots)
+  const usedHalfMask = [
+    [false, false],
+    [false, false],
+    [false, false],
+    [false, false],
+  ];
+  for (const r of occupiedRects) {
+    if (r.bayIndex < 0 || r.bayIndex >= 4) continue;
+    if (r.halfSpan === 2) {
+      usedHalfMask[r.bayIndex][0] = true;
+      usedHalfMask[r.bayIndex][1] = true;
+    } else {
+      usedHalfMask[r.bayIndex][r.halfOffset] = true;
+    }
   }
+
   if (halfSlots === 1) {
-    let idx = used.findIndex((u) => u === 1);
-    if (idx === -1) idx = used.findIndex((u) => u === 0);
-    if (idx === -1) idx = 0;
-    return { bayIndex: idx, halfOffset: used[idx] === 1 ? 1 : 0, halfSpan: 1 };
+    // Prefer sharing a bay that already has exactly 1 half occupied
+    for (let b = 0; b < 4; b += 1) {
+      const h0 = usedHalfMask[b][0];
+      const h1 = usedHalfMask[b][1];
+      if (h0 !== h1) {
+        return { bayIndex: b, halfOffset: h0 ? 1 : 0, halfSpan: 1 };
+      }
+    }
+    for (let b = 0; b < 4; b += 1) {
+      if (!usedHalfMask[b][0]) {
+        return { bayIndex: b, halfOffset: 0, halfSpan: 1 };
+      }
+    }
+    return { bayIndex: 3, halfOffset: 1, halfSpan: 1 };
   }
-  let idx = used.findIndex((u) => u === 0);
-  if (idx === -1) idx = 0;
-  return { bayIndex: idx, halfOffset: 0, halfSpan: 2 };
+
+  for (let b = 0; b < 4; b += 1) {
+    if (!usedHalfMask[b][0] && !usedHalfMask[b][1]) {
+      return { bayIndex: b, halfOffset: 0, halfSpan: 2 };
+    }
+  }
+  return { bayIndex: 3, halfOffset: 0, halfSpan: 2 };
 }
 
 function getGateAccentColor(gateId?: string): string {
@@ -399,6 +455,9 @@ export function ShuttleCanvas({
   const lastProcessedAnimIdRef = useRef<number>(0);
   const lastStatusRef = useRef<string>('playing');
   const prevStationPlacementsRef = useRef<VisualBayPlacement[]>([]);
+  const assignedBaySlotsRef = useRef<
+    Map<string, { bayIndex: number; halfOffset: 0 | 1; halfSpan: 1 | 2 }>
+  >(new Map());
 
   const [rejectToast, setRejectToast] = useState<string | null>(null);
 
@@ -437,14 +496,50 @@ export function ShuttleCanvas({
   useEffect(() => {
     const effects = effectsRef.current;
     const now = performance.now();
-    const currentPlacements = computeBayPlacements(gameState.stationVehicles);
 
     if (gameState.movesCount === 0 && !animEvent) {
       effects.reset();
-      prevStationPlacementsRef.current = currentPlacements;
+      assignedBaySlotsRef.current.clear();
+      prevStationPlacementsRef.current = computeBayPlacements(gameState.stationVehicles);
       lastStatusRef.current = gameState.status;
       return;
     }
+
+    // Remove slot assignments for vehicles that have completely exited both station & departure anim
+    const activeIds = new Set<string>(gameState.stationVehicles.map((v) => v.id));
+    for (const dep of effects.departingBuses) {
+      if (now < dep.startMs + dep.durationMs) {
+        activeIds.add(dep.vehicle.id);
+      }
+    }
+    for (const vid of Array.from(assignedBaySlotsRef.current.keys())) {
+      if (!activeIds.has(vid)) {
+        assignedBaySlotsRef.current.delete(vid);
+      }
+    }
+
+    const allocateSlotFor = (
+      vehicleId: string,
+      halfSlots: 1 | 2
+    ): { bayIndex: number; halfOffset: 0 | 1; halfSpan: 1 | 2 } => {
+      const existing = assignedBaySlotsRef.current.get(vehicleId);
+      if (existing) return existing;
+      const occupied = Array.from(assignedBaySlotsRef.current.values());
+      const slot = findFreeVisualBaySlot(occupied, halfSlots);
+      assignedBaySlotsRef.current.set(vehicleId, slot);
+      return slot;
+    };
+
+    const currentPlacements: VisualBayPlacement[] = gameState.stationVehicles.map((v) => {
+      const span: 1 | 2 = v.halfSlots === 1 ? 1 : 2;
+      const slot = allocateSlotFor(v.id, span);
+      return {
+        vehicle: v,
+        bayIndex: slot.bayIndex,
+        halfOffset: slot.halfOffset,
+        halfSpan: slot.halfSpan,
+      };
+    });
 
     if (animEvent && animEvent.id !== lastProcessedAnimIdRef.current) {
       lastProcessedAnimIdRef.current = animEvent.id;
@@ -457,28 +552,40 @@ export function ShuttleCanvas({
         if (geom) {
           const v = gameState.vehiclesOnGrid.find((item) => item.id === animEvent.vehicleId);
           if (v) {
-            const cx = geom.gridX + (v.col + 0.5) * geom.cellSize;
-            const cy = geom.gridY + (v.row + 0.5) * geom.cellSize;
-            effects.spawnShockwave(cx, cy, geom.cellSize * 0.72, '#E11D48', now, 340);
+            const vDir: Direction = v.dir ?? 'N';
+            const delta = DIR_DELTA[vDir];
+            let baseCx = geom.gridX + (v.col + 0.5) * geom.cellSize;
+            let baseCy = geom.gridY + (v.row + 0.5) * geom.cellSize;
+            if (v.type === 'limousine') {
+              const { front } = getLimousineFrontRear(v);
+              baseCx = geom.gridX + (front.col + 0.5) * geom.cellSize;
+              baseCy = geom.gridY + (front.row + 0.5) * geom.cellSize;
+            }
+            const bumpX = baseCx + delta.dc * geom.cellSize * 0.36;
+            const bumpY = baseCy + delta.dr * geom.cellSize * 0.36;
+
+            if (animEvent.reason === 'BLOCKED') {
+              effects.activeBumps.push({
+                vehicleId: v.id,
+                dir: vDir,
+                blockerVehicleId: animEvent.blockInfo?.blockerVehicleId,
+                blockerCell: animEvent.blockInfo?.blockerCell,
+                startMs: now,
+                durationMs: 340,
+              });
+              effects.spawnShockwave(bumpX, bumpY, geom.cellSize * 0.62, '#E11D48', now, 340);
+              effects.spawnBurst(bumpX, bumpY, '#F43F5E', 7, now, 'star', 0.85);
+              effects.spawnFloatingText('막힘!', bumpX, bumpY - 10, '#BE123C', now, 620);
+            } else {
+              effects.spawnShockwave(baseCx, baseCy, geom.cellSize * 0.72, '#D97706', now, 340);
+              effects.spawnFloatingText('슬롯 부족', baseCx, baseCy - 10, '#B45309', now, 620);
+            }
           }
         }
       } else if (animEvent.type === 'dispatch') {
-        // 1) 출차 차량 목표 도크 베이 결정
-        const existingPlacement = currentPlacements.find(
-          (p) => p.vehicle.id === animEvent.vehicle.id
-        );
+        // 1) 출차 차량 목표 도크 베이 결정 (시각적으로 비어 있는 베이 할당해 겹침 방지)
         const fallbackSpan: 1 | 2 = animEvent.vehicle.halfSlots === 1 ? 1 : 2;
-        const fallbackSlot = findFirstAvailableBaySlot(
-          prevStationPlacementsRef.current,
-          fallbackSpan
-        );
-        const targetPlacement = existingPlacement
-          ? {
-              bayIndex: existingPlacement.bayIndex,
-              halfOffset: existingPlacement.halfOffset,
-              halfSpan: existingPlacement.halfSpan,
-            }
-          : fallbackSlot;
+        const targetPlacement = allocateSlotFor(animEvent.vehicle.id, fallbackSpan);
 
         const pathLen = Math.max(1, animEvent.exitPath.length);
         const driveDurationMs = Math.min(480, Math.max(300, 220 + pathLen * 32));
@@ -515,52 +622,96 @@ export function ShuttleCanvas({
           }
         }
 
-        // 3) 승객 탑승 호프(Hop) 아크 애니메이션
-        const baseBoardDelay = Math.max(120, driveDurationMs - 140);
+        // 3) 승객 탑승 호프(Hop) 시퀀스 (대기열 슬라이드 + 포물선 트레일 + 실시간 카운트업)
+        const baseBoardDelay = Math.max(200, driveDurationMs - 40);
+        const hopDurationMs = 340;
+        const preHopMs = 75;
+        const staggerMs = 95;
+        const totalInBatch = animEvent.boardingEvents.length;
+
+        const resolveVehicleBay = (vid: string) => {
+          const assigned = assignedBaySlotsRef.current.get(vid);
+          if (assigned) return assigned;
+          if (vid === animEvent.vehicle.id) {
+            return targetPlacement;
+          }
+          const prevP = prevStationPlacementsRef.current.find((p) => p.vehicle.id === vid);
+          if (prevP) {
+            return {
+              bayIndex: prevP.bayIndex,
+              halfOffset: prevP.halfOffset,
+              halfSpan: prevP.halfSpan,
+            };
+          }
+          return { bayIndex: 0, halfOffset: 0 as const, halfSpan: 2 as const };
+        };
+
+        let batchStartCursor = Math.max(now + 60, effects.lastScheduledBoardMs + staggerMs);
+        let firstToNewBusHandled = false;
+        let maxBatchLandMs = now + baseBoardDelay + hopDurationMs;
+        const lastLandMsByVehicle = new Map<string, number>();
+
         animEvent.boardingEvents.forEach((bEvt, idx) => {
           const isToNewBus = bEvt.vehicleId === animEvent.vehicle.id;
-          const startAt = now + (isToNewBus ? baseBoardDelay : 40) + idx * 65;
+          let startAt: number;
+          if (idx === 0) {
+            startAt = Math.max(
+              now + (isToNewBus ? baseBoardDelay : 60),
+              effects.lastScheduledBoardMs + staggerMs
+            );
+            if (isToNewBus) firstToNewBusHandled = true;
+          } else if (isToNewBus && !firstToNewBusHandled) {
+            startAt = Math.max(batchStartCursor + staggerMs, now + baseBoardDelay);
+            firstToNewBusHandled = true;
+          } else {
+            startAt = batchStartCursor + staggerMs;
+          }
+          batchStartCursor = startAt;
+          effects.lastScheduledBoardMs = startAt;
+
+          const bayInfo = resolveVehicleBay(bEvt.vehicleId);
           effects.boardingArcs.push({
+            passengerId: bEvt.passengerId,
             vehicleId: bEvt.vehicleId,
             color: bEvt.color,
-            queueSlotIndex: Math.min(idx, 3),
+            comboIndex: idx,
+            totalInBatch,
+            targetBayIndex: bayInfo.bayIndex,
+            targetHalfOffset: bayInfo.halfOffset,
+            targetHalfSpan: bayInfo.halfSpan,
             startMs: startAt,
-            durationMs: 250,
+            preHopMs,
+            durationMs: hopDurationMs,
+            spawnedLaunch: false,
             spawnedImpact: false,
           });
+
+          const landMs = startAt + hopDurationMs;
+          maxBatchLandMs = Math.max(maxBatchLandMs, landMs);
+          lastLandMsByVehicle.set(
+            bEvt.vehicleId,
+            Math.max(lastLandMsByVehicle.get(bEvt.vehicleId) ?? 0, landMs)
+          );
         });
 
-        // 4) 만석 셔틀 출발 애니메이션
+        // 4) 만석 셔틀 축하 플래시 & 가속 출발 애니메이션
         if (animEvent.departedVehicles.length > 0) {
-          const lastBoardEnd =
-            now +
-            (animEvent.departedVehicles.some((dv) => dv.id === animEvent.vehicle.id)
-              ? baseBoardDelay
-              : 40) +
-            Math.max(1, animEvent.boardingEvents.length) * 65 +
-            200;
-
           animEvent.departedVehicles.forEach((dv) => {
-            const prevPlace = prevStationPlacementsRef.current.find((p) => p.vehicle.id === dv.id);
-            const dvSpan: 1 | 2 = dv.halfSlots === 1 ? 1 : 2;
-            const bayInfo =
-              dv.id === animEvent.vehicle.id
-                ? targetPlacement
-                : prevPlace
-                  ? {
-                      bayIndex: prevPlace.bayIndex,
-                      halfOffset: prevPlace.halfOffset,
-                      halfSpan: prevPlace.halfSpan,
-                    }
-                  : { bayIndex: 0, halfOffset: 0 as const, halfSpan: dvSpan };
+            const bayInfo = resolveVehicleBay(dv.id);
+            const celebrationAt = Math.max(
+              now + baseBoardDelay,
+              lastLandMsByVehicle.get(dv.id) ?? maxBatchLandMs
+            );
+            const departAt = celebrationAt + 150;
 
             effects.departingBuses.push({
               vehicle: dv,
               bayIndex: bayInfo.bayIndex,
               halfOffset: bayInfo.halfOffset,
               halfSpan: bayInfo.halfSpan,
-              startMs: lastBoardEnd,
-              durationMs: 420,
+              celebrationStartMs: celebrationAt,
+              startMs: departAt,
+              durationMs: 460,
             });
             const rect = getBaySlotRect(
               metrics,
@@ -571,23 +722,24 @@ export function ShuttleCanvas({
             effects.spawnFloatingText(
               'FULL! 출발',
               rect.cx,
-              rect.cy - 10,
+              rect.cy + 2,
               COLOR_TOKENS[dv.color].stroke,
-              lastBoardEnd,
-              760
+              celebrationAt,
+              820
             );
           });
         }
 
         // 5) 미스터리 승객 공개 플립 & 별빛 버스트
         if (animEvent.revealedMystery) {
-          effects.mysteryReveal = { startMs: now + 120, durationMs: 420 };
+          const revealDelay = Math.max(now + 120, maxBatchLandMs - 140);
+          effects.mysteryReveal = { startMs: revealDelay, durationMs: 420 };
           effects.spawnBurst(
             metrics.pStartX + metrics.pSlotSize / 2,
             metrics.pCenterY,
             '#F59E0B',
             10,
-            now + 140,
+            revealDelay + 20,
             'star',
             0.9
           );
@@ -596,7 +748,7 @@ export function ShuttleCanvas({
             metrics.pStartX + metrics.pSlotSize / 2,
             metrics.pCenterY - 14,
             '#D97706',
-            now + 140,
+            revealDelay + 20,
             720
           );
         }
@@ -614,13 +766,21 @@ export function ShuttleCanvas({
     prevStationPlacementsRef.current = currentPlacements;
   }, [animEvent, gameState]);
 
-  // 거부 토스트 알림
+  // 거부 토스트 알림 (막힘 원인 세분화)
   useEffect(() => {
     if (!animEvent || animEvent.type !== 'reject') return;
-    const msg =
-      animEvent.reason === 'SLOT_INSUFFICIENT'
-        ? '정류장 슬롯이 부족합니다! 다른 색상을 비워주세요'
-        : '출차 경로가 막혀 있습니다! 앞 차량이나 게이트를 먼저 열어주세요';
+    let msg = '출차 경로가 막혀 있습니다! 앞 차량이나 게이트를 먼저 열어주세요';
+    if (animEvent.reason === 'SLOT_INSUFFICIENT') {
+      msg = '정류장 슬롯이 부족합니다! 다른 색상을 비워주세요';
+    } else if (animEvent.blockInfo?.kind === 'vehicle') {
+      msg = '앞에 다른 차량이 막고 있어 출차할 수 없습니다!';
+    } else if (animEvent.blockInfo?.kind === 'gate') {
+      msg = '닫힌 차단기에 막혀 있습니다! 버튼 타일을 먼저 밟아 열어주세요';
+    } else if (animEvent.blockInfo?.kind === 'one_way') {
+      msg = '일방통행 화살표 방향과 맞지 않아 진입할 수 없습니다!';
+    } else if (animEvent.blockInfo?.kind === 'obstacle') {
+      msg = '앞에 장애물이 있어 이 방향으로는 나갈 수 없습니다!';
+    }
     setRejectToast(msg);
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
@@ -739,7 +899,7 @@ export function ShuttleCanvas({
       } = metrics;
 
       // -----------------------------------------------------------
-      // ZONE 1: 상단 승객 대기열 (Top Boarding Promenade)
+      // ZONE 1: 상단 승객 대기열 (Top Boarding Promenade - 순차 슬라이드)
       // -----------------------------------------------------------
       ctx.save();
       drawRoundedRect(ctx, contentX, queueY + 2, contentW, queueH, 14);
@@ -753,29 +913,61 @@ export function ShuttleCanvas({
       ctx.stroke();
       ctx.restore();
 
+      const pendingGhosts = effects.getPendingQueueGhosts(now);
+      const visualQueue: Array<{
+        p: Passenger;
+        ghostArc?: (typeof pendingGhosts)[number];
+      }> = [];
+      for (const ghost of pendingGhosts) {
+        visualQueue.push({
+          p: {
+            id: ghost.passengerId,
+            color: ghost.color,
+            isMystery: false,
+            revealed: true,
+          },
+          ghostArc: ghost,
+        });
+      }
+      for (const realP of gameState.queue) {
+        visualQueue.push({ p: realP });
+      }
+
       ctx.fillStyle = '#6A6359';
       ctx.font = `800 ${Math.max(9, Math.min(11, Math.floor(queueH * 0.16)))}px sans-serif`;
       ctx.textAlign = 'left';
       ctx.textBaseline = 'middle';
-      ctx.fillText(`탑승 대기열 (${gameState.queue.length}명)`, contentX + 12, queueY + 13);
+      ctx.fillText(`탑승 대기열 (${visualQueue.length}명)`, contentX + 12, queueY + 13);
 
-      // 우측 승객 게이트 횡단보도 표시
       const maxVisiblePassengers = Math.max(
         4,
         Math.floor((contentW - 56) / (pSlotSize + pGap))
       );
 
-      if (gameState.queue.length === 0) {
+      let queueSlideOffsetX = 0;
+      const slideAge = now - effects.lastQueueLaunchMs;
+      if (effects.lastQueueLaunchMs > 0 && slideAge >= 0 && slideAge < 170) {
+        queueSlideOffsetX = (1 - easeOutCubic(slideAge / 170)) * (pSlotSize + pGap);
+      }
+
+      if (visualQueue.length === 0) {
         ctx.fillStyle = '#059669';
         ctx.font = '800 12px sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText('모든 승객 탑승 완료! 출차 작전 성공', contentX + contentW / 2, pCenterY);
       } else {
-        const visibleCount = Math.min(gameState.queue.length, maxVisiblePassengers);
+        const visibleCount = Math.min(visualQueue.length, maxVisiblePassengers);
         for (let i = 0; i < visibleCount; i += 1) {
-          const p = gameState.queue[i];
-          const px = pStartX + i * (pSlotSize + pGap);
-          const bobOffset = Math.sin(now * 0.005 + i * 0.72) * 1.6;
+          const item = visualQueue[i];
+          const p = item.p;
+          const ghostArc = item.ghostArc;
+          const isPreHop =
+            ghostArc !== undefined &&
+            now >= ghostArc.startMs - ghostArc.preHopMs &&
+            now < ghostArc.startMs;
+
+          const px = pStartX + i * (pSlotSize + pGap) + queueSlideOffsetX;
+          const bobOffset = isPreHop ? 2 : Math.sin(now * 0.005 + i * 0.72) * 1.6;
           const py = pCenterY - pSlotSize / 2 + bobOffset;
           const cx = px + pSlotSize / 2;
           const cy = py + pSlotSize / 2;
@@ -787,11 +979,26 @@ export function ShuttleCanvas({
             const pulse = 0.5 + 0.5 * Math.sin(now * 0.008);
             ctx.save();
             drawRoundedRect(ctx, px - 3, py - 3, pSlotSize + 6, pSlotSize + 6, 11);
-            ctx.fillStyle = `rgba(79, 70, 229, ${0.08 + pulse * 0.1})`;
+            ctx.fillStyle = isPreHop
+              ? 'rgba(16, 185, 129, 0.22)'
+              : `rgba(79, 70, 229, ${0.08 + pulse * 0.1})`;
             ctx.fill();
-            ctx.strokeStyle = `rgba(79, 70, 229, ${0.65 + pulse * 0.35})`;
+            ctx.strokeStyle = isPreHop
+              ? '#059669'
+              : `rgba(79, 70, 229, ${0.65 + pulse * 0.35})`;
             ctx.lineWidth = 2;
             ctx.stroke();
+
+            if (isPreHop) {
+              // 도약 직전 아래 방향 탑승 화살표 하이라이트
+              ctx.fillStyle = '#059669';
+              ctx.beginPath();
+              ctx.moveTo(cx, py + pSlotSize + 8);
+              ctx.lineTo(cx - 4, py + pSlotSize + 3);
+              ctx.lineTo(cx + 4, py + pSlotSize + 3);
+              ctx.closePath();
+              ctx.fill();
+            }
             ctx.restore();
           }
 
@@ -799,25 +1006,51 @@ export function ShuttleCanvas({
           ctx.save();
           ctx.fillStyle = 'rgba(45, 42, 38, 0.14)';
           ctx.beginPath();
-          ctx.ellipse(cx, py + pSlotSize - 2, pSlotSize * 0.32, pSlotSize * 0.1, 0, 0, Math.PI * 2);
+          ctx.ellipse(
+            cx,
+            py + pSlotSize - 2,
+            pSlotSize * (isPreHop ? 0.38 : 0.32),
+            pSlotSize * 0.1,
+            0,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
           ctx.restore();
 
-          // 미스터리 승객 공개 3D 플립 스케일
+          // 미스터리 승객 공개 3D 플립 스케일 + 도약 직전 웅크림 스쿼시
           let flipScaleX = 1;
-          if (isFront && effects.mysteryReveal) {
+          let squashY = 1;
+          if (isFront && effects.mysteryReveal && !ghostArc) {
             const mAge = now - effects.mysteryReveal.startMs;
             if (mAge >= 0 && mAge < effects.mysteryReveal.durationMs) {
               const mp = mAge / effects.mysteryReveal.durationMs;
               flipScaleX = Math.max(0.12, Math.abs(Math.cos(mp * Math.PI)));
             }
           }
+          if (isPreHop && ghostArc) {
+            const crouchP = Math.max(
+              0,
+              Math.min(1, (now - (ghostArc.startMs - ghostArc.preHopMs)) / ghostArc.preHopMs)
+            );
+            flipScaleX *= 1 + 0.18 * crouchP;
+            squashY = 1 - 0.18 * crouchP;
+          }
 
           const pImg = getShuttleAsset(getPassengerAssetKey(p.color, isHiddenMystery));
           if (pImg) {
-            drawSpriteContained(ctx, pImg, cx, cy - 1, pSlotSize * 0.96, pSlotSize * 0.96, 0, flipScaleX, 1);
+            drawSpriteContained(
+              ctx,
+              pImg,
+              cx,
+              cy - 1 + (1 - squashY) * pSlotSize * 0.2,
+              pSlotSize * 0.96,
+              pSlotSize * 0.96,
+              0,
+              flipScaleX,
+              squashY
+            );
           } else {
-            // 로딩 폴백
             drawRoundedRect(ctx, px, py, pSlotSize, pSlotSize, 8);
             if (isHiddenMystery) {
               ctx.fillStyle = '#EAE4D8';
@@ -855,9 +1088,9 @@ export function ShuttleCanvas({
           }
         }
 
-        const extraCount = gameState.queue.length - visibleCount;
+        const extraCount = visualQueue.length - visibleCount;
         if (extraCount > 0) {
-          const badgeX = pStartX + visibleCount * (pSlotSize + pGap);
+          const badgeX = pStartX + visibleCount * (pSlotSize + pGap) + queueSlideOffsetX;
           ctx.fillStyle = '#F7F4EE';
           drawRoundedRect(ctx, badgeX, pCenterY - 11, 34, 22, 8);
           ctx.fill();
@@ -925,7 +1158,18 @@ export function ShuttleCanvas({
         ctx.restore();
       }
 
-      const bayPlacements = computeBayPlacements(gameState.stationVehicles);
+      const bayPlacements: VisualBayPlacement[] = gameState.stationVehicles.map((v) => {
+        const span: 1 | 2 = v.halfSlots === 1 ? 1 : 2;
+        const slot =
+          assignedBaySlotsRef.current.get(v.id) ??
+          findFreeVisualBaySlot(Array.from(assignedBaySlotsRef.current.values()), span);
+        return {
+          vehicle: v,
+          bayIndex: slot.bayIndex,
+          halfOffset: slot.halfOffset,
+          halfSpan: slot.halfSpan,
+        };
+      });
       const driveHiddenIds = effects.getDriveHiddenVehicleIds(now);
 
       const renderStationPod = (
@@ -934,9 +1178,14 @@ export function ShuttleCanvas({
         cy: number,
         pw: number,
         ph: number,
-        alpha = 1
+        alpha = 1,
+        isCelebratingFull = false
       ) => {
         const token = COLOR_TOKENS[v.color];
+        const pendingBoard = effects.getPendingBoardingCount(v.id);
+        const displayedBoarded = Math.max(0, Math.min(v.capacity, v.boarded - pendingBoard));
+        const hasInbound = effects.hasActiveInboundBoarding(v.id, now);
+
         let scaleX = 1;
         let scaleY = 1;
         const bounceAt = effects.bayBounceStart.get(v.id);
@@ -944,26 +1193,39 @@ export function ShuttleCanvas({
           const bAge = now - bounceAt;
           if (bAge >= 0 && bAge < 320) {
             const s = Math.sin((bAge / 320) * Math.PI);
-            scaleX = 1 + 0.12 * s;
-            scaleY = 1 - 0.1 * s;
+            scaleX = 1 + 0.14 * s;
+            scaleY = 1 - 0.11 * s;
           }
         }
 
         ctx.save();
         ctx.globalAlpha = alpha;
 
-        // 베이 카드 윤곽 하이라이트
+        // 베이 카드 윤곽 하이라이트 (탑승 중 / FULL 축하 글로우)
         drawRoundedRect(ctx, cx - pw / 2, cy - ph / 2, pw, ph, 8);
-        ctx.fillStyle = token.light;
+        ctx.fillStyle = isCelebratingFull ? '#FEF3C7' : token.light;
         ctx.fill();
-        ctx.strokeStyle = token.body;
-        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = isCelebratingFull ? '#F59E0B' : token.body;
+        ctx.lineWidth = isCelebratingFull ? 2.4 : hasInbound ? 2.2 : 1.6;
         ctx.stroke();
+
+        // 승객 비행 중 도어 타겟 비컨 링 (상단 탑승구)
+        if (hasInbound) {
+          const ringPulse = 0.5 + 0.5 * Math.sin(now * 0.02);
+          ctx.save();
+          ctx.strokeStyle = token.body;
+          ctx.globalAlpha = alpha * (0.45 + ringPulse * 0.45);
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(cx, cy - ph * 0.34, 6 + ringPulse * 3.5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
 
         // 차량 스프라이트 (베이 가로 방향 배치, 90도 회전)
         const sprite = getShuttleAsset(getVehicleAssetKey(v.type, v.color));
-        const spriteAreaH = ph * 0.68;
-        const spriteCenterY = cy - ph * 0.12;
+        const spriteAreaH = ph * 0.6;
+        const spriteCenterY = cy - ph * 0.15;
         if (sprite) {
           drawSpriteContained(
             ctx,
@@ -980,22 +1242,39 @@ export function ShuttleCanvas({
           drawColorSymbol(ctx, token.symbol, cx, spriteCenterY, Math.min(pw, spriteAreaH) * 0.5, token.body);
         }
 
-        // 하단 탑승 좌석 카운트 + LED 도트
-        const pillW = Math.min(pw - 6, 44);
-        const pillH = Math.max(11, Math.min(14, ph * 0.28));
+        // 실시간 좌석 LED 도트 행 + 탑승 인원 알약
+        const dotCount = v.capacity;
+        const dotGap = dotCount >= 8 ? 3.8 : 5.2;
+        const dotR = dotCount >= 8 ? 1.55 : 2.0;
+        const pillH = Math.max(11, Math.min(14, ph * 0.25));
+        const pillW = Math.min(pw - 5, 44);
         const pillY = cy + ph / 2 - pillH - 2;
+        const dotsY = pillY - 5;
+        const dotsStartX = cx - ((dotCount - 1) * dotGap) / 2;
+
+        for (let d = 0; d < dotCount; d += 1) {
+          const filled = d < displayedBoarded;
+          ctx.beginPath();
+          ctx.arc(dotsStartX + d * dotGap, dotsY, dotR, 0, Math.PI * 2);
+          ctx.fillStyle = filled ? token.body : '#EFEAE1';
+          ctx.fill();
+          ctx.strokeStyle = filled ? token.stroke : '#C5BCAE';
+          ctx.lineWidth = 0.8;
+          ctx.stroke();
+        }
+
         drawRoundedRect(ctx, cx - pillW / 2, pillY, pillW, pillH, 5);
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.94)';
+        ctx.fillStyle = displayedBoarded >= v.capacity ? '#ECFDF5' : 'rgba(255, 255, 255, 0.94)';
         ctx.fill();
-        ctx.strokeStyle = token.body;
+        ctx.strokeStyle = displayedBoarded >= v.capacity ? '#10B981' : token.body;
         ctx.lineWidth = 1;
         ctx.stroke();
 
-        ctx.fillStyle = '#2D2A26';
-        ctx.font = `900 ${Math.max(8, Math.min(10, Math.floor(pillH * 0.72)))}px monospace`;
+        ctx.fillStyle = displayedBoarded >= v.capacity ? '#065F46' : '#2D2A26';
+        ctx.font = `900 ${Math.max(8, Math.min(9.5, Math.floor(pillH * 0.72)))}px monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`${v.boarded}/${v.capacity}`, cx, pillY + pillH / 2 + 0.5);
+        ctx.fillText(`${displayedBoarded}/${v.capacity}`, cx, pillY + pillH / 2 + 0.5);
 
         ctx.restore();
       };
@@ -1003,33 +1282,61 @@ export function ShuttleCanvas({
       for (const item of bayPlacements) {
         if (driveHiddenIds.has(item.vehicle.id)) continue;
         const rect = getBaySlotRect(metrics, item.bayIndex, item.halfOffset, item.halfSpan);
-        renderStationPod(item.vehicle, rect.cx, rect.cy, rect.pw, rect.ph, 1);
+        renderStationPod(item.vehicle, rect.cx, rect.cy, rect.pw, rect.ph, 1, false);
       }
 
-      // 만석 출발 셔틀 애니메이션
+      // 출발 대기 중 (마지막 승객 탑승 수신 + FULL 축하) & 만석 가속 출발 셔틀 애니메이션
       for (const dep of effects.departingBuses) {
-        const age = now - dep.startMs;
-        if (age < 0 || age > dep.durationMs) continue;
-        const p = easeInQuad(age / dep.durationMs);
+        if (driveHiddenIds.has(dep.vehicle.id)) continue;
         const rect = getBaySlotRect(metrics, dep.bayIndex, dep.halfOffset, dep.halfSpan);
-        const travelX = p * (cssW - rect.cx + 80);
+
+        if (now < dep.startMs) {
+          const isCelebrating = now >= dep.celebrationStartMs;
+          renderStationPod(dep.vehicle, rect.cx, rect.cy, rect.pw, rect.ph, 1, isCelebrating);
+          continue;
+        }
+
+        const age = now - dep.startMs;
+        if (age > dep.durationMs) continue;
+        const rawP = age / dep.durationMs;
+
+        // 첫 18%: 살짝 뒤로 젖히는 출발 예비동작(-6px), 이후 우측 가속 출발
+        let travelX = 0;
+        if (rawP < 0.18) {
+          travelX = -Math.sin((rawP / 0.18) * Math.PI) * 6;
+        } else {
+          const driveP = easeInQuad((rawP - 0.18) / 0.82);
+          travelX = driveP * (cssW - rect.cx + 84);
+        }
         const cx = rect.cx + travelX;
         const cy = rect.cy;
 
         // 속도감 스피드 라인
-        ctx.save();
-        ctx.strokeStyle = COLOR_TOKENS[dep.vehicle.color].body;
-        ctx.globalAlpha = Math.max(0, 0.45 * (1 - p));
-        ctx.lineWidth = 2;
-        for (let lineIdx = -1; lineIdx <= 1; lineIdx += 1) {
-          ctx.beginPath();
-          ctx.moveTo(cx - rect.pw * 0.65, cy + lineIdx * 7);
-          ctx.lineTo(cx - rect.pw * 0.65 - 22 - p * 26, cy + lineIdx * 7);
-          ctx.stroke();
+        if (rawP >= 0.18) {
+          const driveP = (rawP - 0.18) / 0.82;
+          effects.spawnExhaustPuff(cx - rect.pw * 0.45, cy, now);
+          ctx.save();
+          ctx.strokeStyle = COLOR_TOKENS[dep.vehicle.color].body;
+          ctx.globalAlpha = Math.max(0, 0.5 * (1 - driveP));
+          ctx.lineWidth = 2;
+          for (let lineIdx = -1; lineIdx <= 1; lineIdx += 1) {
+            ctx.beginPath();
+            ctx.moveTo(cx - rect.pw * 0.65, cy + lineIdx * 7);
+            ctx.lineTo(cx - rect.pw * 0.65 - 22 - driveP * 28, cy + lineIdx * 7);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
-        ctx.restore();
 
-        renderStationPod(dep.vehicle, cx, cy, rect.pw, rect.ph, Math.max(0.15, 1 - p * 0.85));
+        renderStationPod(
+          dep.vehicle,
+          cx,
+          cy,
+          rect.pw,
+          rect.ph,
+          Math.max(0.15, 1 - rawP * 0.85),
+          true
+        );
       }
 
       // -----------------------------------------------------------
@@ -1233,7 +1540,8 @@ export function ShuttleCanvas({
         alpha: number,
         canExtract: boolean,
         isHovered: boolean,
-        isRejected: boolean
+        isRejected: boolean,
+        blockerHitIntensity: number
       ) => {
         const token = COLOR_TOKENS[v.color];
         const liftY = isHovered && canExtract ? -2 : 0;
@@ -1242,7 +1550,13 @@ export function ShuttleCanvas({
         ctx.save();
         ctx.globalAlpha = alpha;
 
-        // 출차 가능 차량 미세 에메랄드 글로우 링
+        // unrotated sprite bounding dimensions (vehicle nose always points -Y locally)
+        const absSin = Math.abs(Math.sin(angleRad));
+        const absCos = Math.abs(Math.cos(angleRad));
+        const localW = boxW * absCos + boxH * absSin;
+        const localH = boxW * absSin + boxH * absCos;
+
+        // 출차 가능 차량 미세 에메랄드 글로우 링 + 전방 헤드라이트 은은한 빛
         if (canExtract) {
           const glowPulse = 0.5 + 0.5 * Math.sin(now * 0.007);
           ctx.save();
@@ -1250,26 +1564,39 @@ export function ShuttleCanvas({
           ctx.rotate(angleRad);
           drawRoundedRect(
             ctx,
-            -boxW / 2 - 2,
-            -boxH / 2 - 2,
-            boxW + 4,
-            boxH + 4,
+            -localW / 2 - 2,
+            -localH / 2 - 2,
+            localW + 4,
+            localH + 4,
             12
           );
           ctx.strokeStyle = `rgba(16, 185, 129, ${0.32 + glowPulse * 0.35 + (isHovered ? 0.25 : 0)})`;
           ctx.lineWidth = isHovered ? 2.8 : 1.8;
           ctx.stroke();
+
+          // 은은한 전방 헤드라이트 글로우
+          const headGrad = ctx.createLinearGradient(0, -localH * 0.44, 0, -localH * 0.78);
+          headGrad.addColorStop(0, `rgba(16, 185, 129, ${0.24 + glowPulse * 0.14})`);
+          headGrad.addColorStop(1, 'rgba(16, 185, 129, 0)');
+          ctx.fillStyle = headGrad;
+          ctx.beginPath();
+          ctx.moveTo(-localW * 0.24, -localH * 0.44);
+          ctx.lineTo(-localW * 0.4, -localH * 0.78);
+          ctx.lineTo(localW * 0.4, -localH * 0.78);
+          ctx.lineTo(localW * 0.24, -localH * 0.44);
+          ctx.closePath();
+          ctx.fill();
           ctx.restore();
         }
 
-        // 거부 시 빨간/앰버 경계 링
-        if (isRejected) {
+        // 거부 또는 피격 시 빨간 경계 링
+        if (isRejected || blockerHitIntensity > 0) {
           ctx.save();
           ctx.translate(centerX, centerY);
           ctx.rotate(angleRad);
-          drawRoundedRect(ctx, -boxW / 2 - 2, -boxH / 2 - 2, boxW + 4, boxH + 4, 12);
-          ctx.strokeStyle = 'rgba(225, 29, 72, 0.85)';
-          ctx.lineWidth = 2.5;
+          drawRoundedRect(ctx, -localW / 2 - 2, -localH / 2 - 2, localW + 4, localH + 4, 12);
+          ctx.strokeStyle = `rgba(225, 29, 72, ${Math.max(isRejected ? 0.88 : 0, blockerHitIntensity * 0.85)})`;
+          ctx.lineWidth = 2.6;
           ctx.stroke();
           ctx.restore();
         }
@@ -1278,7 +1605,7 @@ export function ShuttleCanvas({
         ctx.save();
         ctx.translate(centerX + 1.5, centerY + 3.5 + (isHovered && canExtract ? 1.5 : 0));
         ctx.rotate(angleRad);
-        drawRoundedRect(ctx, -boxW * 0.42, -boxH * 0.44, boxW * 0.84, boxH * 0.88, 10);
+        drawRoundedRect(ctx, -localW * 0.42, -localH * 0.44, localW * 0.84, localH * 0.88, 10);
         ctx.fillStyle = 'rgba(45, 42, 38, 0.18)';
         ctx.fill();
         ctx.restore();
@@ -1302,15 +1629,30 @@ export function ShuttleCanvas({
           ctx.save();
           ctx.translate(centerX, centerY + liftY);
           ctx.rotate(angleRad);
-          drawRoundedRect(ctx, -boxW * 0.44, -boxH * 0.44, boxW * 0.88, boxH * 0.88, 9);
+          drawRoundedRect(ctx, -localW * 0.44, -localH * 0.44, localW * 0.88, localH * 0.88, 9);
           ctx.fillStyle = token.body;
           ctx.fill();
           ctx.strokeStyle = token.stroke;
           ctx.lineWidth = 1.6;
           ctx.stroke();
-          drawColorSymbol(ctx, token.symbol, 0, 0, Math.min(boxW, boxH) * 0.42, '#FFFFFF');
+          drawColorSymbol(ctx, token.symbol, 0, 0, Math.min(localW, localH) * 0.42, '#FFFFFF');
           ctx.restore();
         }
+
+        // 차량 앞머리 진행 방향 화살표 (모든 차량의 dir 시각화)
+        ctx.save();
+        ctx.translate(centerX, centerY + liftY);
+        ctx.rotate(angleRad);
+        const noseY = -localH * 0.44;
+        const chevronSize = Math.max(5.5, Math.min(9.5, localW * 0.2));
+        drawNoseDirectionChevron(
+          ctx,
+          noseY,
+          chevronSize,
+          canExtract ? '#10B981' : '#FFFFFF',
+          canExtract ? '#064E3B' : token.stroke
+        );
+        ctx.restore();
 
         // 정원 배지 (우하단 작은 알약 + 색약 심볼)
         const badgeW = 20;
@@ -1334,18 +1676,64 @@ export function ShuttleCanvas({
         ctx.restore();
       };
 
-      // 진동(거부) 애니메이션 계산
-      let shakeVehicleId: string | null = null;
-      let shakeOffsetX = 0;
-      if (animEvent?.type === 'reject') {
-        const dt = now - animEvent.timestamp;
-        if (dt < 280) {
-          shakeVehicleId = animEvent.vehicleId;
-          shakeOffsetX = Math.sin(dt * 0.06) * 4.5 * (1 - dt / 280);
+      // 호버 시 전방 출차 가이드 / 차단 지점 X 프리뷰
+      if (hoveredVehicleIdRef.current && gameState.status === 'playing') {
+        const hv = gameState.vehiclesOnGrid.find((item) => item.id === hoveredVehicleIdRef.current);
+        if (hv) {
+          const insp = inspectVehicleExit(gameState, hv.id);
+          const hDir: Direction = hv.dir ?? 'N';
+          const delta = DIR_DELTA[hDir];
+          const originCell =
+            hv.type === 'limousine'
+              ? getLimousineFrontRear(hv).front
+              : { row: hv.row, col: hv.col };
+          const sx = gridX + (originCell.col + 0.5) * cellSize;
+          const sy = gridY + (originCell.row + 0.5) * cellSize;
+
+          ctx.save();
+          if (insp.exitPath && hv.halfSlots <= remainingHalfSlots) {
+            const lastPt = insp.exitPath[insp.exitPath.length - 1];
+            const ex = gridX + (lastPt.col + 0.5 + delta.dc * 0.55) * cellSize;
+            const ey = gridY + (lastPt.row + 0.5 + delta.dr * 0.55) * cellSize;
+            ctx.setLineDash([5, 4]);
+            ctx.lineDashOffset = -(now * 0.03) % 18;
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.78)';
+            ctx.lineWidth = 2.6;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(ex, ey);
+            ctx.stroke();
+          } else if (insp.blockInfo) {
+            const tx = gridX + (insp.blockInfo.blockerCell.col + 0.5) * cellSize;
+            const ty = gridY + (insp.blockInfo.blockerCell.row + 0.5) * cellSize;
+            ctx.setLineDash([4, 4]);
+            ctx.strokeStyle = 'rgba(225, 29, 72, 0.72)';
+            ctx.lineWidth = 2.4;
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(tx, ty);
+            ctx.stroke();
+
+            ctx.setLineDash([]);
+            ctx.beginPath();
+            ctx.arc(tx, ty, Math.max(7, cellSize * 0.16), 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(225, 29, 72, 0.9)';
+            ctx.fill();
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 1.6;
+            const xSize = Math.max(3.5, cellSize * 0.07);
+            ctx.beginPath();
+            ctx.moveTo(tx - xSize, ty - xSize);
+            ctx.lineTo(tx + xSize, ty + xSize);
+            ctx.moveTo(tx + xSize, ty - xSize);
+            ctx.lineTo(tx - xSize, ty + xSize);
+            ctx.stroke();
+          }
+          ctx.restore();
         }
       }
 
-      // 그리드 위 정지 차량 그리기
+      // 그리드 위 정지 차량 그리기 (전진 충돌 BumpAnim + 앞차 피격 진동 포함)
       for (let i = 0; i < gameState.vehiclesOnGrid.length; i += 1) {
         const v = gameState.vehiclesOnGrid[i];
         const isHovered = hoveredVehicleIdRef.current === v.id;
@@ -1353,8 +1741,10 @@ export function ShuttleCanvas({
           gameState.status === 'playing' &&
           v.halfSlots <= remainingHalfSlots &&
           findExitPath(gameState, v.id) !== null;
-        const isRejected = v.id === shakeVehicleId;
-        const ox = isRejected ? shakeOffsetX : 0;
+        const bumpOffset = effects.getBumpOffset(v.id, cellSize, now);
+        const blockerHit = effects.getBlockerHitIntensity(v.id, now);
+        const isRejected = bumpOffset.dx !== 0 || bumpOffset.dy !== 0;
+        const hitJiggleX = blockerHit > 0 ? Math.sin(now * 0.08) * 2.2 * blockerHit : 0;
 
         if (v.type === 'limousine') {
           const { rear, front } = getLimousineFrontRear(v);
@@ -1366,9 +1756,8 @@ export function ShuttleCanvas({
           const pad = Math.max(2, cellSize * 0.06);
           const vw = (maxC - minC + 1) * cellSize - pad * 2;
           const vh = (maxR - minR + 1) * cellSize - pad * 2;
-          const cx = gridX + ((minC + maxC + 1) * cellSize) / 2 + ox;
-          const cy = gridY + ((minR + maxR + 1) * cellSize) / 2;
-          // sprite is vertical (1:2) facing UP; drawSpriteContained swaps bounds automatically on rotation
+          const cx = gridX + ((minC + maxC + 1) * cellSize) / 2 + bumpOffset.dx + hitJiggleX;
+          const cy = gridY + ((minR + maxR + 1) * cellSize) / 2 + bumpOffset.dy;
           const unrotatedSize = Math.min(vw, vh);
           const longSide = Math.max(vw, vh);
           renderGridPod(
@@ -1381,14 +1770,15 @@ export function ShuttleCanvas({
             1,
             canExtract,
             isHovered,
-            isRejected
+            isRejected,
+            blockerHit
           );
         } else {
           const isMicro = v.type === 'micro';
           const pad = isMicro ? Math.max(4, cellSize * 0.14) : Math.max(2, cellSize * 0.06);
           const size = cellSize - pad * 2;
-          const cx = gridX + (v.col + 0.5) * cellSize + ox;
-          const cy = gridY + (v.row + 0.5) * cellSize;
+          const cx = gridX + (v.col + 0.5) * cellSize + bumpOffset.dx + hitJiggleX;
+          const cy = gridY + (v.row + 0.5) * cellSize + bumpOffset.dy;
           const dir: Direction = v.dir ?? 'N';
           renderGridPod(
             v,
@@ -1400,7 +1790,8 @@ export function ShuttleCanvas({
             1,
             canExtract,
             isHovered,
-            isRejected
+            isRejected,
+            blockerHit
           );
         }
       }
@@ -1499,13 +1890,27 @@ export function ShuttleCanvas({
       }
 
       // -----------------------------------------------------------
-      // BOARDING PASSENGER HOP ARCS (대기열 -> 정류장 도크 점프 탑승)
+      // BOARDING PASSENGER HOP ARCS (포물선 도약 + 컬러 잔상 + 도어 흡수)
       // -----------------------------------------------------------
       for (const arc of effects.boardingArcs) {
         const age = now - arc.startMs;
         if (age < 0 || age > arc.durationMs) continue;
-        const t = easeOutCubic(age / arc.durationMs);
 
+        if (!arc.spawnedLaunch) {
+          arc.spawnedLaunch = true;
+          effects.lastQueueLaunchMs = now;
+          effects.spawnBurst(
+            pStartX + pSlotSize / 2,
+            pCenterY + pSlotSize * 0.25,
+            '#E5DFD2',
+            4,
+            now,
+            'puff',
+            0.5
+          );
+        }
+
+        const t = easeOutCubic(age / arc.durationMs);
         const targetPlacement =
           bayPlacements.find((p) => p.vehicle.id === arc.vehicleId) ??
           effects.departingBuses.find((d) => d.vehicle.id === arc.vehicleId);
@@ -1517,34 +1922,97 @@ export function ShuttleCanvas({
               targetPlacement.halfOffset,
               targetPlacement.halfSpan
             )
-          : { cx: contentX + contentW / 2, cy: baysTop + baysHeight / 2 };
+          : getBaySlotRect(
+              metrics,
+              arc.targetBayIndex,
+              arc.targetHalfOffset,
+              arc.targetHalfSpan
+            );
 
-        const startX = pStartX + arc.queueSlotIndex * (pSlotSize + pGap) + pSlotSize / 2;
+        const startX = pStartX + pSlotSize / 2;
         const startY = pCenterY;
+        const endX = bayTarget.cx;
+        const endY = bayTarget.cy - bayTarget.ph * 0.14;
+        const token = COLOR_TOKENS[arc.color];
 
-        const curX = startX + (bayTarget.cx - startX) * t;
-        const hopHeight = Math.sin(t * Math.PI) * 26;
-        const curY = startY + (bayTarget.cy - startY) * t - hopHeight;
-        const scale = 1 - t * 0.22 + Math.sin(t * Math.PI) * 0.16;
+        const evalArcPos = (progress: number) => {
+          const gx = startX + (endX - startX) * progress;
+          const gy = startY + (endY - startY) * progress;
+          const h = Math.sin(progress * Math.PI) * 20;
+          return { gx, gy, x: gx, y: gy - h };
+        };
 
-        const pSprite = getShuttleAsset(getPassengerAssetKey(arc.color, false));
-        if (pSprite) {
-          drawSpriteContained(ctx, pSprite, curX, curY, pSlotSize * 0.9, pSlotSize * 0.9, 0, scale, scale);
-        } else {
-          const token = COLOR_TOKENS[arc.color];
+        // 1) 바닥 이동 그림자
+        const curPos = evalArcPos(t);
+        const hopHeightRatio = Math.sin(t * Math.PI);
+        ctx.save();
+        ctx.fillStyle = 'rgba(45, 42, 38, 0.16)';
+        ctx.globalAlpha = Math.max(0.15, (1 - hopHeightRatio * 0.5) * 0.5);
+        ctx.beginPath();
+        ctx.ellipse(
+          curPos.gx,
+          curPos.gy + pSlotSize * 0.32,
+          pSlotSize * (0.28 - hopHeightRatio * 0.1),
+          pSlotSize * 0.08,
+          0,
+          0,
+          Math.PI * 2
+        );
+        ctx.fill();
+        ctx.restore();
+
+        // 2) 4단계 컬러 잔상 트레일
+        for (let step = 4; step >= 1; step -= 1) {
+          const trailT = Math.max(0, t - step * 0.055);
+          if (trailT <= 0) continue;
+          const tp = evalArcPos(trailT);
           ctx.save();
-          ctx.beginPath();
-          ctx.arc(curX, curY, pSlotSize * 0.36 * scale, 0, Math.PI * 2);
+          ctx.globalAlpha = (5 - step) * 0.085 * (1 - Math.max(0, t - 0.78) * 3.5);
           ctx.fillStyle = token.body;
+          ctx.beginPath();
+          ctx.arc(tp.x, tp.y, Math.max(2.5, pSlotSize * (0.24 - step * 0.035)), 0, Math.PI * 2);
           ctx.fill();
           ctx.restore();
         }
 
-        if (t > 0.88 && !arc.spawnedImpact) {
-          (arc as { spawnedImpact: boolean }).spawnedImpact = true;
+        // 3) 도약 기울기 및 문 흡수 축소 스케일
+        const tiltAngle = Math.atan2(endY - startY, endX - startX) * 0.14 * (1 - t);
+        const enterShrink = t > 0.78 ? 1 - ((t - 0.78) / 0.22) * 0.58 : 1;
+        const jumpScale = (1 + hopHeightRatio * 0.18) * enterShrink;
+        const bodyAlpha = t > 0.8 ? Math.max(0.18, 1 - (t - 0.8) / 0.22) : 1;
+
+        const pSprite = getShuttleAsset(getPassengerAssetKey(arc.color, false));
+        ctx.save();
+        ctx.globalAlpha = bodyAlpha;
+        if (pSprite) {
+          drawSpriteContained(
+            ctx,
+            pSprite,
+            curPos.x,
+            curPos.y,
+            pSlotSize * 0.94,
+            pSlotSize * 0.94,
+            tiltAngle,
+            jumpScale,
+            jumpScale
+          );
+        } else {
+          ctx.beginPath();
+          ctx.arc(curPos.x, curPos.y, pSlotSize * 0.36 * jumpScale, 0, Math.PI * 2);
+          ctx.fillStyle = token.body;
+          ctx.fill();
+        }
+        ctx.restore();
+
+        // 4) 착지 도어 흡수 & 콤보 피드백 (+1 / x2! / x3!)
+        if (t >= 0.88 && !arc.spawnedImpact) {
+          arc.spawnedImpact = true;
           effects.bayBounceStart.set(arc.vehicleId, now);
-          effects.spawnBurst(bayTarget.cx, bayTarget.cy, COLOR_TOKENS[arc.color].body, 6, now, 'star', 0.75);
-          effects.spawnFloatingText('+1', bayTarget.cx, bayTarget.cy - 10, COLOR_TOKENS[arc.color].stroke, now, 540);
+          effects.spawnShockwave(endX, endY, 18, token.body, now, 280);
+          effects.spawnBurst(endX, endY, token.body, 7, now, 'star', 0.85);
+          const popupLabel =
+            arc.comboIndex >= 1 ? `+1 x${arc.comboIndex + 1}` : '+1';
+          effects.spawnFloatingText(popupLabel, endX, bayTarget.cy - 2, token.stroke, now, 580);
         }
       }
 

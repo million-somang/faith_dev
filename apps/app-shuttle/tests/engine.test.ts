@@ -15,6 +15,7 @@ import {
   dispatchVehicle,
   findExitPath,
   getRemainingHalfSlots,
+  inspectVehicleExit,
 } from '../src/engine/simulator.js';
 import { verifySolvable } from '../src/engine/solver.js';
 import { generateLevel, verifyNoBlindGuess } from '../src/engine/generator.js';
@@ -328,9 +329,72 @@ test('mystery (?) passenger stays hidden at index > 0 and reveals only upon reac
   assert.equal(pState.queue[0].revealed, true);
 });
 
+test('directional 1x1 vehicles enforce straight-line blocking by front vehicles and unblock once cleared', () => {
+  const grid = makeEmptyGrid(4, 4);
+  const level: ShuttleLevel = {
+    id: 'test-directional-1x1',
+    seed: 'test-directional-1x1',
+    mode: 'practice',
+    stageNumber: 1,
+    rows: 4,
+    cols: 4,
+    grid,
+    vehicles: [
+      // v_front sits at (0,2) facing N; v_mid at (1,2) facing N is blocked by v_front;
+      // v_side at (1,1) facing E is ALSO blocked by v_mid!
+      { id: 'v_front', type: 'micro', color: 'cyan', row: 0, col: 2, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_mid', type: 'standard', color: 'purple', row: 1, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_side', type: 'micro', color: 'emerald', row: 1, col: 1, dir: 'E', capacity: 2, halfSlots: 1 },
+    ],
+    queue: makePassengers([
+      'cyan', 'cyan',
+      'purple', 'purple', 'purple', 'purple',
+      'emerald', 'emerald',
+    ]),
+  };
+
+  let state = createInitialState(level);
+
+  // Even though (1,0) and (2,2) are empty, directional straight-line vehicles cannot detour!
+  const midInsp = inspectVehicleExit(state, 'v_mid');
+  assert.equal(midInsp.exitPath, null);
+  assert.equal(midInsp.blockInfo?.kind, 'vehicle');
+  assert.equal(midInsp.blockInfo?.blockerVehicleId, 'v_front');
+  assert.deepEqual(midInsp.blockInfo?.blockerCell, { row: 0, col: 2 });
+
+  const blockedDispatch = dispatchVehicle(state, 'v_mid');
+  assert.equal(blockedDispatch.accepted, false);
+  assert.equal(blockedDispatch.rejectReason, 'BLOCKED');
+  assert.equal(blockedDispatch.blockInfo?.blockerVehicleId, 'v_front');
+
+  const sideInsp = inspectVehicleExit(state, 'v_side');
+  assert.equal(sideInsp.exitPath, null);
+  assert.equal(sideInsp.blockInfo?.kind, 'vehicle');
+  assert.equal(sideInsp.blockInfo?.blockerVehicleId, 'v_mid');
+
+  // Clear v_front -> now v_mid exits North cleanly (v_side still blocked by v_mid until v_mid leaves)
+  state = dispatchVehicle(state, 'v_front').state;
+  assert.deepEqual(findExitPath(state, 'v_mid'), [
+    { row: 1, col: 2 },
+    { row: 0, col: 2 },
+  ]);
+  assert.equal(findExitPath(state, 'v_side'), null);
+
+  state = dispatchVehicle(state, 'v_mid').state;
+  assert.deepEqual(findExitPath(state, 'v_side'), [
+    { row: 1, col: 1 },
+    { row: 1, col: 2 },
+    { row: 1, col: 3 },
+  ]);
+
+  const winRes = dispatchVehicle(state, 'v_side');
+  assert.equal(winRes.accepted, true);
+  assert.equal(winRes.state.status, 'won');
+});
+
 test('one_way tile enforces 1x1 exit/head-on rules and limousine 2-cell directional rules', () => {
   const grid = makeEmptyGrid(3, 3);
-  // Top-left (0,0) is one_way pointing South; leaving N or W off-board is forbidden!
+  // Top-left (0,0) is one_way pointing South; leaving East from (0,0) is forbidden!
   grid[0][0] = { type: 'one_way', arrowDir: 'S' };
   // (1,0) is obstacle, (0,1) is one_way pointing W (head-on from (0,0) moving E is forbidden!)
   grid[1][0] = { type: 'obstacle' };
@@ -345,7 +409,7 @@ test('one_way tile enforces 1x1 exit/head-on rules and limousine 2-cell directio
     cols: 3,
     grid,
     vehicles: [
-      { id: 'v_trapped', type: 'micro', color: 'cyan', row: 0, col: 0, capacity: 2, halfSlots: 1 },
+      { id: 'v_trapped', type: 'micro', color: 'cyan', row: 0, col: 0, dir: 'E', capacity: 2, halfSlots: 1 },
     ],
     queue: makePassengers(['cyan', 'cyan']),
   };
@@ -418,8 +482,8 @@ test('button tile permanently opens matching gate tiles upon vehicle crossing/ex
     cols: 3,
     grid,
     vehicles: [
-      { id: 'v_opener', type: 'micro', color: 'cyan', row: 0, col: 0, capacity: 2, halfSlots: 1 },
-      { id: 'v_gated', type: 'micro', color: 'purple', row: 2, col: 1, capacity: 2, halfSlots: 1 },
+      { id: 'v_opener', type: 'micro', color: 'cyan', row: 0, col: 0, dir: 'E', capacity: 2, halfSlots: 1 },
+      { id: 'v_gated', type: 'micro', color: 'purple', row: 2, col: 1, dir: 'N', capacity: 2, halfSlots: 1 },
     ],
     queue: makePassengers(['cyan', 'cyan', 'purple', 'purple']),
   };
@@ -504,13 +568,24 @@ test('generateLevel produces valid, spawn-safe, solvable levels across stages 1 
       assert.equal(level.cols, 6);
     }
 
-    // Spawn invariant check
+    // Spawn invariant & directionality check
+    const initState = createInitialState(level);
+    let initiallyBlocked = 0;
     for (const v of level.vehicles) {
+      assert.ok(v.dir !== undefined, `Stage ${stage} vehicle ${v.id} must have explicit dir`);
+      if (findExitPath(initState, v.id) === null) {
+        initiallyBlocked += 1;
+      }
       const tile = level.grid[v.row][v.col];
       assert.notEqual(tile.type, 'button');
       assert.notEqual(tile.type, 'gate');
       assert.notEqual(tile.type, 'obstacle');
     }
+    const minBlocked = stage <= 2 ? 2 : 3;
+    assert.ok(
+      initiallyBlocked >= minBlocked,
+      `Stage ${stage}: expected >= ${minBlocked} initially blocked vehicles, got ${initiallyBlocked}`
+    );
 
     // Mystery index >= 2 and blind-safe check
     for (let i = 0; i < level.queue.length; i += 1) {
@@ -589,7 +664,11 @@ test('stress: 65 seeds (stages 1..30 and 35 consecutive daily KST dates) satisfy
     assert.equal(totalCapacity, level.queue.length, `Stage ${stage}: capacity sum must equal queue length`);
 
     const seenCells = new Set<string>();
+    const initStage = createInitialState(level);
+    let stageBlocked = 0;
     for (const v of level.vehicles) {
+      assert.ok(v.dir !== undefined, `Stage ${stage}: vehicle ${v.id} must have dir`);
+      if (findExitPath(initStage, v.id) === null) stageBlocked += 1;
       const cells = v.type === 'limousine'
         ? [
             { row: v.row, col: v.col },
@@ -609,6 +688,7 @@ test('stress: 65 seeds (stages 1..30 and 35 consecutive daily KST dates) satisfy
         assert.notEqual(tile.type, 'obstacle');
       }
     }
+    assert.ok(stageBlocked >= (stage <= 2 ? 2 : 3), `Stage ${stage}: expected blocked vehicles`);
 
     const solved = verifySolvable(level);
     assert.equal(solved.solvable, true, `Stage ${stage} must be solvable`);
@@ -630,6 +710,10 @@ test('stress: 65 seeds (stages 1..30 and 35 consecutive daily KST dates) satisfy
     assert.ok(level.vehicles.filter((v) => v.type === 'micro').length >= 2);
     assert.ok(level.vehicles.filter((v) => v.type === 'standard').length >= 1);
     assert.ok(level.queue.filter((p) => p.isMystery).length >= 3);
+    assert.ok(level.vehicles.every((v) => v.dir !== undefined), `Daily ${dateStr}: all vehicles must have dir`);
+    const dailyInit = createInitialState(level);
+    const dailyBlocked = level.vehicles.filter((v) => findExitPath(dailyInit, v.id) === null).length;
+    assert.ok(dailyBlocked >= 3, `Daily ${dateStr}: expected >= 3 initially blocked vehicles, got ${dailyBlocked}`);
 
     const solved = verifySolvable(level);
     assert.equal(solved.solvable, true, `Daily ${dateStr} must be solvable`);

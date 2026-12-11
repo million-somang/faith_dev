@@ -8,6 +8,7 @@ import {
 } from '../engine/simulator.js';
 import { generateLevel } from '../engine/generator.js';
 import type {
+  BlockInfo,
   BoardingEvent,
   DispatchRejectReason,
   GridCoord,
@@ -64,6 +65,7 @@ export type ShuttleAnimEvent =
       readonly activatedGates: string[];
       readonly boardingEvents: BoardingEvent[];
       readonly departedVehicles: StationVehicle[];
+      readonly prevStationVehicles: readonly StationVehicle[];
       readonly revealedMystery: boolean;
       readonly timestamp: number;
     }
@@ -72,6 +74,7 @@ export type ShuttleAnimEvent =
       readonly type: 'reject';
       readonly vehicleId: string;
       readonly reason: DispatchRejectReason;
+      readonly blockInfo?: BlockInfo;
       readonly timestamp: number;
     };
 
@@ -316,13 +319,17 @@ export function useShuttleGame() {
       });
 
       if (res.data?.success && res.data.puzzle) {
+        const hasAllDirs = res.data.puzzle.vehicles.every((v) => v.dir !== undefined);
+        const effectivePuzzle = hasAllDirs
+          ? res.data.puzzle
+          : buildLocalLevel('daily', 1, res.data.challengeDate);
         setDailyMeta({
           challengeDate: res.data.challengeDate,
           nextResetAtKst: res.data.nextResetAtKst,
           seed: res.data.seed,
           userBestRecord: res.data.userBestRecord ?? null,
         });
-        loadLevelIntoBoard(res.data.puzzle);
+        loadLevelIntoBoard(effectivePuzzle);
         return;
       }
     } catch {
@@ -506,6 +513,7 @@ export function useShuttleGame() {
         gameState.queue.length > 0 &&
         gameState.queue.some((p, idx) => idx > 0 && p.isMystery && !p.revealed);
 
+      const prevStationSnapshot = gameState.stationVehicles;
       const res = dispatchVehicle(gameState, vehicleId);
       animSeqRef.current += 1;
       const eventId = animSeqRef.current;
@@ -517,6 +525,7 @@ export function useShuttleGame() {
           type: 'reject',
           vehicleId,
           reason: res.rejectReason ?? 'BLOCKED',
+          blockInfo: res.blockInfo,
           timestamp: performance.now(),
         };
         setAnimEvent(rejEvent);
@@ -539,6 +548,7 @@ export function useShuttleGame() {
           color: 'cyan',
           row: 0,
           col: 0,
+          dir: 'N',
           capacity: 4,
           halfSlots: 2,
         },
@@ -546,6 +556,7 @@ export function useShuttleGame() {
         activatedGates: res.activatedGates,
         boardingEvents: res.boardingEvents,
         departedVehicles: res.departedVehicles,
+        prevStationVehicles: prevStationSnapshot,
         revealedMystery: nextFrontRevealed,
         timestamp: performance.now(),
       };

@@ -198,6 +198,86 @@ function canPlaceLimousine(
   return true;
 }
 
+function canPlaceSingleVehicleWithDir(
+  grid: readonly (readonly TileCell[])[],
+  row: number,
+  col: number,
+  dir: Direction,
+  rows: number,
+  cols: number
+): boolean {
+  if (!isInBounds(row, col, rows, cols)) {
+    return false;
+  }
+  const startTile = grid[row][col];
+  if (
+    startTile.type === 'button' ||
+    startTile.type === 'gate' ||
+    startTile.type === 'obstacle'
+  ) {
+    return false;
+  }
+  if (startTile.type === 'one_way' && startTile.arrowDir !== dir) {
+    return false;
+  }
+
+  const delta = DIR_DELTA[dir];
+  let cr = row + delta.dr;
+  let cc = col + delta.dc;
+  while (isInBounds(cr, cc, rows, cols)) {
+    const t = grid[cr][cc];
+    if (t.type === 'obstacle') {
+      return false;
+    }
+    if (t.type === 'one_way' && t.arrowDir !== dir) {
+      return false;
+    }
+    cr += delta.dr;
+    cc += delta.dc;
+  }
+
+  return true;
+}
+
+function getValidSingleVehicleDirs(
+  grid: readonly (readonly TileCell[])[],
+  row: number,
+  col: number,
+  rows: number,
+  cols: number
+): Direction[] {
+  const dirs: Direction[] = [];
+  for (let i = 0; i < DIRECTIONS.length; i += 1) {
+    const d = DIRECTIONS[i];
+    if (canPlaceSingleVehicleWithDir(grid, row, col, d, rows, cols)) {
+      dirs.push(d);
+    }
+  }
+  return dirs;
+}
+
+function hasBlockerAhead(
+  grid: readonly (readonly TileCell[])[],
+  occupied: ReadonlySet<string>,
+  startRow: number,
+  startCol: number,
+  dir: Direction,
+  rows: number,
+  cols: number
+): boolean {
+  const delta = DIR_DELTA[dir];
+  let cr = startRow + delta.dr;
+  let cc = startCol + delta.dc;
+  while (isInBounds(cr, cc, rows, cols)) {
+    if (occupied.has(`${cr},${cc}`) || grid[cr][cc].type === 'gate') {
+      return true;
+    }
+    cr += delta.dr;
+    cc += delta.dc;
+  }
+  return false;
+}
+
 function buildQueueFromExtraction(
   extractionOrder: readonly GridVehicle[],
   prng: Prng
@@ -417,10 +497,22 @@ function meetsDailyOrStageInvariants(
   let micro = 0;
   let standard = 0;
   for (let i = 0; i < level.vehicles.length; i += 1) {
-    const t = level.vehicles[i].type;
+    const v = level.vehicles[i];
+    if (v.dir === undefined) {
+      return false;
+    }
+    const t = v.type;
     if (t === 'limousine') limo += 1;
     else if (t === 'micro') micro += 1;
     else standard += 1;
+  }
+
+  const initState = createInitialState(level);
+  let blockedCount = 0;
+  for (let i = 0; i < level.vehicles.length; i += 1) {
+    if (findExitPath(initState, level.vehicles[i].id) === null) {
+      blockedCount += 1;
+    }
   }
 
   let oneWays = 0;
@@ -457,16 +549,28 @@ function meetsDailyOrStageInvariants(
       standard >= 1 &&
       gates.size >= 1 &&
       oneWays >= 2 &&
-      mysteryCount >= 3
+      mysteryCount >= 3 &&
+      blockedCount >= 3
     );
   }
 
   const stage = Math.max(1, Math.floor(config.stageNumber));
   if (stage === 1) {
-    return level.rows === 5 && gates.size === 0 && oneWays === 0 && mysteryCount >= 1;
+    return (
+      level.rows === 5 &&
+      gates.size === 0 &&
+      oneWays === 0 &&
+      mysteryCount >= 1 &&
+      blockedCount >= 2
+    );
   }
   if (stage === 2) {
-    return level.rows === 5 && limo >= 1 && mysteryCount >= 2;
+    return (
+      level.rows === 5 &&
+      limo >= 1 &&
+      mysteryCount >= 2 &&
+      blockedCount >= 2
+    );
   }
   return (
     level.rows === 6 &&
@@ -475,7 +579,8 @@ function meetsDailyOrStageInvariants(
     standard >= 1 &&
     gates.size >= 1 &&
     oneWays >= 1 &&
-    mysteryCount >= 2
+    mysteryCount >= 2 &&
+    blockedCount >= 3
   );
 }
 
@@ -574,13 +679,16 @@ function tryGenerateAttempt(
     return null;
   }
 
-  // Place micro & standard vehicles
-  const freeCells: GridCoord[] = [];
+  // Place micro & standard vehicles (with directional straight-line exit & interlocking preference)
+  const freeCells: Array<{ row: number; col: number; validDirs: Direction[] }> = [];
   for (let r = 0; r < rows; r += 1) {
     for (let c = 0; c < cols; c += 1) {
       const tile = grid[r][c];
       if (!occupied.has(`${r},${c}`) && (tile.type === 'empty' || tile.type === 'one_way')) {
-        freeCells.push({ row: r, col: c });
+        const validDirs = getValidSingleVehicleDirs(grid, r, c, rows, cols);
+        if (validDirs.length > 0) {
+          freeCells.push({ row: r, col: c, validDirs });
+        }
       }
     }
   }
@@ -602,6 +710,23 @@ function tryGenerateAttempt(
     const cell = shuffledFreeCells[i];
     const vType = singleTypes[i];
     const spec = VEHICLE_SPECS[vType];
+    const blockingDirs = cell.validDirs.filter((d) =>
+      hasBlockerAhead(grid, occupied, cell.row, cell.col, d, rows, cols)
+    );
+    let chosenDir: Direction;
+    if (blockingDirs.length > 0 && prng.next() < 0.72) {
+      chosenDir = prng.pick(blockingDirs);
+    } else if (occupied.size === 0) {
+      const inwardDirs = cell.validDirs.filter((d) => {
+        const nr = cell.row + DIR_DELTA[d].dr;
+        const nc = cell.col + DIR_DELTA[d].dc;
+        return isInBounds(nr, nc, rows, cols);
+      });
+      chosenDir = inwardDirs.length > 0 ? prng.pick(inwardDirs) : prng.pick(cell.validDirs);
+    } else {
+      chosenDir = prng.pick(cell.validDirs);
+    }
+
     vehicleSeq += 1;
     vehicles.push({
       id: `v_${vehicleSeq}`,
@@ -609,14 +734,38 @@ function tryGenerateAttempt(
       color: nextColor(),
       row: cell.row,
       col: cell.col,
+      dir: chosenDir,
       capacity: spec.capacity,
       halfSlots: spec.halfSlots,
     });
     occupied.add(`${cell.row},${cell.col}`);
   }
 
-  // 4. Place button+gate pairs on remaining empty cells (never under any vehicle!)
+  // 4. Place button+gate pairs on remaining empty cells aligned with straight-line rays
   if (profile.gatePairCount > 0) {
+    const rayVehicleIdsByKey = new Map<string, Set<string>>();
+    for (let i = 0; i < vehicles.length; i += 1) {
+      const v = vehicles[i];
+      const vDir = v.dir ?? 'E';
+      const delta = DIR_DELTA[vDir];
+      const origin = v.type === 'limousine' ? getLimousineFrontRear(v).front : { row: v.row, col: v.col };
+      let cr = origin.row + delta.dr;
+      let cc = origin.col + delta.dc;
+      while (isInBounds(cr, cc, rows, cols)) {
+        const key = `${cr},${cc}`;
+        if (!occupied.has(key) && grid[cr][cc].type === 'empty') {
+          let set = rayVehicleIdsByKey.get(key);
+          if (!set) {
+            set = new Set<string>();
+            rayVehicleIdsByKey.set(key, set);
+          }
+          set.add(v.id);
+        }
+        cr += delta.dr;
+        cc += delta.dc;
+      }
+    }
+
     const emptyUnoccupied: GridCoord[] = [];
     for (let r = 0; r < rows; r += 1) {
       for (let c = 0; c < cols; c += 1) {
@@ -625,15 +774,44 @@ function tryGenerateAttempt(
         }
       }
     }
-    const shuffledButtonGate = prng.shuffle(emptyUnoccupied);
-    if (shuffledButtonGate.length < profile.gatePairCount * 2) {
+    if (emptyUnoccupied.length < profile.gatePairCount * 2) {
       return null;
     }
 
+    const rayCells = prng.shuffle(
+      emptyUnoccupied.filter((c) => rayVehicleIdsByKey.has(`${c.row},${c.col}`))
+    );
+    const otherEmpty = prng.shuffle(
+      emptyUnoccupied.filter((c) => !rayVehicleIdsByKey.has(`${c.row},${c.col}`))
+    );
+    const usedKeys = new Set<string>();
+
     for (let g = 0; g < profile.gatePairCount; g += 1) {
       const gateId = `g_${g + 1}`;
-      const btnCell = shuffledButtonGate[g * 2];
-      const gateCell = shuffledButtonGate[g * 2 + 1];
+      const btnCell =
+        rayCells.find((c) => !usedKeys.has(`${c.row},${c.col}`)) ??
+        otherEmpty.find((c) => !usedKeys.has(`${c.row},${c.col}`));
+      if (!btnCell) return null;
+      usedKeys.add(`${btnCell.row},${btnCell.col}`);
+
+      const btnVehIds = rayVehicleIdsByKey.get(`${btnCell.row},${btnCell.col}`);
+      const gateCell =
+        rayCells.find((c) => {
+          const key = `${c.row},${c.col}`;
+          if (usedKeys.has(key)) return false;
+          const gateVehIds = rayVehicleIdsByKey.get(key);
+          if (!gateVehIds || !btnVehIds) return true;
+          for (const vid of gateVehIds) {
+            if (!btnVehIds.has(vid)) return true;
+          }
+          return false;
+        }) ??
+        rayCells.find((c) => !usedKeys.has(`${c.row},${c.col}`)) ??
+        otherEmpty.find((c) => !usedKeys.has(`${c.row},${c.col}`));
+
+      if (!gateCell) return null;
+      usedKeys.add(`${gateCell.row},${gateCell.col}`);
+
       grid[btnCell.row][btnCell.col] = { type: 'button', gateId };
       grid[gateCell.row][gateCell.col] = { type: 'gate', gateId };
     }
@@ -766,31 +944,31 @@ function createParametricFallbackLevel(
   let extractionOrder: GridVehicle[] = [];
 
   if (config.mode !== 'daily' && config.stageNumber === 1) {
-    // Stage 1 (5x5): standard + micro, 1 obstacle, 0 gates, 0 one_way, >=1 mystery
+    // Stage 1 (5x5): standard + micro with directional blocking, 1 obstacle, >=1 mystery
     grid[2][2] = { type: 'obstacle' };
     vehicles.push(
-      { id: 'v_1', type: 'standard', color: c0, row: 0, col: 1, capacity: 4, halfSlots: 2 },
-      { id: 'v_2', type: 'micro', color: c1, row: 0, col: 3, capacity: 2, halfSlots: 1 },
-      { id: 'v_3', type: 'micro', color: c2, row: 1, col: 4, capacity: 2, halfSlots: 1 },
-      { id: 'v_4', type: 'standard', color: c3, row: 3, col: 0, capacity: 4, halfSlots: 2 },
-      { id: 'v_5', type: 'standard', color: c0, row: 4, col: 2, capacity: 4, halfSlots: 2 },
-      { id: 'v_6', type: 'standard', color: c1, row: 3, col: 4, capacity: 4, halfSlots: 2 }
+      { id: 'v_1', type: 'standard', color: c0, row: 0, col: 1, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_2', type: 'micro', color: c1, row: 0, col: 3, dir: 'E', capacity: 2, halfSlots: 1 },
+      { id: 'v_3', type: 'micro', color: c2, row: 1, col: 1, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_4', type: 'standard', color: c3, row: 1, col: 3, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_5', type: 'standard', color: c0, row: 3, col: 1, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_6', type: 'standard', color: c1, row: 3, col: 3, dir: 'W', capacity: 4, halfSlots: 2 }
     );
     extractionOrder = [...vehicles];
   } else if (config.mode !== 'daily' && config.stageNumber === 2) {
-    // Stage 2 (5x5): adds limousine + 1 one_way + >=2 mystery
+    // Stage 2 (5x5): adds limousine + 1 one_way + directional interlocking + >=2 mystery
     grid[2][2] = { type: 'obstacle' };
     grid[0][4] = { type: 'one_way', arrowDir: 'E' };
     vehicles.push(
       { id: 'v_1', type: 'limousine', color: c0, row: 0, col: 2, dir: 'E', capacity: 8, halfSlots: 2 },
-      { id: 'v_2', type: 'micro', color: c1, row: 1, col: 0, capacity: 2, halfSlots: 1 },
-      { id: 'v_3', type: 'micro', color: c2, row: 3, col: 0, capacity: 2, halfSlots: 1 },
-      { id: 'v_4', type: 'standard', color: c3, row: 4, col: 1, capacity: 4, halfSlots: 2 },
-      { id: 'v_5', type: 'standard', color: c1, row: 4, col: 3, capacity: 4, halfSlots: 2 }
+      { id: 'v_2', type: 'micro', color: c1, row: 1, col: 2, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_3', type: 'micro', color: c2, row: 1, col: 3, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_4', type: 'standard', color: c3, row: 4, col: 1, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_5', type: 'standard', color: c1, row: 4, col: 3, dir: 'W', capacity: 4, halfSlots: 2 }
     );
     extractionOrder = [...vehicles];
   } else {
-    // Stage 3+ & Daily (6x6): >=1 limo, >=2 micro, >=1 standard, >=1 button+gate, >=2 one_way, >=3 mystery
+    // Stage 3+ & Daily (6x6): >=1 limo, >=2 micro, >=1 standard, >=1 button+gate, >=2 one_way, >=3 mystery, >=3 blocked
     grid[2][2] = { type: 'obstacle' };
     grid[3][3] = { type: 'obstacle' };
     grid[0][4] = { type: 'one_way', arrowDir: 'E' };
@@ -800,14 +978,14 @@ function createParametricFallbackLevel(
     grid[4][4] = { type: 'gate', gateId: 'g_1' };
 
     vehicles.push(
-      { id: 'v_1', type: 'standard', color: c0, row: 1, col: 1, capacity: 4, halfSlots: 2 },
+      { id: 'v_1', type: 'standard', color: c0, row: 1, col: 1, dir: 'N', capacity: 4, halfSlots: 2 },
       { id: 'v_2', type: 'limousine', color: c1, row: 0, col: 2, dir: 'E', capacity: 8, halfSlots: 2 },
-      { id: 'v_3', type: 'micro', color: c2, row: 1, col: 4, capacity: 2, halfSlots: 1 },
-      { id: 'v_4', type: 'micro', color: c3, row: 4, col: 1, capacity: 2, halfSlots: 1 },
-      { id: 'v_5', type: 'standard', color: c0, row: 4, col: 5, capacity: 4, halfSlots: 2 },
-      { id: 'v_6', type: 'standard', color: c2, row: 3, col: 0, capacity: 4, halfSlots: 2 },
-      { id: 'v_7', type: 'micro', color: c3, row: 2, col: 5, capacity: 2, halfSlots: 1 },
-      { id: 'v_8', type: 'micro', color: c1, row: 5, col: 3, capacity: 2, halfSlots: 1 }
+      { id: 'v_3', type: 'micro', color: c2, row: 1, col: 3, dir: 'E', capacity: 2, halfSlots: 1 },
+      { id: 'v_4', type: 'micro', color: c3, row: 4, col: 1, dir: 'S', capacity: 2, halfSlots: 1 },
+      { id: 'v_5', type: 'standard', color: c0, row: 4, col: 5, dir: 'W', capacity: 4, halfSlots: 2 },
+      { id: 'v_6', type: 'standard', color: c2, row: 1, col: 2, dir: 'N', capacity: 4, halfSlots: 2 },
+      { id: 'v_7', type: 'micro', color: c3, row: 2, col: 3, dir: 'N', capacity: 2, halfSlots: 1 },
+      { id: 'v_8', type: 'micro', color: c1, row: 3, col: 1, dir: 'S', capacity: 2, halfSlots: 1 }
     );
     extractionOrder = [...vehicles];
   }

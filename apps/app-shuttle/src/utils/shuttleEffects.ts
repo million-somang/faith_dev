@@ -1,5 +1,7 @@
 import {
   COLOR_TOKENS,
+  DIR_DELTA,
+  type Direction,
   type GridCoord,
   type GridVehicle,
   type ShuttleColor,
@@ -16,13 +18,29 @@ export interface ActiveDriveAnim {
   readonly targetHalfSpan: 1 | 2;
 }
 
-export interface BoardingArcAnim {
+export interface BumpAnim {
   readonly vehicleId: string;
-  readonly color: ShuttleColor;
-  readonly queueSlotIndex: number;
+  readonly dir: Direction;
+  readonly blockerVehicleId?: string;
+  readonly blockerCell?: GridCoord;
   readonly startMs: number;
   readonly durationMs: number;
-  readonly spawnedImpact: boolean;
+}
+
+export interface BoardingArcAnim {
+  readonly passengerId: string;
+  readonly vehicleId: string;
+  readonly color: ShuttleColor;
+  readonly comboIndex: number;
+  readonly totalInBatch: number;
+  readonly targetBayIndex: number;
+  readonly targetHalfOffset: 0 | 1;
+  readonly targetHalfSpan: 1 | 2;
+  readonly startMs: number;
+  readonly preHopMs: number;
+  readonly durationMs: number;
+  spawnedLaunch: boolean;
+  spawnedImpact: boolean;
 }
 
 export interface DepartAnim {
@@ -30,6 +48,7 @@ export interface DepartAnim {
   readonly bayIndex: number;
   readonly halfOffset: 0 | 1;
   readonly halfSpan: 1 | 2;
+  readonly celebrationStartMs: number;
   readonly startMs: number;
   readonly durationMs: number;
 }
@@ -101,6 +120,7 @@ export function easeInQuad(t: number): number {
 
 export class ShuttleEffectsManager {
   public activeDrives: ActiveDriveAnim[] = [];
+  public activeBumps: BumpAnim[] = [];
   public boardingArcs: BoardingArcAnim[] = [];
   public departingBuses: DepartAnim[] = [];
   public gateAnims: Map<string, GateOpenAnim> = new Map();
@@ -109,10 +129,13 @@ export class ShuttleEffectsManager {
   public particles: SparkleParticle[] = [];
   public floatingTexts: FloatingTextAnim[] = [];
   public shockwaves: ShockwaveRingAnim[] = [];
+  public lastQueueLaunchMs = 0;
+  public lastScheduledBoardMs = 0;
   private lastExhaustEmitMs = 0;
 
   public reset(): void {
     this.activeDrives = [];
+    this.activeBumps = [];
     this.boardingArcs = [];
     this.departingBuses = [];
     this.gateAnims.clear();
@@ -121,6 +144,84 @@ export class ShuttleEffectsManager {
     this.particles = [];
     this.floatingTexts = [];
     this.shockwaves = [];
+    this.lastQueueLaunchMs = 0;
+    this.lastScheduledBoardMs = 0;
+  }
+
+  public getBumpOffset(
+    vehicleId: string,
+    cellSize: number,
+    nowMs: number
+  ): { dx: number; dy: number } {
+    for (let i = this.activeBumps.length - 1; i >= 0; i -= 1) {
+      const b = this.activeBumps[i];
+      if (b.vehicleId !== vehicleId) continue;
+      const age = nowMs - b.startMs;
+      if (age < 0 || age > b.durationMs) continue;
+      const p = age / b.durationMs;
+      const maxPush = cellSize * 0.24;
+      let dist = 0;
+      if (p < 0.35) {
+        dist = maxPush * easeOutCubic(p / 0.35);
+      } else {
+        const ret = (p - 0.35) / 0.65;
+        dist = maxPush * (1 - easeOutBack(ret));
+      }
+      const delta = DIR_DELTA[b.dir];
+      return { dx: delta.dc * dist, dy: delta.dr * dist };
+    }
+    return { dx: 0, dy: 0 };
+  }
+
+  public getBlockerHitIntensity(vehicleId: string, nowMs: number): number {
+    for (let i = this.activeBumps.length - 1; i >= 0; i -= 1) {
+      const b = this.activeBumps[i];
+      if (b.blockerVehicleId !== vehicleId) continue;
+      const age = nowMs - b.startMs;
+      if (age < 0 || age > b.durationMs) continue;
+      const p = age / b.durationMs;
+      if (p >= 0.28 && p <= 0.85) {
+        return Math.sin(((p - 0.28) / 0.57) * Math.PI);
+      }
+    }
+    return 0;
+  }
+
+  public getPendingBoardingCount(vehicleId: string): number {
+    let count = 0;
+    for (let i = 0; i < this.boardingArcs.length; i += 1) {
+      const arc = this.boardingArcs[i];
+      if (arc.vehicleId === vehicleId && !arc.spawnedImpact) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+
+  public getPendingQueueGhosts(nowMs: number): BoardingArcAnim[] {
+    const ghosts: BoardingArcAnim[] = [];
+    for (let i = 0; i < this.boardingArcs.length; i += 1) {
+      const arc = this.boardingArcs[i];
+      if (nowMs < arc.startMs) {
+        ghosts.push(arc);
+      }
+    }
+    ghosts.sort((a, b) => a.startMs - b.startMs);
+    return ghosts;
+  }
+
+  public hasActiveInboundBoarding(vehicleId: string, nowMs: number): boolean {
+    for (let i = 0; i < this.boardingArcs.length; i += 1) {
+      const arc = this.boardingArcs[i];
+      if (
+        arc.vehicleId === vehicleId &&
+        nowMs >= arc.startMs &&
+        nowMs <= arc.startMs + arc.durationMs
+      ) {
+        return true;
+      }
+    }
+    return false;
   }
 
   public spawnBurst(
@@ -230,6 +331,7 @@ export class ShuttleEffectsManager {
 
   public prune(nowMs: number): void {
     this.activeDrives = this.activeDrives.filter((d) => nowMs < d.startMs + d.durationMs + 40);
+    this.activeBumps = this.activeBumps.filter((b) => nowMs < b.startMs + b.durationMs + 40);
     this.boardingArcs = this.boardingArcs.filter((b) => nowMs < b.startMs + b.durationMs + 40);
     this.departingBuses = this.departingBuses.filter((d) => nowMs < d.startMs + d.durationMs + 40);
     this.particles = this.particles.filter((p) => nowMs < p.startMs + p.lifeMs);

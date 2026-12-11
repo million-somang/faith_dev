@@ -19,6 +19,7 @@ import { SplashScreen } from './components/SplashScreen';
 export default function App() {
   const [isSplashVisible, setIsSplashVisible] = useState<boolean>(true);
   const [isReportOpen, setIsReportOpen] = useState<boolean>(false);
+  const [isResultModalVisible, setIsResultModalVisible] = useState<boolean>(false);
 
   const { isStandalone } = useViewMode();
   const audio = useShuttleAudio();
@@ -27,6 +28,24 @@ export default function App() {
   const initialQueryHandledRef = useRef<boolean>(false);
 
   const { selectMode } = game;
+
+  // 승리 시 마지막 탑승 및 출발 연출 감상을 위한 950ms 유예 (실패·초기화는 즉시 반영)
+  useEffect(() => {
+    if (game.gameState.status === 'playing') {
+      setIsResultModalVisible(false);
+      return;
+    }
+    if (game.gameState.status === 'failed') {
+      setIsResultModalVisible(true);
+      return;
+    }
+    const timerId = window.setTimeout(() => {
+      setIsResultModalVisible(true);
+    }, 950);
+    return () => {
+      window.clearTimeout(timerId);
+    };
+  }, [game.gameState.status]);
 
   // URL ?mode=daily 초기 진입 지원
   useEffect(() => {
@@ -58,11 +77,22 @@ export default function App() {
         if (evt.activatedGates.length > 0) {
           audio.playGateOpen();
         }
+        const driveMs = Math.min(480, Math.max(300, 220 + Math.max(1, evt.exitPath.length) * 32));
+        const baseBoardDelayMs = Math.max(200, driveMs - 40);
+        let maxBoardLandMs = baseBoardDelayMs + 300;
+
         if (evt.boardingEvents.length > 0) {
-          audio.playBoarding(evt.boardingEvents.length);
+          const count = Math.min(10, evt.boardingEvents.length);
+          for (let i = 0; i < count; i += 1) {
+            const bEvt = evt.boardingEvents[i];
+            const isToNewBus = bEvt.vehicleId === evt.vehicle.id;
+            const landMs = (isToNewBus ? baseBoardDelayMs : 60) + i * 95 + 300;
+            maxBoardLandMs = Math.max(maxBoardLandMs, landMs);
+            audio.playBoarding(i, landMs / 1000);
+          }
         }
         if (evt.departedVehicles.length > 0) {
-          audio.playDepart();
+          audio.playDepart((maxBoardLandMs + 150) / 1000);
         }
         if (evt.revealedMystery) {
           audio.playMysteryReveal();
@@ -200,7 +230,7 @@ export default function App() {
         <LegalFooterModal />
 
         <ResultModal
-          status={game.gameState.status}
+          status={isResultModalVisible ? game.gameState.status : 'playing'}
           failReason={game.gameState.failReason}
           mode={game.mode}
           stageNumber={game.stageNumber}

@@ -7,8 +7,8 @@ export interface ShuttleAudioControls {
   readonly isMuted: boolean;
   readonly toggleMute: () => boolean;
   readonly playDispatch: (isLimousine?: boolean) => void;
-  readonly playBoarding: (comboIndex?: number) => void;
-  readonly playDepart: () => void;
+  readonly playBoarding: (comboIndex?: number, delaySec?: number) => void;
+  readonly playDepart: (delaySec?: number) => void;
   readonly playGateOpen: () => void;
   readonly playMysteryReveal: () => void;
   readonly playBump: () => void;
@@ -103,17 +103,21 @@ export function useShuttleAudio(): ShuttleAudioControls {
   );
 
   const playBoarding = useCallback(
-    (comboIndex = 0) => {
+    (comboIndex = 0, delaySec = 0) => {
       const base = 523.25 * Math.pow(1.06, Math.min(8, comboIndex));
-      playTone(base, base * 1.15, 0.09, 'sine', 0.11, 0);
+      playTone(base, base * 1.15, 0.09, 'sine', 0.11, Math.max(0, delaySec));
     },
     [playTone]
   );
 
-  const playDepart = useCallback(() => {
-    playTone(587.33, 880, 0.14, 'triangle', 0.15, 0);
-    playTone(880, 1046.5, 0.18, 'sine', 0.13, 0.07);
-  }, [playTone]);
+  const playDepart = useCallback(
+    (delaySec = 0) => {
+      const d = Math.max(0, delaySec);
+      playTone(587.33, 880, 0.14, 'triangle', 0.15, d);
+      playTone(880, 1046.5, 0.18, 'sine', 0.13, d + 0.07);
+    },
+    [playTone]
+  );
 
   const playGateOpen = useCallback(() => {
     playTone(440, 660, 0.12, 'square', 0.08, 0);

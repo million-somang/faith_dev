@@ -117,7 +117,7 @@ export const VEHICLE_SPECS: Readonly<Record<VehicleType, VehicleSpec>> = {
 
 export const MAX_STATION_HALF_SLOTS = 8;
 export const MAX_SOLVER_STATES = 12000;
-export const MAX_GEN_ATTEMPTS = 40;
+export const MAX_GEN_ATTEMPTS = 80;
 
 export interface GridCoord {
   readonly row: number;
@@ -139,7 +139,7 @@ export interface GridVehicle {
   /** For 1x1 vehicles: occupied cell. For limousine (2x1/1x2): rearCell. */
   readonly row: number;
   readonly col: number;
-  /** Required for limousine: direction from rearCell to frontCell and exit direction. */
+  /** Facing and straight-line exit direction for all vehicles (optional only for legacy payloads). */
   readonly dir?: Direction;
   readonly capacity: number;
   readonly halfSlots: number;
@@ -198,6 +198,16 @@ export interface BoardingEvent {
   readonly color: ShuttleColor;
 }
 
+export type BlockerKind = 'vehicle' | 'obstacle' | 'gate' | 'one_way';
+
+export interface BlockInfo {
+  readonly kind: BlockerKind;
+  readonly blockerCell: GridCoord;
+  readonly blockerVehicleId?: string;
+  readonly gateId?: string;
+  readonly clearSteps: number;
+}
+
 export type DispatchRejectReason =
   | 'NOT_PLAYING'
   | 'VEHICLE_NOT_FOUND'
@@ -208,6 +218,7 @@ export interface DispatchResult {
   readonly state: ShuttleGameState;
   readonly accepted: boolean;
   readonly rejectReason?: DispatchRejectReason;
+  readonly blockInfo?: BlockInfo;
   readonly exitPath: GridCoord[];
   readonly activatedGates: string[];
   readonly boardingEvents: BoardingEvent[];
