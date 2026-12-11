@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useRef, useState } from 'react';
 import Link from 'next/link';
 import { useDrivePlayerContext } from '@/context/DrivePlayerContext';
 import { formatDuration } from '@/hooks/useDriveVideoPlayer';
@@ -14,6 +14,7 @@ export const GlobalMiniPlayerBar: React.FC = () => {
         isShuffle,
         currentTime,
         duration,
+        effectiveDuration,
         isFullStageMounted,
         isMiniBarDismissed,
         isCurrentTrackAudio,
@@ -25,6 +26,10 @@ export const GlobalMiniPlayerBar: React.FC = () => {
         dismissMiniBar,
     } = useDrivePlayerContext();
 
+    const miniTrackRef = useRef<HTMLDivElement | null>(null);
+    const isScrubbingRef = useRef<boolean>(false);
+    const [scrubTime, setScrubTime] = useState<number | null>(null);
+
     if (
         !currentTrack ||
         isFullStageMounted ||
@@ -34,8 +39,55 @@ export const GlobalMiniPlayerBar: React.FC = () => {
         return null;
     }
 
+    const activeDuration = effectiveDuration > 0 ? effectiveDuration : duration;
+    const displayedTime = scrubTime !== null ? scrubTime : currentTime;
     const progressPercent =
-        duration > 0 ? Math.min(100, Math.max(0, (currentTime / duration) * 100)) : 0;
+        activeDuration > 0 ? Math.min(100, Math.max(0, (displayedTime / activeDuration) * 100)) : 0;
+
+    const calcMiniTimeFromClientX = (clientX: number): number | null => {
+        const track = miniTrackRef.current;
+        if (!track || activeDuration <= 0) return null;
+        const rect = track.getBoundingClientRect();
+        if (rect.width <= 0) return null;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        return ratio * activeDuration;
+    };
+
+    const handleMiniSeekDown = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (activeDuration <= 0) return;
+        e.preventDefault();
+        try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+            // ignore
+        }
+        const t = calcMiniTimeFromClientX(e.clientX);
+        if (t === null) return;
+        isScrubbingRef.current = true;
+        setScrubTime(t);
+    };
+
+    const handleMiniSeekMove = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!isScrubbingRef.current) return;
+        const t = calcMiniTimeFromClientX(e.clientX);
+        if (t !== null) setScrubTime(t);
+    };
+
+    const handleMiniSeekUp = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!isScrubbingRef.current) return;
+        try {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+            // ignore
+        }
+        isScrubbingRef.current = false;
+        const computed = calcMiniTimeFromClientX(e.clientX);
+        const target = computed !== null ? computed : scrubTime;
+        setScrubTime(null);
+        if (target !== null && Number.isFinite(target)) {
+            handleSeekChange(target, { autoPlay: true });
+        }
+    };
 
     return (
         <div
@@ -45,21 +97,27 @@ export const GlobalMiniPlayerBar: React.FC = () => {
         >
             <div className="max-w-6xl mx-auto px-3 sm:px-4 w-full">
                 <div className="pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl border border-slate-700/90 shadow-2xl overflow-hidden">
-                    {/* 상단 슬림 진행 바 */}
-                    <div className="relative h-1.5 bg-slate-800 w-full">
+                    {/* 상단 클릭·드래그 정밀 진행 바 */}
+                    <div
+                        ref={miniTrackRef}
+                        role="slider"
+                        tabIndex={0}
+                        aria-label="미니 플레이어 재생 위치 이동"
+                        aria-valuemin={0}
+                        aria-valuemax={Math.round(activeDuration)}
+                        aria-valuenow={Math.round(displayedTime)}
+                        onPointerDown={handleMiniSeekDown}
+                        onPointerMove={handleMiniSeekMove}
+                        onPointerUp={handleMiniSeekUp}
+                        onPointerCancel={() => {
+                            isScrubbingRef.current = false;
+                            setScrubTime(null);
+                        }}
+                        className="relative group h-2.5 bg-slate-800 w-full cursor-pointer touch-none select-none"
+                    >
                         <div
-                            className="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-amber-400 transition-all duration-150"
+                            className="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-amber-400 transition-[width] duration-75"
                             style={{ width: `${progressPercent}%` }}
-                        />
-                        <input
-                            type="range"
-                            aria-label="미니 플레이어 재생 위치 이동"
-                            min={0}
-                            max={duration > 0 ? duration : 100}
-                            step={0.5}
-                            value={duration > 0 ? Math.min(currentTime, duration) : 0}
-                            onChange={(e) => handleSeekChange(Number(e.target.value))}
-                            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                         />
                     </div>
 
@@ -98,7 +156,7 @@ export const GlobalMiniPlayerBar: React.FC = () => {
                                 </div>
                                 <div className="flex items-center gap-2 text-[11px] text-slate-400 font-semibold mt-0.5">
                                     <span className="font-mono text-amber-300">
-                                        {formatDuration(currentTime)} / {formatDuration(duration)}
+                                        {formatDuration(displayedTime)} / {formatDuration(activeDuration)}
                                     </span>
                                     {currentTrack.folderName && (
                                         <span className="hidden sm:inline truncate max-w-[160px]">

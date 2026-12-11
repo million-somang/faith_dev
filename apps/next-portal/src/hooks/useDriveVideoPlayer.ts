@@ -168,6 +168,7 @@ export function useDriveVideoPlayer() {
     const [isMuted, setIsMuted] = useState<boolean>(false);
     const [currentTime, setCurrentTime] = useState<number>(0);
     const [duration, setDuration] = useState<number>(0);
+    const [bufferedEnd, setBufferedEnd] = useState<number>(0);
     const [playbackRate, setPlaybackRate] = useState<number>(1);
     const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
     const [isAudioOnlyMode, setIsAudioOnlyMode] = useState<boolean>(true);
@@ -179,6 +180,10 @@ export function useDriveVideoPlayer() {
     const [toastNotice, setToastNotice] = useState<string | null>(null);
     const [retryNonce, setRetryNonce] = useState<number>(0);
     const userWantsPlayRef = useRef<boolean>(false);
+    const isSeekingRef = useRef<boolean>(false);
+    const seekTargetRef = useRef<number | null>(null);
+    const seekBufferingTimerRef = useRef<number | null>(null);
+    const seekSafetyTimerRef = useRef<number | null>(null);
     const isFullStageMountedRef = useRef<boolean>(false);
     const pendingResumeTimeRef = useRef<number | null>(null);
     const lastKnownTimeRef = useRef<number>(0);
@@ -271,6 +276,41 @@ export function useDriveVideoPlayer() {
             window.clearTimeout(timerId);
         }
         resumeRetryTimersRef.current = [];
+    }, []);
+
+    const clearSeekTimers = useCallback(() => {
+        if (typeof window === 'undefined') return;
+        if (seekBufferingTimerRef.current !== null) {
+            window.clearTimeout(seekBufferingTimerRef.current);
+            seekBufferingTimerRef.current = null;
+        }
+        if (seekSafetyTimerRef.current !== null) {
+            window.clearTimeout(seekSafetyTimerRef.current);
+            seekSafetyTimerRef.current = null;
+        }
+    }, []);
+
+    const updateBufferedFromMedia = useCallback((media: HTMLMediaElement) => {
+        try {
+            const ranges = media.buffered;
+            if (!ranges || ranges.length === 0) {
+                setBufferedEnd(0);
+                return;
+            }
+            const cur = media.currentTime || 0;
+            let matchedEnd = ranges.end(ranges.length - 1);
+            for (let i = 0; i < ranges.length; i += 1) {
+                if (cur >= ranges.start(i) - 0.5 && cur <= ranges.end(i) + 0.5) {
+                    matchedEnd = ranges.end(i);
+                    break;
+                }
+            }
+            if (Number.isFinite(matchedEnd)) {
+                setBufferedEnd(matchedEnd);
+            }
+        } catch {
+            // ignore TimeRanges access exceptions
+        }
     }, []);
 
     const showNotice = useCallback((msg: string) => {
@@ -505,6 +545,12 @@ export function useDriveVideoPlayer() {
     }, [playlist, currentIndex, retryNonce, useAudioStreamForCurrent, getStreamUrlForTrack]);
 
     const isCurrentTrackAudio = isCurrentRawAudio;
+    const effectiveDuration =
+        duration > 0 && Number.isFinite(duration)
+            ? duration
+            : currentTrack?.durationMs && currentTrack.durationMs > 0
+              ? currentTrack.durationMs / 1000
+              : 0;
 
     const applyNewAccessToken = useCallback(
         (newToken: string, expiresInSec = 3500, exactExpiryMs?: number) => {
@@ -1497,6 +1543,9 @@ export function useDriveVideoPlayer() {
     );
 
     const clearPlaylist = useCallback(() => {
+        clearSeekTimers();
+        isSeekingRef.current = false;
+        seekTargetRef.current = null;
         playedTrackIdsRef.current.clear();
         nextShuffleTargetIdRef.current = null;
         setPlaylist((prev) => {
@@ -1512,12 +1561,13 @@ export function useDriveVideoPlayer() {
         setIsPlaying(false);
         setCurrentTime(0);
         setDuration(0);
+        setBufferedEnd(0);
         setPlayerError(null);
         setIsMiniBarDismissed(true);
         if (typeof window !== 'undefined') {
             localStorage.setItem(STORAGE_KEYS.MINI_BAR_DISMISSED, 'true');
         }
-    }, [syncPlaylistToServer]);
+    }, [clearSeekTimers, syncPlaylistToServer]);
 
     // ─── 비디오 플레이어 컨트롤 (재생/일시정지/랜덤/볼륨/진행바/전체화면) ───
     const togglePlayPause = useCallback(() => {
@@ -1549,10 +1599,14 @@ export function useDriveVideoPlayer() {
 
     const stopPlayback = useCallback(() => {
         clearResumeRetryTimers();
+        clearSeekTimers();
+        isSeekingRef.current = false;
+        seekTargetRef.current = null;
         userWantsPlayRef.current = false;
         pendingResumeTimeRef.current = null;
         lastKnownTimeRef.current = 0;
         setIsPlaying(false);
+        setIsBuffering(false);
         setCurrentTime(0);
         setIsMiniBarDismissed(true);
         if (typeof window !== 'undefined') {
@@ -1565,13 +1619,16 @@ export function useDriveVideoPlayer() {
                 video.currentTime = 0;
             } catch (_) {}
         }
-    }, [clearResumeRetryTimers]);
+    }, [clearResumeRetryTimers, clearSeekTimers]);
 
     const switchAndPlayAtIndex = useCallback(
         (targetIndex: number) => {
             const list = playlistRef.current.length > 0 ? playlistRef.current : playlist;
             if (targetIndex < 0 || targetIndex >= list.length) return;
             clearResumeRetryTimers();
+            clearSeekTimers();
+            isSeekingRef.current = false;
+            seekTargetRef.current = null;
             markTrackSwitching();
             setPlayerError(null);
             errorRetryCountRef.current = 0;
@@ -1587,6 +1644,7 @@ export function useDriveVideoPlayer() {
             currentIndexRef.current = targetIndex;
             setCurrentIndex(targetIndex);
             setCurrentTime(0);
+            setBufferedEnd(0);
             setIsPlaying(true);
 
             const media = videoRef.current;
@@ -1825,24 +1883,126 @@ export function useDriveVideoPlayer() {
         });
     }, []);
 
-    const handleSeekChange = useCallback((newTimeSeconds: number) => {
-        const video = videoRef.current;
-        if (!video || !Number.isFinite(newTimeSeconds)) return;
-        const clamped = Math.max(0, Math.min(newTimeSeconds, video.duration || newTimeSeconds));
-        video.currentTime = clamped;
-        setCurrentTime(clamped);
-    }, []);
+    const handleSeekChange = useCallback(
+        (newTimeSeconds: number, options?: { autoPlay?: boolean }) => {
+            if (!Number.isFinite(newTimeSeconds)) return;
+            const video = videoRef.current;
+            const knownDuration =
+                video && Number.isFinite(video.duration) && video.duration > 0
+                    ? video.duration
+                    : effectiveDuration;
+            const clamped =
+                knownDuration > 0
+                    ? Math.max(0, Math.min(newTimeSeconds, knownDuration))
+                    : Math.max(0, newTimeSeconds);
 
-    const seekRelative = useCallback((deltaSeconds: number) => {
-        const video = videoRef.current;
-        if (!video) return;
-        const target = Math.max(
-            0,
-            Math.min(video.duration || 0, video.currentTime + deltaSeconds)
-        );
-        video.currentTime = target;
-        setCurrentTime(target);
-    }, []);
+            lastKnownTimeRef.current = clamped;
+            setCurrentTime(clamped);
+            setPlayerError(null);
+
+            const shouldAutoPlay = Boolean(options?.autoPlay);
+            if (shouldAutoPlay) {
+                if (currentTrack) {
+                    playedTrackIdsRef.current.add(currentTrack.id);
+                }
+                userWantsPlayRef.current = true;
+                setIsPlaying(true);
+                setIsMiniBarDismissed(false);
+                if (typeof window !== 'undefined') {
+                    localStorage.setItem(STORAGE_KEYS.MINI_BAR_DISMISSED, 'false');
+                }
+                if (
+                    tokenExpiryRef.current === 0 ||
+                    Date.now() >= tokenExpiryRef.current - 10 * 60 * 1000
+                ) {
+                    void refreshDriveTokenSilently(true);
+                }
+            }
+
+            if (!video) {
+                pendingResumeTimeRef.current = clamped;
+                return;
+            }
+
+            clearSeekTimers();
+
+            if (
+                video.readyState === 0 ||
+                !Number.isFinite(video.duration) ||
+                video.duration <= 0
+            ) {
+                pendingResumeTimeRef.current = clamped;
+                isSeekingRef.current = true;
+                seekTargetRef.current = clamped;
+                setIsBuffering(true);
+                try {
+                    video.load();
+                } catch {
+                    // ignore load call exceptions
+                }
+                if (shouldAutoPlay || userWantsPlayRef.current) {
+                    video.play().catch((err) => {
+                        if (err instanceof Error && err.name === 'AbortError') return;
+                    });
+                }
+                if (typeof window !== 'undefined') {
+                    seekSafetyTimerRef.current = window.setTimeout(() => {
+                        isSeekingRef.current = false;
+                        seekTargetRef.current = null;
+                        setIsBuffering(false);
+                        seekSafetyTimerRef.current = null;
+                    }, 3000);
+                }
+                return;
+            }
+
+            isSeekingRef.current = true;
+            seekTargetRef.current = clamped;
+
+            if (typeof window !== 'undefined') {
+                seekBufferingTimerRef.current = window.setTimeout(() => {
+                    if (isSeekingRef.current) {
+                        setIsBuffering(true);
+                    }
+                    seekBufferingTimerRef.current = null;
+                }, 180);
+
+                seekSafetyTimerRef.current = window.setTimeout(() => {
+                    isSeekingRef.current = false;
+                    seekTargetRef.current = null;
+                    setIsBuffering(false);
+                    seekSafetyTimerRef.current = null;
+                }, 2500);
+            }
+
+            try {
+                video.currentTime = clamped;
+            } catch {
+                pendingResumeTimeRef.current = clamped;
+            }
+
+            if ((shouldAutoPlay || userWantsPlayRef.current) && video.paused) {
+                video.play().catch((err) => {
+                    if (err instanceof Error && err.name === 'AbortError') return;
+                });
+            }
+        },
+        [currentTrack, effectiveDuration, clearSeekTimers, refreshDriveTokenSilently]
+    );
+
+    const seekRelative = useCallback(
+        (deltaSeconds: number) => {
+            const video = videoRef.current;
+            const base =
+                isSeekingRef.current && seekTargetRef.current !== null
+                    ? seekTargetRef.current
+                    : video
+                      ? video.currentTime
+                      : currentTime;
+            handleSeekChange(base + deltaSeconds);
+        },
+        [currentTime, handleSeekChange]
+    );
 
     const handleVolumeChange = useCallback((newVolume: number) => {
         const clamped = Math.max(0, Math.min(1, newVolume));
@@ -2054,7 +2214,9 @@ export function useDriveVideoPlayer() {
     const handleLoadedMetadata = useCallback(
         (e: React.SyntheticEvent<HTMLMediaElement>) => {
             const media = e.currentTarget;
-            setDuration(media.duration || 0);
+            const mediaDuration = Number.isFinite(media.duration) ? media.duration : 0;
+            setDuration(mediaDuration);
+            updateBufferedFromMedia(media);
             media.volume = volume;
             media.muted = isMuted;
             media.playbackRate = playbackRate;
@@ -2063,15 +2225,24 @@ export function useDriveVideoPlayer() {
                 const resumeTarget = pendingResumeTimeRef.current;
                 pendingResumeTimeRef.current = null;
                 try {
-                    media.currentTime = Math.min(
+                    const bounded = Math.min(
                         resumeTarget,
-                        Math.max(0, (media.duration || resumeTarget) - 0.25)
+                        Math.max(0, (mediaDuration || resumeTarget) - 0.25)
                     );
-                    lastKnownTimeRef.current = media.currentTime;
-                    setCurrentTime(media.currentTime);
+                    isSeekingRef.current = true;
+                    seekTargetRef.current = bounded;
+                    media.currentTime = bounded;
+                    lastKnownTimeRef.current = bounded;
+                    setCurrentTime(bounded);
                 } catch (_) {
-                    // seek 예외 무시
+                    isSeekingRef.current = false;
+                    seekTargetRef.current = null;
+                    setIsBuffering(false);
                 }
+            } else {
+                isSeekingRef.current = false;
+                seekTargetRef.current = null;
+                setIsBuffering(false);
             }
 
             if (userWantsPlayRef.current || isPlaying) {
@@ -2085,8 +2256,56 @@ export function useDriveVideoPlayer() {
                 });
             }
         },
-        [volume, isMuted, playbackRate, isPlaying]
+        [volume, isMuted, playbackRate, isPlaying, updateBufferedFromMedia]
     );
+
+    const handleMediaSeeking = useCallback(() => {
+        isSeekingRef.current = true;
+        if (typeof window !== 'undefined' && seekBufferingTimerRef.current === null) {
+            seekBufferingTimerRef.current = window.setTimeout(() => {
+                if (isSeekingRef.current) {
+                    setIsBuffering(true);
+                }
+                seekBufferingTimerRef.current = null;
+            }, 180);
+        }
+    }, []);
+
+    const handleMediaSeeked = useCallback(
+        (e: React.SyntheticEvent<HTMLMediaElement>) => {
+            clearSeekTimers();
+            isSeekingRef.current = false;
+            seekTargetRef.current = null;
+            setIsBuffering(false);
+
+            const media = e.currentTarget;
+            const settled = Number.isFinite(media.currentTime) ? media.currentTime : 0;
+            lastKnownTimeRef.current = settled;
+            setCurrentTime(settled);
+            updateBufferedFromMedia(media);
+
+            if (userWantsPlayRef.current && media.paused) {
+                media.play().catch((err) => {
+                    if (err instanceof Error && err.name === 'AbortError') return;
+                });
+            }
+        },
+        [clearSeekTimers, updateBufferedFromMedia]
+    );
+
+    const handleMediaProgress = useCallback(
+        (e: React.SyntheticEvent<HTMLMediaElement>) => {
+            updateBufferedFromMedia(e.currentTarget);
+        },
+        [updateBufferedFromMedia]
+    );
+
+    const handleDurationChange = useCallback((e: React.SyntheticEvent<HTMLMediaElement>) => {
+        const d = e.currentTarget.duration;
+        if (Number.isFinite(d) && d > 0) {
+            setDuration(d);
+        }
+    }, []);
 
     const handleMediaPlay = useCallback(() => {
         clearResumeRetryTimers();
@@ -2177,8 +2396,15 @@ export function useDriveVideoPlayer() {
             const media = e.currentTarget;
             const t = media.currentTime || 0;
             const d = media.duration || 0;
-            lastKnownTimeRef.current = t;
-            setCurrentTime(t);
+            if (d > 0 && Number.isFinite(d)) {
+                setDuration((prev) => (prev === d ? prev : d));
+            }
+            updateBufferedFromMedia(media);
+
+            if (!isSeekingRef.current) {
+                lastKnownTimeRef.current = t;
+                setCurrentTime(t);
+            }
 
             if (userWantsPlayRef.current && (t >= 8 || (d > 10 && d - t <= 30))) {
                 prewarmNextTrack();
@@ -2188,6 +2414,7 @@ export function useDriveVideoPlayer() {
             if (
                 userWantsPlayRef.current &&
                 !isSwitchingTrackRef.current &&
+                !isSeekingRef.current &&
                 d > 5 &&
                 Number.isFinite(d) &&
                 t >= d - 0.25 &&
@@ -2196,7 +2423,7 @@ export function useDriveVideoPlayer() {
                 handleVideoEnded();
             }
         },
-        [prewarmNextTrack, handleVideoEnded]
+        [prewarmNextTrack, handleVideoEnded, updateBufferedFromMedia]
     );
 
     // 백그라운드 스트리밍 중 버퍼 지연(stalled) 또는 오디오 트랙 끝부분 도달 시 자동 복구 및 다음 곡 전환
@@ -2748,6 +2975,8 @@ export function useDriveVideoPlayer() {
         currentTime,
         setCurrentTime,
         duration,
+        effectiveDuration,
+        bufferedEnd,
         setDuration,
         playbackRate,
         isFullscreen,
@@ -2779,6 +3008,10 @@ export function useDriveVideoPlayer() {
         toggleAudioOnlyMode,
         togglePip,
         handleLoadedMetadata,
+        handleDurationChange,
+        handleMediaSeeking,
+        handleMediaSeeked,
+        handleMediaProgress,
         handleTimeUpdate,
         handleMediaPlay,
         handleMediaPlaying,

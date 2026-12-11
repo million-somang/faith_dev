@@ -60,6 +60,8 @@ export const DriveVideoPlayerSection: React.FC = () => {
         isMuted,
         currentTime,
         duration,
+        effectiveDuration,
+        bufferedEnd,
         playbackRate,
         isFullscreen,
         isAudioOnlyMode,
@@ -87,6 +89,10 @@ export const DriveVideoPlayerSection: React.FC = () => {
         toggleAudioOnlyMode,
         togglePip,
         handleLoadedMetadata,
+        handleDurationChange,
+        handleMediaSeeking,
+        handleMediaSeeked,
+        handleMediaProgress,
         handleTimeUpdate,
         handleMediaPlay,
         handleMediaPlaying,
@@ -107,6 +113,10 @@ export const DriveVideoPlayerSection: React.FC = () => {
     }, [mountFullStage, unmountFullStage]);
 
     const localFileInputRef = useRef<HTMLInputElement | null>(null);
+    const seekTrackRef = useRef<HTMLDivElement | null>(null);
+    const isScrubbingRef = useRef<boolean>(false);
+    const [scrubTime, setScrubTime] = useState<number | null>(null);
+    const [hoverInfo, setHoverInfo] = useState<{ percent: number; time: number } | null>(null);
     const [clientIdDraft, setClientIdDraft] = useState<string>(googleClientId);
     const [clientSecretDraft, setClientSecretDraft] = useState<string>(googleClientSecret);
     const [shareUrlDraft, setShareUrlDraft] = useState<string>('');
@@ -126,6 +136,93 @@ export const DriveVideoPlayerSection: React.FC = () => {
     const effectiveVolume = isMuted ? 0 : volume;
     const volumePercent = Math.round(effectiveVolume * 100);
     const isEffectiveAudioMode = isAudioOnlyMode || isCurrentTrackAudio;
+    const activeDuration = effectiveDuration > 0 ? effectiveDuration : duration;
+    const displayedTime = scrubTime !== null ? scrubTime : currentTime;
+    const progressPercent =
+        activeDuration > 0 ? Math.min(100, Math.max(0, (displayedTime / activeDuration) * 100)) : 0;
+    const bufferedPercent =
+        activeDuration > 0 ? Math.min(100, Math.max(0, (bufferedEnd / activeDuration) * 100)) : 0;
+
+    const calcTimeFromClientX = (clientX: number): { percent: number; time: number } | null => {
+        const track = seekTrackRef.current;
+        if (!track || activeDuration <= 0) return null;
+        const rect = track.getBoundingClientRect();
+        if (rect.width <= 0) return null;
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        return {
+            percent: ratio * 100,
+            time: ratio * activeDuration,
+        };
+    };
+
+    const handleSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!currentTrack || activeDuration <= 0) return;
+        e.preventDefault();
+        try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+            // ignore pointer capture failures
+        }
+        const computed = calcTimeFromClientX(e.clientX);
+        if (!computed) return;
+        isScrubbingRef.current = true;
+        setScrubTime(computed.time);
+        setHoverInfo(computed);
+    };
+
+    const handleSeekPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!currentTrack || activeDuration <= 0) return;
+        const computed = calcTimeFromClientX(e.clientX);
+        if (!computed) return;
+        setHoverInfo(computed);
+        if (isScrubbingRef.current) {
+            setScrubTime(computed.time);
+        }
+    };
+
+    const handleSeekPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+        if (!isScrubbingRef.current) return;
+        try {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+            // ignore
+        }
+        isScrubbingRef.current = false;
+        const computed = calcTimeFromClientX(e.clientX);
+        const targetTime = computed ? computed.time : scrubTime;
+        setScrubTime(null);
+        if (targetTime !== null && Number.isFinite(targetTime)) {
+            handleSeekChange(targetTime, { autoPlay: true });
+        }
+    };
+
+    const handleSeekPointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+        try {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+        } catch {
+            // ignore
+        }
+        isScrubbingRef.current = false;
+        setScrubTime(null);
+        setHoverInfo(null);
+    };
+
+    const handleSeekKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        if (!currentTrack || activeDuration <= 0) return;
+        if (e.key === 'ArrowLeft') {
+            e.preventDefault();
+            handleSeekChange(Math.max(0, displayedTime - 5), { autoPlay: true });
+        } else if (e.key === 'ArrowRight') {
+            e.preventDefault();
+            handleSeekChange(Math.min(activeDuration, displayedTime + 5), { autoPlay: true });
+        } else if (e.key === 'Home') {
+            e.preventDefault();
+            handleSeekChange(0, { autoPlay: true });
+        } else if (e.key === 'End') {
+            e.preventDefault();
+            handleSeekChange(activeDuration, { autoPlay: true });
+        }
+    };
 
     const handleOpenClientConfig = () => {
         setClientIdDraft(googleClientId);
@@ -386,7 +483,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                         src={currentTrack.streamUrl}
                                         className="w-full h-full max-h-full object-contain cursor-pointer"
                                         playsInline
-                                        preload={isPlaying ? 'auto' : 'none'}
+                                        preload={isPlaying ? 'auto' : 'metadata'}
                                         onClick={togglePlayPause}
                                         onDoubleClick={toggleFullscreen}
                                         onPlay={handleMediaPlay}
@@ -397,6 +494,10 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                         onCanPlayThrough={handleMediaCanPlay}
                                         onLoadedData={handleMediaCanPlay}
                                         onLoadedMetadata={handleLoadedMetadata}
+                                        onDurationChange={handleDurationChange}
+                                        onSeeking={handleMediaSeeking}
+                                        onSeeked={handleMediaSeeked}
+                                        onProgress={handleMediaProgress}
                                         onTimeUpdate={handleTimeUpdate}
                                         onStalled={handleMediaStalled}
                                         onEnded={handleVideoEnded}
@@ -494,31 +595,70 @@ export const DriveVideoPlayerSection: React.FC = () => {
 
                     {/* ─── 곰플레이어(GOM Player) 스타일 2단 정렬 컨트롤 데크 (윗줄: 재생 컨트롤 / 아랫줄: 옵션·볼륨) ─── */}
                     <div className="bg-slate-950 border-t border-slate-800/90 select-none">
-                        {/* [상단 시크바] 가로 100% 풀와이드 프로그레스 게이지 */}
-                        <div className="relative group h-5 flex items-center px-3 sm:px-4 pt-2 cursor-pointer">
-                            <div className="relative w-full h-1.5 group-hover:h-2.5 bg-slate-800 rounded-full overflow-hidden transition-all">
-                                <div
-                                    className="h-full bg-gradient-to-r from-amber-500 via-orange-500 to-indigo-500 rounded-full transition-all duration-100"
-                                    style={{
-                                        width: `${
-                                            duration > 0
-                                                ? Math.min(100, Math.max(0, (currentTime / duration) * 100))
-                                                : 0
-                                        }%`,
-                                    }}
-                                />
-                            </div>
-                            <input
-                                type="range"
+                        {/* [상단 시크바] 클릭·드래그 정밀 포인터 시크바 + 시간 미리보기 */}
+                        <div className="px-3 sm:px-4 pt-2">
+                            <div
+                                ref={seekTrackRef}
+                                role="slider"
+                                tabIndex={currentTrack ? 0 : -1}
+                                data-testid="video-seek-bar"
                                 aria-label="동영상 진행 바"
-                                min={0}
-                                max={duration > 0 ? duration : 100}
-                                step={0.1}
-                                disabled={!currentTrack}
-                                value={duration > 0 ? Math.min(currentTime, duration) : 0}
-                                onChange={(e) => handleSeekChange(Number(e.target.value))}
-                                className="absolute inset-x-3 sm:inset-x-4 inset-y-0 w-[calc(100%-1.5rem)] sm:w-[calc(100%-2rem)] h-full opacity-0 cursor-pointer disabled:cursor-not-allowed"
-                            />
+                                aria-valuemin={0}
+                                aria-valuemax={Math.round(activeDuration)}
+                                aria-valuenow={Math.round(displayedTime)}
+                                aria-disabled={!currentTrack || activeDuration <= 0}
+                                onPointerDown={handleSeekPointerDown}
+                                onPointerMove={handleSeekPointerMove}
+                                onPointerUp={handleSeekPointerUp}
+                                onPointerCancel={handleSeekPointerCancel}
+                                onPointerLeave={() => {
+                                    if (!isScrubbingRef.current) setHoverInfo(null);
+                                }}
+                                onKeyDown={handleSeekKeyDown}
+                                className={`relative group h-6 flex items-center touch-none select-none ${
+                                    currentTrack && activeDuration > 0
+                                        ? 'cursor-pointer'
+                                        : 'cursor-not-allowed opacity-60'
+                                }`}
+                            >
+                                {/* 호버/드래그 시간 미리보기 툴팁 */}
+                                {hoverInfo && currentTrack && activeDuration > 0 && (
+                                    <div
+                                        className="pointer-events-none absolute -top-6 -translate-x-1/2 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-700 text-amber-300 font-mono text-[10px] font-extrabold shadow-lg whitespace-nowrap z-20"
+                                        style={{
+                                            left: `${Math.min(94, Math.max(6, hoverInfo.percent))}%`,
+                                        }}
+                                    >
+                                        {formatDuration(hoverInfo.time)}
+                                    </div>
+                                )}
+
+                                {/* 전체 트랙 */}
+                                <div className="relative w-full h-1.5 group-hover:h-2.5 bg-slate-800 rounded-full overflow-hidden transition-all">
+                                    {/* 버퍼링된 구간 표시 */}
+                                    <div
+                                        className="absolute inset-y-0 left-0 bg-slate-600/80 rounded-full transition-all duration-150"
+                                        style={{ width: `${bufferedPercent}%` }}
+                                    />
+                                    {/* 현재 재생 진행 게이지 */}
+                                    <div
+                                        className="relative h-full bg-gradient-to-r from-amber-500 via-orange-500 to-indigo-500 rounded-full transition-[width] duration-75"
+                                        style={{ width: `${progressPercent}%` }}
+                                    />
+                                </div>
+
+                                {/* 원형 시크 핸들 */}
+                                {currentTrack && activeDuration > 0 && (
+                                    <div
+                                        className={`pointer-events-none absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-amber-500 shadow-md transition-opacity ${
+                                            scrubTime !== null || hoverInfo
+                                                ? 'opacity-100 scale-110'
+                                                : 'opacity-0 group-hover:opacity-100'
+                                        }`}
+                                        style={{ left: `${progressPercent}%` }}
+                                    />
+                                )}
+                            </div>
                         </div>
 
                         {/* [윗줄 (1행)] 메인 재생·탐색 컨트롤 & 디지털 타임코드 */}
@@ -601,11 +741,11 @@ export const DriveVideoPlayerSection: React.FC = () => {
                             {/* 우측: 곰플레이어식 디지털 타임코드 표시창 */}
                             <div className="flex items-center gap-1.5 px-3 h-9 rounded-xl bg-slate-900 border border-slate-800 font-mono text-xs tabular-nums shrink-0">
                                 <span className="font-extrabold text-amber-400">
-                                    {formatDuration(currentTime)}
+                                    {formatDuration(displayedTime)}
                                 </span>
                                 <span className="text-slate-600">/</span>
                                 <span className="font-semibold text-slate-400">
-                                    {formatDuration(duration)}
+                                    {formatDuration(activeDuration)}
                                 </span>
                             </div>
                         </div>
