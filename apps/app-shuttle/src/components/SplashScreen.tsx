@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { ShieldCheck } from 'lucide-react';
+import { ShieldCheck, Sparkles } from 'lucide-react';
+import { preloadShuttleAssets, resolveShuttleAssetUrl } from '../utils/shuttleAssets';
 import { BannerSlot } from './BannerSlot';
 
 interface SplashScreenProps {
@@ -9,10 +10,13 @@ interface SplashScreenProps {
 export function SplashScreen({ onFinish }: SplashScreenProps) {
   const [progress, setProgress] = useState<number>(1);
   const [logoError, setLogoError] = useState<boolean>(false);
+  const [heroError, setHeroError] = useState<boolean>(false);
   const onFinishRef = useRef<() => void>(onFinish);
   onFinishRef.current = onFinish;
 
   useEffect(() => {
+    void preloadShuttleAssets();
+
     if (
       typeof window !== 'undefined' &&
       new URLSearchParams(window.location.search).get('nosplash') === 'true'
@@ -47,6 +51,8 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
     };
   }, []);
 
+  const heroSrc = resolveShuttleAssetUrl('splash-hero');
+
   return (
     <div
       role="status"
@@ -79,39 +85,34 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
         </div>
       </div>
 
-      {/* 중앙 베라 셔틀 오리지널 포드 엠블럼 & 1~100% 실시간 프로그레스 */}
+      {/* 중앙 베라 셔틀 일러스트 키 아트 & 1~100% 실시간 프로그레스 */}
       <div className="w-full max-w-sm flex flex-col items-center text-center my-auto shrink-0">
-        <div className="relative mb-5">
-          <div className="w-28 h-28 rounded-3xl bg-white border-2 border-[#EBE6DD] shadow-md flex items-center justify-center p-3 relative overflow-hidden">
-            <div className="absolute inset-0 bg-gradient-to-br from-[#FAF8F5] via-white to-[#F2EDE4] pointer-events-none" />
-            <svg
-              viewBox="0 0 96 96"
-              className="w-20 h-20 relative z-10 animate-soft-pulse"
-              aria-hidden="true"
-            >
-              {/* 웜 베이지 셔틀 광장 타일 */}
-              <rect x="8" y="10" width="80" height="76" rx="16" fill="#EAE4D8" stroke="#D9D1C3" strokeWidth="2" />
-              <line x1="8" y1="48" x2="88" y2="48" stroke="#FAF8F5" strokeWidth="2" strokeDasharray="5 4" />
-              {/* 스카이 시안 자율주행 셔틀 포드 */}
-              <rect x="16" y="18" width="38" height="24" rx="8" fill="#0891B2" stroke="#0E7490" strokeWidth="2" />
-              <rect x="44" y="21" width="7" height="18" rx="3" fill="#CFFAFE" />
-              <circle cx="29" cy="30" r="4.5" fill="#FFFFFF" />
-              {/* 로열 퍼플 미니 포드 */}
-              <rect x="52" y="54" width="26" height="22" rx="7" fill="#7C3AED" stroke="#5B21B6" strokeWidth="2" />
-              <polygon points="65,59 71,65 65,71 59,65" fill="#FFFFFF" />
-              {/* 에코 에메랄드 배차 화살표 */}
-              <path d="M22 65h18m0 0-5-5m5 5-5 5" stroke="#059669" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-            </svg>
+        <div className="relative mb-4 w-full max-w-[260px] animate-float-gentle">
+          <div className="w-full aspect-[4/3] rounded-3xl bg-white border-2 border-[#EBE6DD] shadow-lg overflow-hidden relative">
+            {!heroError ? (
+              <img
+                src={heroSrc}
+                alt="베라 셔틀 자율주행 터미널 일러스트"
+                className="w-full h-full object-cover"
+                onError={() => setHeroError(true)}
+              />
+            ) : (
+              <div className="w-full h-full bg-gradient-to-br from-[#FAF8F5] via-white to-[#EFEAE1] flex items-center justify-center">
+                <Sparkles className="w-10 h-10 text-cyan-600" />
+              </div>
+            )}
+            <div className="absolute inset-0 ring-1 ring-inset ring-black/5 rounded-3xl pointer-events-none" />
           </div>
-          <div className="absolute -bottom-2 -right-2 px-2.5 py-0.5 rounded-lg bg-amber-100 text-amber-900 font-black text-[10px] shadow-xs border border-amber-300">
-            VERA SHUTTLE
+          <div className="absolute -bottom-2.5 right-3 px-3 py-0.5 rounded-xl bg-amber-100 text-amber-900 font-black text-[10px] shadow-sm border border-amber-300 flex items-center gap-1">
+            <Sparkles className="w-3 h-3 text-amber-700" />
+            <span>VERA SHUTTLE</span>
           </div>
         </div>
 
-        <h1 className="text-2xl font-black text-[#2D2A26] tracking-tight mb-1.5">
+        <h1 className="text-2xl font-black text-[#2D2A26] tracking-tight mb-1">
           베라 셔틀
         </h1>
-        <p className="text-xs text-[#7A756D] font-semibold max-w-xs leading-relaxed mb-6">
+        <p className="text-xs text-[#7A756D] font-semibold max-w-xs leading-relaxed mb-5">
           4.0 슬롯 정류장에 자율주행 포드를 전략 배차하고<br />
           리무진 · 마이크로 카 · 미스터리 승객을 완주하세요
         </p>
@@ -119,19 +120,21 @@ export function SplashScreen({ onFinish }: SplashScreenProps) {
         {/* 1% -> 100% 실시간 프로그레스 바 */}
         <div className="w-full bg-white p-3.5 rounded-2xl border border-[#EBE6DD] shadow-xs">
           <div className="flex items-center justify-between text-xs font-bold text-[#7A756D] mb-2 px-0.5">
-            <span>배차 광장 &amp; 퍼즐 엔진 동기화 중...</span>
+            <span>2D 탑뷰 에셋 &amp; 배차 엔진 동기화 중...</span>
             <span className="text-indigo-700 font-mono font-black" data-testid="splash-progress">
               {progress}%
             </span>
           </div>
-          <div className="w-full h-3 bg-[#EFEAE1] rounded-full overflow-hidden p-0.5">
+          <div className="w-full h-3.5 bg-[#EFEAE1] rounded-full overflow-hidden p-0.5 relative">
             <div
-              className="h-full bg-gradient-to-r from-cyan-600 via-indigo-600 to-violet-600 rounded-full transition-all duration-75"
+              className="h-full bg-gradient-to-r from-cyan-600 via-indigo-600 to-violet-600 rounded-full transition-all duration-75 relative overflow-hidden"
               style={{ width: `${progress}%` }}
-            />
+            >
+              <div className="absolute inset-y-0 w-16 bg-white/30 blur-[2px] animate-shimmer" />
+            </div>
           </div>
           <div className="flex justify-between items-center text-[10px] text-[#8A847A] mt-2 px-0.5 font-medium">
-            <span>2D Top-Down HTML5 Canvas</span>
+            <span>Illustrated HTML5 Canvas</span>
             <span>Web Audio Ready</span>
           </div>
         </div>

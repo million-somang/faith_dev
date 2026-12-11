@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, Home, RotateCcw, Trophy } from 'lucide-react';
+import { AlertTriangle, ArrowRight, CheckCircle2, Home, RotateCcw, Star, Trophy } from 'lucide-react';
 import type { FailReason, GameStatus, ShuttleMode } from '../engine/types.js';
 
 interface ResultModalProps {
@@ -37,6 +37,7 @@ export function ResultModal({
   if (status === 'playing') return null;
 
   const isWon = status === 'won';
+  const earnedStars = !isWon ? 0 : remainingHalfSlots >= 5 ? 3 : remainingHalfSlots >= 2 ? 2 : 1;
   const failLabel =
     failReason === 'STATION_FULL'
       ? '정류장 슬롯이 가득 차 더 이상 출차할 수 없습니다.'
@@ -59,15 +60,42 @@ export function ResultModal({
           }`}
         />
 
-        <div
-          className={`mx-auto w-16 h-16 rounded-2xl border flex items-center justify-center ${
-            isWon
-              ? 'bg-emerald-50 border-emerald-200 text-emerald-600'
-              : 'bg-amber-50 border-amber-200 text-amber-600'
-          }`}
-        >
-          {isWon ? <Trophy className="w-8 h-8" /> : <AlertTriangle className="w-8 h-8" />}
-        </div>
+        {isWon ? (
+          <div className="flex flex-col items-center gap-2 pt-1">
+            <div className="flex items-end justify-center gap-2">
+              {[1, 2, 3].map((idx) => {
+                const active = idx <= earnedStars;
+                return (
+                  <div
+                    key={idx}
+                    style={{ animationDelay: `${(idx - 1) * 110}ms` }}
+                    className={`animate-star-pop rounded-2xl border flex items-center justify-center shadow-xs ${
+                      idx === 2 ? 'w-14 h-14 -translate-y-1.5' : 'w-11 h-11'
+                    } ${
+                      active
+                        ? 'bg-amber-50 border-amber-300 text-amber-500'
+                        : 'bg-[#F7F4EE] border-[#E5DDD0] text-[#CFC7B9]'
+                    }`}
+                  >
+                    <Star
+                      className={`${idx === 2 ? 'w-7 h-7' : 'w-5 h-5'} ${
+                        active ? 'fill-amber-400 text-amber-500' : ''
+                      }`}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+            <div className="inline-flex items-center gap-1 text-[10px] font-black text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
+              <Trophy className="w-3 h-3" />
+              <span>효율 등급 {earnedStars}★</span>
+            </div>
+          </div>
+        ) : (
+          <div className="mx-auto w-16 h-16 rounded-2xl border flex items-center justify-center bg-amber-50 border-amber-200 text-amber-600">
+            <AlertTriangle className="w-8 h-8" />
+          </div>
+        )}
 
         <div className="space-y-1">
           <span

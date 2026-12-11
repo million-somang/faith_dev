@@ -54,13 +54,58 @@ body.shuttle-immersive-lock {
     opacity: 1;
   }
   50% {
-    transform: scale(1.04);
-    opacity: 0.9;
+    transform: scale(1.03);
+    opacity: 0.94;
   }
 }
 
 .animate-soft-pulse {
-  animation: softPulse 2.2s infinite ease-in-out;
+  animation: softPulse 2.4s infinite ease-in-out;
+}
+
+@keyframes floatGentle {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-float-gentle {
+  animation: floatGentle 3.2s infinite ease-in-out;
+}
+
+@keyframes starPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-18deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.18) rotate(5deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-star-pop {
+  animation: starPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes shimmerSweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-shimmer {
+  animation: shimmerSweep 1.6s infinite linear;
 }
 
 @keyframes gestureBadgePop {
