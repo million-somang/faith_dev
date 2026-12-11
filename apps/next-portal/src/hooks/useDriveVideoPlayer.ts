@@ -180,11 +180,14 @@ export function useDriveVideoPlayer() {
     const [toastNotice, setToastNotice] = useState<string | null>(null);
     const [retryNonce, setRetryNonce] = useState<number>(0);
     const userWantsPlayRef = useRef<boolean>(false);
+    const lastUserPauseAtRef = useRef<number>(0);
     const isSeekingRef = useRef<boolean>(false);
     const seekTargetRef = useRef<number | null>(null);
     const seekBufferingTimerRef = useRef<number | null>(null);
     const seekSafetyTimerRef = useRef<number | null>(null);
     const isFullStageMountedRef = useRef<boolean>(false);
+    const isAudioOnlyModeRef = useRef<boolean>(isAudioOnlyMode);
+    const isCurrentRawAudioRef = useRef<boolean>(false);
     const pendingResumeTimeRef = useRef<number | null>(null);
     const lastKnownTimeRef = useRef<number>(0);
     const errorRetryCountRef = useRef<number>(0);
@@ -524,6 +527,14 @@ export function useDriveVideoPlayer() {
         if (!raw) return false;
         return isAudioMedia(raw.mimeType, raw.name);
     }, [playlist, currentIndex]);
+
+    useEffect(() => {
+        isAudioOnlyModeRef.current = isAudioOnlyMode;
+    }, [isAudioOnlyMode]);
+
+    useEffect(() => {
+        isCurrentRawAudioRef.current = isCurrentRawAudio;
+    }, [isCurrentRawAudio]);
 
     const useAudioStreamForCurrent = isAudioOnlyMode || !isFullStageMounted || isCurrentRawAudio;
 
@@ -1573,9 +1584,23 @@ export function useDriveVideoPlayer() {
     const togglePlayPause = useCallback(() => {
         const video = videoRef.current;
         if (!video || !currentTrack) return;
-        if (video.paused) {
+        const shouldPause = !video.paused || userWantsPlayRef.current || isPlaying;
+        if (shouldPause) {
+            lastUserPauseAtRef.current = Date.now();
+            clearResumeRetryTimers();
+            clearSeekTimers();
+            isSeekingRef.current = false;
+            seekTargetRef.current = null;
+            pendingResumeTimeRef.current = null;
+            userWantsPlayRef.current = false;
+            setIsPlaying(false);
+            setIsBuffering(false);
+            video.pause();
+        } else {
+            lastUserPauseAtRef.current = 0;
             playedTrackIdsRef.current.add(currentTrack.id);
             userWantsPlayRef.current = true;
+            setIsPlaying(true);
             setIsMiniBarDismissed(false);
             if (typeof window !== 'undefined') {
                 localStorage.setItem(STORAGE_KEYS.MINI_BAR_DISMISSED, 'false');
@@ -1586,18 +1611,16 @@ export function useDriveVideoPlayer() {
             ) {
                 void refreshDriveTokenSilently(true);
             }
-            video.play().catch(() => {
+            video.play().catch((err) => {
+                if (err instanceof Error && err.name === 'AbortError') return;
                 userWantsPlayRef.current = false;
                 setIsPlaying(false);
             });
-        } else {
-            clearResumeRetryTimers();
-            userWantsPlayRef.current = false;
-            video.pause();
         }
-    }, [currentTrack, clearResumeRetryTimers, refreshDriveTokenSilently]);
+    }, [currentTrack, isPlaying, clearResumeRetryTimers, clearSeekTimers, refreshDriveTokenSilently]);
 
     const stopPlayback = useCallback(() => {
+        lastUserPauseAtRef.current = Date.now();
         clearResumeRetryTimers();
         clearSeekTimers();
         isSeekingRef.current = false;
@@ -1615,9 +1638,11 @@ export function useDriveVideoPlayer() {
         const video = videoRef.current;
         if (video) {
             video.pause();
-            try {
-                video.currentTime = 0;
-            } catch (_) {}
+            if (video.readyState > 0 && video.currentTime > 0) {
+                try {
+                    video.currentTime = 0;
+                } catch (_) {}
+            }
         }
     }, [clearResumeRetryTimers, clearSeekTimers]);
 
@@ -1627,6 +1652,7 @@ export function useDriveVideoPlayer() {
             if (targetIndex < 0 || targetIndex >= list.length) return;
             clearResumeRetryTimers();
             clearSeekTimers();
+            lastUserPauseAtRef.current = 0;
             isSeekingRef.current = false;
             seekTargetRef.current = null;
             markTrackSwitching();
@@ -1644,6 +1670,7 @@ export function useDriveVideoPlayer() {
             currentIndexRef.current = targetIndex;
             setCurrentIndex(targetIndex);
             setCurrentTime(0);
+            setDuration(0);
             setBufferedEnd(0);
             setIsPlaying(true);
 
@@ -1721,6 +1748,7 @@ export function useDriveVideoPlayer() {
             playlist,
             isAudioOnlyMode,
             clearResumeRetryTimers,
+            clearSeekTimers,
             markTrackSwitching,
             getStreamUrlForTrack,
             refreshDriveTokenSilently,
@@ -1902,6 +1930,7 @@ export function useDriveVideoPlayer() {
 
             const shouldAutoPlay = Boolean(options?.autoPlay);
             if (shouldAutoPlay) {
+                lastUserPauseAtRef.current = 0;
                 if (currentTrack) {
                     playedTrackIdsRef.current.add(currentTrack.id);
                 }
@@ -1935,10 +1964,15 @@ export function useDriveVideoPlayer() {
                 isSeekingRef.current = true;
                 seekTargetRef.current = clamped;
                 setIsBuffering(true);
-                try {
-                    video.load();
-                } catch {
-                    // ignore load call exceptions
+                if (
+                    video.networkState === HTMLMediaElement.NETWORK_EMPTY ||
+                    video.networkState === HTMLMediaElement.NETWORK_IDLE
+                ) {
+                    try {
+                        video.load();
+                    } catch {
+                        // ignore load call exceptions
+                    }
                 }
                 if (shouldAutoPlay || userWantsPlayRef.current) {
                     video.play().catch((err) => {
@@ -1947,17 +1981,31 @@ export function useDriveVideoPlayer() {
                 }
                 if (typeof window !== 'undefined') {
                     seekSafetyTimerRef.current = window.setTimeout(() => {
+                        if (videoRef.current?.seeking) return;
                         isSeekingRef.current = false;
                         seekTargetRef.current = null;
                         setIsBuffering(false);
                         seekSafetyTimerRef.current = null;
-                    }, 3000);
+                    }, 8000);
                 }
                 return;
             }
 
+            let targetSeek = clamped;
+            if (video.seekable && video.seekable.length > 0) {
+                const seekableEnd = video.seekable.end(video.seekable.length - 1);
+                if (Number.isFinite(seekableEnd) && seekableEnd > 0) {
+                    targetSeek = Math.min(clamped, seekableEnd);
+                }
+                pendingResumeTimeRef.current = null;
+            } else if (video.seekable && video.seekable.length === 0 && clamped > 0.5) {
+                pendingResumeTimeRef.current = clamped;
+            }
+
             isSeekingRef.current = true;
-            seekTargetRef.current = clamped;
+            seekTargetRef.current = targetSeek;
+            lastKnownTimeRef.current = targetSeek;
+            setCurrentTime(targetSeek);
 
             if (typeof window !== 'undefined') {
                 seekBufferingTimerRef.current = window.setTimeout(() => {
@@ -1965,20 +2013,21 @@ export function useDriveVideoPlayer() {
                         setIsBuffering(true);
                     }
                     seekBufferingTimerRef.current = null;
-                }, 180);
+                }, 200);
 
                 seekSafetyTimerRef.current = window.setTimeout(() => {
+                    if (videoRef.current?.seeking) return;
                     isSeekingRef.current = false;
                     seekTargetRef.current = null;
                     setIsBuffering(false);
                     seekSafetyTimerRef.current = null;
-                }, 2500);
+                }, 8000);
             }
 
             try {
-                video.currentTime = clamped;
+                video.currentTime = targetSeek;
             } catch {
-                pendingResumeTimeRef.current = clamped;
+                pendingResumeTimeRef.current = targetSeek;
             }
 
             if ((shouldAutoPlay || userWantsPlayRef.current) && video.paused) {
@@ -2078,6 +2127,7 @@ export function useDriveVideoPlayer() {
         }
         setIsAudioOnlyMode((prev) => {
             const next = !prev;
+            isAudioOnlyModeRef.current = next;
             if (typeof window !== 'undefined') {
                 localStorage.setItem(STORAGE_KEYS.AUDIO_ONLY, String(next));
             }
@@ -2229,11 +2279,21 @@ export function useDriveVideoPlayer() {
                         resumeTarget,
                         Math.max(0, (mediaDuration || resumeTarget) - 0.25)
                     );
+                    clearSeekTimers();
                     isSeekingRef.current = true;
                     seekTargetRef.current = bounded;
                     media.currentTime = bounded;
                     lastKnownTimeRef.current = bounded;
                     setCurrentTime(bounded);
+                    if (typeof window !== 'undefined') {
+                        seekSafetyTimerRef.current = window.setTimeout(() => {
+                            if (videoRef.current?.seeking) return;
+                            isSeekingRef.current = false;
+                            seekTargetRef.current = null;
+                            setIsBuffering(false);
+                            seekSafetyTimerRef.current = null;
+                        }, 8000);
+                    }
                 } catch (_) {
                     isSeekingRef.current = false;
                     seekTargetRef.current = null;
@@ -2245,7 +2305,7 @@ export function useDriveVideoPlayer() {
                 setIsBuffering(false);
             }
 
-            if (userWantsPlayRef.current || isPlaying) {
+            if (userWantsPlayRef.current) {
                 media.play().catch((err) => {
                     // 다음 곡으로 넘어갈 때 src 변경으로 인한 AbortError는 정상 동작이므로 무시
                     if (err instanceof Error && err.name === 'AbortError') return;
@@ -2256,10 +2316,14 @@ export function useDriveVideoPlayer() {
                 });
             }
         },
-        [volume, isMuted, playbackRate, isPlaying, updateBufferedFromMedia]
+        [volume, isMuted, playbackRate, clearSeekTimers, updateBufferedFromMedia]
     );
 
-    const handleMediaSeeking = useCallback(() => {
+    const handleMediaSeeking = useCallback((e: React.SyntheticEvent<HTMLMediaElement>) => {
+        const media = e.currentTarget;
+        if (!userWantsPlayRef.current && !isSeekingRef.current && media.paused && media.currentTime === 0) {
+            return;
+        }
         isSeekingRef.current = true;
         if (typeof window !== 'undefined' && seekBufferingTimerRef.current === null) {
             seekBufferingTimerRef.current = window.setTimeout(() => {
@@ -2307,51 +2371,96 @@ export function useDriveVideoPlayer() {
         }
     }, []);
 
-    const handleMediaPlay = useCallback(() => {
-        clearResumeRetryTimers();
-        userWantsPlayRef.current = true;
-        setIsMiniBarDismissed(false);
-        if (typeof window !== 'undefined') {
-            localStorage.setItem(STORAGE_KEYS.MINI_BAR_DISMISSED, 'false');
-        }
-        setIsPlaying(true);
-        setPlayerError(null);
-
-        if (typeof navigator !== 'undefined') {
-            const navWithAudioSession = navigator as Navigator & {
-                audioSession?: { type: string };
-            };
-            if (navWithAudioSession.audioSession) {
-                try {
-                    navWithAudioSession.audioSession.type = 'playback';
-                } catch (_) {}
+    const handleMediaPlay = useCallback(
+        (e: React.SyntheticEvent<HTMLMediaElement>) => {
+            const media = e.currentTarget;
+            if (!userWantsPlayRef.current && Date.now() - lastUserPauseAtRef.current < 500) {
+                media.pause();
+                setIsPlaying(false);
+                return;
             }
-        }
-    }, [clearResumeRetryTimers]);
+            if (media.paused) return;
 
-    const handleMediaPlaying = useCallback(() => {
-        const activeItem = playlistRef.current[currentIndexRef.current];
-        if (activeItem) {
-            playedTrackIdsRef.current.add(activeItem.id);
-        }
-        errorRetryCountRef.current = 0;
-        consecutiveTrackSkipRef.current = 0;
-        setIsBuffering(false);
-        setPlayerError(null);
-    }, []);
+            clearResumeRetryTimers();
+            userWantsPlayRef.current = true;
+            setIsMiniBarDismissed(false);
+            if (typeof window !== 'undefined') {
+                localStorage.setItem(STORAGE_KEYS.MINI_BAR_DISMISSED, 'false');
+            }
+            setIsPlaying(true);
+            setPlayerError(null);
+
+            if (typeof navigator !== 'undefined') {
+                const navWithAudioSession = navigator as Navigator & {
+                    audioSession?: { type: string };
+                };
+                if (navWithAudioSession.audioSession) {
+                    try {
+                        navWithAudioSession.audioSession.type = 'playback';
+                    } catch (_) {}
+                }
+            }
+        },
+        [clearResumeRetryTimers]
+    );
+
+    const handleMediaPlaying = useCallback(
+        (e: React.SyntheticEvent<HTMLMediaElement>) => {
+            const activeItem = playlistRef.current[currentIndexRef.current];
+            if (activeItem) {
+                playedTrackIdsRef.current.add(activeItem.id);
+            }
+            if (isSeekingRef.current && !e.currentTarget.seeking) {
+                clearSeekTimers();
+                isSeekingRef.current = false;
+                seekTargetRef.current = null;
+            }
+            errorRetryCountRef.current = 0;
+            consecutiveTrackSkipRef.current = 0;
+            setIsBuffering(false);
+            setPlayerError(null);
+        },
+        [clearSeekTimers]
+    );
 
     // 백그라운드(화면 잠금)에서 다음 곡 MP4 헤더 로드 완료(canplay / loadeddata / canplaythrough) 시 즉시 재생 시작 보장
     const handleMediaCanPlay = useCallback(
         (e: React.SyntheticEvent<HTMLMediaElement>) => {
             const media = e.currentTarget;
+            if (
+                pendingResumeTimeRef.current !== null &&
+                media.readyState >= 2 &&
+                (!media.seekable || media.seekable.length > 0)
+            ) {
+                const resumeTarget = pendingResumeTimeRef.current;
+                pendingResumeTimeRef.current = null;
+                if (Math.abs(media.currentTime - resumeTarget) > 0.5) {
+                    const mediaDuration = Number.isFinite(media.duration) ? media.duration : 0;
+                    const bounded =
+                        mediaDuration > 0
+                            ? Math.min(resumeTarget, Math.max(0, mediaDuration - 0.25))
+                            : resumeTarget;
+                    try {
+                        clearSeekTimers();
+                        isSeekingRef.current = true;
+                        seekTargetRef.current = bounded;
+                        media.currentTime = bounded;
+                        lastKnownTimeRef.current = bounded;
+                        setCurrentTime(bounded);
+                    } catch {
+                        isSeekingRef.current = false;
+                        seekTargetRef.current = null;
+                    }
+                }
+            }
             setIsBuffering(false);
-            if ((userWantsPlayRef.current || isPlaying) && media.paused) {
+            if (userWantsPlayRef.current && media.paused) {
                 media.play().catch((err) => {
                     if (err instanceof Error && err.name === 'AbortError') return;
                 });
             }
         },
-        [isPlaying]
+        [clearSeekTimers]
     );
 
     const handleVideoEnded = useCallback(() => {
@@ -2401,7 +2510,7 @@ export function useDriveVideoPlayer() {
             }
             updateBufferedFromMedia(media);
 
-            if (!isSeekingRef.current) {
+            if (!isSeekingRef.current && !media.seeking) {
                 lastKnownTimeRef.current = t;
                 setCurrentTime(t);
             }
@@ -2581,6 +2690,11 @@ export function useDriveVideoPlayer() {
     const handleMediaPause = useCallback(
         (e: React.SyntheticEvent<HTMLMediaElement>) => {
             const media = e.currentTarget;
+            if (!userWantsPlayRef.current) {
+                setIsPlaying(false);
+                setIsBuffering(false);
+                return;
+            }
             if (media.ended || isSwitchingTrackRef.current) return;
 
             // 오디오 전용 MP4에서 오디오 트랙(soun)이 컨테이너 전체 길이(mvhd)보다 최대 1.5초 먼저 끝날 때 ended 대신 pause가 발생하는 경우 즉시 다음 곡으로 전환!
@@ -2649,7 +2763,7 @@ export function useDriveVideoPlayer() {
         isFullStageMountedRef.current = true;
         // 오디오 전용 모드이거나 음악 파일인 경우 전역 <audio>가 언마운트 없이 그대로 재생을 유지하므로
         // pendingResumeTimeRef를 덮어쓰지 않아 다음 곡 전환 시 시크 점프 오염을 원천 차단합니다.
-        if (!isAudioOnlyMode && !isCurrentRawAudio) {
+        if (!isAudioOnlyModeRef.current && !isCurrentRawAudioRef.current) {
             markTrackSwitching();
             if (videoRef.current && videoRef.current.currentTime > 0) {
                 pendingResumeTimeRef.current = videoRef.current.currentTime;
@@ -2674,11 +2788,11 @@ export function useDriveVideoPlayer() {
             }
         }
         setIsFullStageMounted(true);
-    }, [isAudioOnlyMode, isCurrentRawAudio, markTrackSwitching, clearResumeRetryTimers]);
+    }, [markTrackSwitching, clearResumeRetryTimers]);
 
     const unmountFullStage = useCallback(() => {
         isFullStageMountedRef.current = false;
-        if (!isAudioOnlyMode && !isCurrentRawAudio) {
+        if (!isAudioOnlyModeRef.current && !isCurrentRawAudioRef.current) {
             markTrackSwitching();
             if (videoRef.current && videoRef.current.currentTime > 0) {
                 pendingResumeTimeRef.current = videoRef.current.currentTime;
@@ -2709,26 +2823,33 @@ export function useDriveVideoPlayer() {
             videoRef.current.play().catch(() => {});
         }
         setIsFullStageMounted(false);
-    }, [isAudioOnlyMode, isCurrentRawAudio, markTrackSwitching, clearResumeRetryTimers]);
+    }, [markTrackSwitching, clearResumeRetryTimers]);
 
     const dismissMiniBar = useCallback(() => {
+        lastUserPauseAtRef.current = Date.now();
         clearResumeRetryTimers();
+        clearSeekTimers();
+        isSeekingRef.current = false;
+        seekTargetRef.current = null;
         userWantsPlayRef.current = false;
         pendingResumeTimeRef.current = null;
         lastKnownTimeRef.current = 0;
         setIsPlaying(false);
+        setIsBuffering(false);
         setCurrentTime(0);
         if (videoRef.current) {
             videoRef.current.pause();
-            try {
-                videoRef.current.currentTime = 0;
-            } catch (_) {}
+            if (videoRef.current.readyState > 0 && videoRef.current.currentTime > 0) {
+                try {
+                    videoRef.current.currentTime = 0;
+                } catch (_) {}
+            }
         }
         setIsMiniBarDismissed(true);
         if (typeof window !== 'undefined') {
             localStorage.setItem(STORAGE_KEYS.MINI_BAR_DISMISSED, 'true');
         }
-    }, [clearResumeRetryTimers]);
+    }, [clearResumeRetryTimers, clearSeekTimers]);
 
     // 화면 잠금(visibilitychange) 시 백그라운드 재생 보호
     useEffect(() => {
@@ -2790,7 +2911,7 @@ export function useDriveVideoPlayer() {
         video.muted = isMuted;
         video.playbackRate = playbackRate;
 
-        if ((isPlaying || userWantsPlayRef.current) && video.paused) {
+        if (userWantsPlayRef.current && video.paused) {
             video.play().catch((err) => {
                 // 다음 곡 전환 시 이전 스트림 로드가 취소되면서 발생하는 AbortError는 정상 동작이므로 무시
                 if (err instanceof Error && err.name === 'AbortError') return;
@@ -2799,6 +2920,8 @@ export function useDriveVideoPlayer() {
                 }
                 setIsPlaying(false);
             });
+        } else if (!userWantsPlayRef.current && !isPlaying && !video.paused) {
+            video.pause();
         }
     }, [
         currentTrack?.streamUrl,
@@ -2851,12 +2974,14 @@ export function useDriveVideoPlayer() {
         };
 
         safeSetHandler('play', () => {
+            lastUserPauseAtRef.current = 0;
             userWantsPlayRef.current = true;
             setIsPlaying(true);
             videoRef.current?.play().catch(() => {});
         });
 
         safeSetHandler('pause', () => {
+            lastUserPauseAtRef.current = Date.now();
             clearResumeRetryTimers();
             userWantsPlayRef.current = false;
             setIsPlaying(false);

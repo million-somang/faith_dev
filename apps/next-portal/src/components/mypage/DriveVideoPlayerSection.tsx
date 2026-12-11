@@ -115,6 +115,8 @@ export const DriveVideoPlayerSection: React.FC = () => {
     const localFileInputRef = useRef<HTMLInputElement | null>(null);
     const seekTrackRef = useRef<HTMLDivElement | null>(null);
     const isScrubbingRef = useRef<boolean>(false);
+    const scrubTimeRef = useRef<number | null>(null);
+    const lastPointerSeekAtRef = useRef<number>(0);
     const [scrubTime, setScrubTime] = useState<number | null>(null);
     const [hoverInfo, setHoverInfo] = useState<{ percent: number; time: number } | null>(null);
     const [clientIdDraft, setClientIdDraft] = useState<string>(googleClientId);
@@ -155,8 +157,15 @@ export const DriveVideoPlayerSection: React.FC = () => {
         };
     };
 
+    const commitSeek = (targetTime: number) => {
+        if (!Number.isFinite(targetTime)) return;
+        lastPointerSeekAtRef.current = Date.now();
+        handleSeekChange(targetTime, { autoPlay: true });
+    };
+
     const handleSeekPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
         if (!currentTrack || activeDuration <= 0) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
         try {
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -166,6 +175,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
         const computed = calcTimeFromClientX(e.clientX);
         if (!computed) return;
         isScrubbingRef.current = true;
+        scrubTimeRef.current = computed.time;
         setScrubTime(computed.time);
         setHoverInfo(computed);
     };
@@ -176,6 +186,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
         if (!computed) return;
         setHoverInfo(computed);
         if (isScrubbingRef.current) {
+            scrubTimeRef.current = computed.time;
             setScrubTime(computed.time);
         }
     };
@@ -189,10 +200,22 @@ export const DriveVideoPlayerSection: React.FC = () => {
         }
         isScrubbingRef.current = false;
         const computed = calcTimeFromClientX(e.clientX);
-        const targetTime = computed ? computed.time : scrubTime;
+        const targetTime = computed ? computed.time : scrubTimeRef.current;
+        scrubTimeRef.current = null;
         setScrubTime(null);
         if (targetTime !== null && Number.isFinite(targetTime)) {
-            handleSeekChange(targetTime, { autoPlay: true });
+            commitSeek(targetTime);
+        }
+    };
+
+    const handleSeekLostPointerCapture = () => {
+        if (!isScrubbingRef.current) return;
+        isScrubbingRef.current = false;
+        const targetTime = scrubTimeRef.current;
+        scrubTimeRef.current = null;
+        setScrubTime(null);
+        if (targetTime !== null && Number.isFinite(targetTime)) {
+            commitSeek(targetTime);
         }
     };
 
@@ -203,8 +226,20 @@ export const DriveVideoPlayerSection: React.FC = () => {
             // ignore
         }
         isScrubbingRef.current = false;
+        scrubTimeRef.current = null;
         setScrubTime(null);
         setHoverInfo(null);
+    };
+
+    const handleSeekClick = (e: React.MouseEvent<HTMLDivElement>) => {
+        if (!currentTrack || activeDuration <= 0) return;
+        if (isScrubbingRef.current || Date.now() - lastPointerSeekAtRef.current <= 250) {
+            return;
+        }
+        const computed = calcTimeFromClientX(e.clientX);
+        if (computed) {
+            commitSeek(computed.time);
+        }
     };
 
     const handleSeekKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
@@ -610,7 +645,9 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                 onPointerDown={handleSeekPointerDown}
                                 onPointerMove={handleSeekPointerMove}
                                 onPointerUp={handleSeekPointerUp}
+                                onLostPointerCapture={handleSeekLostPointerCapture}
                                 onPointerCancel={handleSeekPointerCancel}
+                                onClick={handleSeekClick}
                                 onPointerLeave={() => {
                                     if (!isScrubbingRef.current) setHoverInfo(null);
                                 }}

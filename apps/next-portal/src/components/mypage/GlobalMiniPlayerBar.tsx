@@ -28,6 +28,8 @@ export const GlobalMiniPlayerBar: React.FC = () => {
 
     const miniTrackRef = useRef<HTMLDivElement | null>(null);
     const isScrubbingRef = useRef<boolean>(false);
+    const scrubTimeRef = useRef<number | null>(null);
+    const lastPointerSeekAtRef = useRef<number>(0);
     const [scrubTime, setScrubTime] = useState<number | null>(null);
 
     if (
@@ -53,8 +55,15 @@ export const GlobalMiniPlayerBar: React.FC = () => {
         return ratio * activeDuration;
     };
 
+    const commitMiniSeek = (targetTime: number) => {
+        if (!Number.isFinite(targetTime)) return;
+        lastPointerSeekAtRef.current = Date.now();
+        handleSeekChange(targetTime, { autoPlay: true });
+    };
+
     const handleMiniSeekDown = (e: React.PointerEvent<HTMLDivElement>) => {
         if (activeDuration <= 0) return;
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
         e.preventDefault();
         try {
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -64,13 +73,17 @@ export const GlobalMiniPlayerBar: React.FC = () => {
         const t = calcMiniTimeFromClientX(e.clientX);
         if (t === null) return;
         isScrubbingRef.current = true;
+        scrubTimeRef.current = t;
         setScrubTime(t);
     };
 
     const handleMiniSeekMove = (e: React.PointerEvent<HTMLDivElement>) => {
         if (!isScrubbingRef.current) return;
         const t = calcMiniTimeFromClientX(e.clientX);
-        if (t !== null) setScrubTime(t);
+        if (t !== null) {
+            scrubTimeRef.current = t;
+            setScrubTime(t);
+        }
     };
 
     const handleMiniSeekUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -82,10 +95,33 @@ export const GlobalMiniPlayerBar: React.FC = () => {
         }
         isScrubbingRef.current = false;
         const computed = calcMiniTimeFromClientX(e.clientX);
-        const target = computed !== null ? computed : scrubTime;
+        const target = computed !== null ? computed : scrubTimeRef.current;
+        scrubTimeRef.current = null;
         setScrubTime(null);
         if (target !== null && Number.isFinite(target)) {
-            handleSeekChange(target, { autoPlay: true });
+            commitMiniSeek(target);
+        }
+    };
+
+    const handleMiniLostPointerCapture = () => {
+        if (!isScrubbingRef.current) return;
+        isScrubbingRef.current = false;
+        const target = scrubTimeRef.current;
+        scrubTimeRef.current = null;
+        setScrubTime(null);
+        if (target !== null && Number.isFinite(target)) {
+            commitMiniSeek(target);
+        }
+    };
+
+    const handleMiniSeekClick = (e: React.MouseEvent<HTMLDivElement>) => {
+        if (activeDuration <= 0) return;
+        if (isScrubbingRef.current || Date.now() - lastPointerSeekAtRef.current <= 250) {
+            return;
+        }
+        const t = calcMiniTimeFromClientX(e.clientX);
+        if (t !== null) {
+            commitMiniSeek(t);
         }
     };
 
@@ -109,10 +145,13 @@ export const GlobalMiniPlayerBar: React.FC = () => {
                         onPointerDown={handleMiniSeekDown}
                         onPointerMove={handleMiniSeekMove}
                         onPointerUp={handleMiniSeekUp}
+                        onLostPointerCapture={handleMiniLostPointerCapture}
                         onPointerCancel={() => {
                             isScrubbingRef.current = false;
+                            scrubTimeRef.current = null;
                             setScrubTime(null);
                         }}
+                        onClick={handleMiniSeekClick}
                         className="relative group h-2.5 bg-slate-800 w-full cursor-pointer touch-none select-none"
                     >
                         <div
