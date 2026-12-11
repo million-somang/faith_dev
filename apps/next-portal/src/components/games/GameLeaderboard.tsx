@@ -13,7 +13,7 @@ interface ScoreEntry {
     score?: number;
     email: string | null;
     created_at: string;
-    // 숫자야구 / 장기 / 서브마린 승패 전용 필드
+    // 숫자야구 / 장기 / 서브마린 / 셔틀 전용 필드
     teamName?: string;
     fleetName?: string;
     title?: string;
@@ -27,6 +27,11 @@ interface ScoreEntry {
     shutouts?: number;
     avgInnings?: number;
     tierRecords?: Record<string, JanggiTierCounts>;
+    remainingHalfSlots?: number;
+    remainingSlots?: number;
+    clearTimeMs?: number;
+    movesCount?: number;
+    efficiencyScore?: number;
 }
 
 interface GameLeaderboardProps {
@@ -55,7 +60,10 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
     const isBaseball = gameId === 'baseball';
     const isJanggi = gameId === 'janggi';
     const isSubmarine = gameId === 'submarine';
-    const targetUrl = apiUrl || (gameId ? `/api/games/${gameId}/leaderboard` : '');
+    const isShuttle = gameId === 'shuttle';
+    const targetUrl = isShuttle
+        ? (apiUrl && apiUrl.includes('mode=') ? apiUrl : '/api/games/shuttle/leaderboard?mode=daily&limit=10')
+        : (apiUrl || (gameId ? `/api/games/${gameId}/leaderboard` : ''));
 
     useEffect(() => {
         let cancelled = false;
@@ -101,10 +109,20 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
                         <i className="fas fa-chess-knight text-amber-500"></i>
                     ) : isSubmarine ? (
                         <i className="fas fa-water text-indigo-500"></i>
+                    ) : isShuttle ? (
+                        <i className="fas fa-van-shuttle text-amber-500"></i>
                     ) : (
                         <i className="fas fa-trophy text-amber-500"></i>
                     )}
-                    {isBaseball ? 'TOP TEAMS' : isJanggi ? '대국 다승 랭킹' : isSubmarine ? '제독 명예의 전당' : 'TOP PLAYERS'}
+                    {isBaseball
+                        ? 'TOP TEAMS'
+                        : isJanggi
+                        ? '대국 다승 랭킹'
+                        : isSubmarine
+                        ? '제독 명예의 전당'
+                        : isShuttle
+                        ? '일일 챌린지 · 효율 랭킹'
+                        : 'TOP PLAYERS'}
                 </h3>
                 {(isBaseball || isJanggi) && (
                     <span className="text-[10px] font-bold text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
@@ -114,6 +132,11 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
                 {isSubmarine && (
                     <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
                         레이팅·최소턴 순
+                    </span>
+                )}
+                {isShuttle && (
+                    <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
+                        잔여 슬롯·최단 시간 순
                     </span>
                 )}
             </div>
@@ -163,7 +186,8 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
 
                         const isJanggiEntry = isJanggi && (entry.wins !== undefined || !!entry.tierRecords);
                         const isSubmarineEntry = !isJanggiEntry && (isSubmarine || !!entry.fleetName);
-                        const isBaseballEntry = !isJanggiEntry && !isSubmarineEntry && (isBaseball || entry.wins !== undefined);
+                        const isShuttleEntry = !isJanggiEntry && !isSubmarineEntry && (isShuttle || entry.remainingHalfSlots !== undefined);
+                        const isBaseballEntry = !isJanggiEntry && !isSubmarineEntry && !isShuttleEntry && (isBaseball || entry.wins !== undefined);
 
                         return (
                             <div
@@ -241,6 +265,15 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
                                             </div>
                                             <div className="text-[10px] font-mono text-indigo-600 font-bold mt-0.5">
                                                 {(entry.bestTurns ?? 0) > 0 ? `${entry.bestTurns}턴 격침` : `승률 ${Number(entry.winRate || 0).toFixed(0)}%`}
+                                            </div>
+                                        </div>
+                                    ) : isShuttleEntry ? (
+                                        <div className="text-right flex flex-col items-end shrink-0 pl-2">
+                                            <div className="text-amber-700 font-mono font-extrabold text-sm leading-tight">
+                                                남은 슬롯 {((entry.remainingHalfSlots ?? 0) / 2).toFixed(1)}/4.0
+                                            </div>
+                                            <div className="text-[10px] font-mono text-slate-500 font-bold mt-0.5">
+                                                {((entry.clearTimeMs ?? 0) / 1000).toFixed(1)}초 · {entry.movesCount ?? 0}회
                                             </div>
                                         </div>
                                     ) : isBaseballEntry ? (

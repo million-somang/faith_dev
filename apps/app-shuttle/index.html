@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>베라 셔틀 (Vera Shuttle) - 자율주행 배차 퍼즐 게임 | VeraNex</title>
+  <meta name="description" content="4인승 일반 셔틀, 2칸 8인승 대형 리무진, 반 슬롯 2인승 마이크로 카를 전략적으로 출차시켜 승객을 태우는 VeraNex 오리지널 2D 탑뷰 배차 퍼즐 게임 베라 셔틀입니다." />
+  <link rel="canonical" href="https://veranex.app/app/shuttle/" />
+
+  <!-- PWA Manifest & App Icons -->
+  <link rel="manifest" href="/app/shuttle/manifest.json" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="베라 셔틀" />
+  <meta name="theme-color" content="#FAF8F5" />
+  <link rel="apple-touch-icon" href="https://veranex.app/logo-192.png" />
+  <link rel="icon" type="image/png" href="https://veranex.app/logo-192.png" />
+
+  <!-- Open Graph & Twitter -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="VeraNex" />
+  <meta property="og:title" content="베라 셔틀 (Vera Shuttle) - 자율주행 배차 퍼즐 | VeraNex" />
+  <meta property="og:description" content="대형 리무진, 마이크로 카, 미스터리(?) 승객, 일방통행과 버튼 게이트 기믹이 결합된 차세대 탑뷰 배차 퍼즐을 무료로 즐겨보세요." />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:url" content="https://veranex.app/app/shuttle/" />
+  <meta property="og:image" content="https://veranex.app/logo-512.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="베라 셔틀 (Vera Shuttle) - 자율주행 배차 퍼즐 | VeraNex" />
+  <meta name="twitter:description" content="4.0 슬롯 정류장을 지키는 전략 배차 퍼즐! 오늘의 출근길 일일 챌린지와 무한 스테이지에 도전하세요." />
+  <meta name="twitter:image" content="https://veranex.app/logo-512.png" />
+
+  <!-- Schema.org JSON-LD -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": ["SoftwareApplication", "Game"],
+        "name": "베라 셔틀 (Vera Shuttle)",
+        "applicationCategory": "GameApplication",
+        "genre": "Puzzle",
+        "operatingSystem": "All modern web browsers",
+        "url": "https://veranex.app/app/shuttle/",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "KRW"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "VeraNex",
+          "url": "https://veranex.app"
+        },
+        "description": "4인승 일반 셔틀, 2칸 8인승 대형 리무진, 반 슬롯 2인승 마이크로 카와 미스터리 승객(?), 일방통행 도로, 버튼-게이트 기믹을 결합한 2D 탑뷰 HTML5 Canvas 배차 퍼즐 게임입니다."
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "홈", "item": "https://veranex.app" },
+          { "@type": "ListItem", "position": 2, "name": "게임센터", "item": "https://veranex.app/game" },
+          { "@type": "ListItem", "position": 3, "name": "베라 셔틀", "item": "https://veranex.app/app/shuttle/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "베라 셔틀의 기본 플레이 방법은 무엇인가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "출차 광장(5x5 또는 6x6 격자)에서 출구까지 경로가 열린 자율주행 포드를 터치해 정류장(총 4.0 슬롯)으로 내보내세요. 정류장에 대기 중인 차량은 상단 승객 대기열 맨 앞 승객과 색상(및 기호)이 일치할 때 자동으로 탑승을 진행하며, 정원이 가득 차면 즉시 출발해 슬롯을 비워줍니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "대형 리무진과 마이크로 카는 일반 셔틀과 어떻게 다른가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "일반 셔틀은 1x1 크기·정원 4명·1.0 슬롯을 차지합니다. 대형 리무진은 광장에서 2칸(2x1 또는 1x2)을 차지하며 전면 방향으로 직진 출차해야 하지만, 한 번에 8명의 승객을 태우고도 정류장에서는 1.0 슬롯만 사용합니다. 마이크로 카는 정원 2명의 소형 포드로, 정류장 슬롯을 단 0.5칸(반 슬롯)만 차지해 두 대가 하나의 정류장 베이를 공유할 수 있습니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "물음표(?) 미스터리 승객과 버튼-차단기 타일은 어떻게 작동하나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "물음표(?) 미스터리 승객은 앞선 승객이 탑승해 자신이 대기열 맨 앞으로 이동할 때 실제 색상과 기호가 공개됩니다. 또한 도로 위의 버튼 스위치를 밟으며 차량이 출차하면 같은 색상의 차단기 게이트가 열려 막혀 있던 다른 차량의 탈출 경로가 확보됩니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "오늘의 출근길 일일 챌린지와 순위 기준은 무엇인가요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "오늘의 출근길 모드는 한국시간(KST) 자정 00:00 기준으로 매일 전 세계 모든 이용자에게 동일한 검증 완료 퍼즐 1판을 제공합니다. 로그인 회원은 클리어 시 정류장에 남은 여유 슬롯 수(많을수록 상위)와 클리어 소요 시간(짧을수록 상위)을 기준으로 공식 효율 랭킹에 기록됩니다. 비회원도 가입 없이 모든 모드를 즉시 플레이할 수 있습니다."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="bg-[#FAF8F5] text-[#2D2A26] antialiased select-none overflow-x-hidden">
+  <div id="root">
+    <!-- 검색엔진 및 AI 답변 엔진용 시맨틱 사전 렌더링 본문 (1,000자 이상) -->
+    <article class="sr-only" aria-hidden="true">
+      <h1>베라 셔틀 (Vera Shuttle) — 2D 탑뷰 자율주행 배차 퍼즐 게임</h1>
+      <p>
+        베라 셔틀(Vera Shuttle)은 VeraNex가 독자적으로 기획하고 개발한 2D 탑뷰 HTML5 Canvas 컬러 매칭 배차 퍼즐 미니게임입니다.
+        별도의 앱 설치나 회원가입 없이 PC와 모바일 브라우저에서 1초 만에 즉시 실행되며, 따뜻한 웜 베이지 뉴모피즘 디자인과 색각 이상자를 배려한 이중 기호(● 스카이 시안, ◆ 로열 퍼플, ▲ 에코 에메랄드, ■ 선샤인 앰버)를 적용해 누구나 직관적으로 즐길 수 있습니다.
+      </p>
+
+      <h2>핵심 게임 규칙과 4.0 슬롯 정류장 전략</h2>
+      <p>
+        플레이어는 5x5 또는 6x6 크기의 출차 광장에서 경로가 확보된 차량을 터치해 상단 정류장으로 출차시켜야 합니다.
+        정류장은 총 4.0 슬롯(8개의 반 슬롯 단위)의 제한된 공간을 제공합니다. 정류장에 도킹한 차량은 대기열 맨 앞 승객의 색상과 일치하면 자동으로 승객을 태우며,
+        정원을 모두 채우는 순간 플랫폼을 출발해 정류장 슬롯을 다시 비워줍니다. 만약 정류장이 가득 차 더 이상 출차할 수 없거나 광장 내 모든 차량의 탈출로가 막히면 배차 작전이 실패하게 되므로 정밀한 수순 계산이 핵심입니다.
+      </p>
+
+      <h2>베라 셔틀만의 3종 차량 규격 및 오리지널 도로 기믹</h2>
+      <h3>1. 차량 규격 다양화 (일반 셔틀 · 대형 리무진 · 마이크로 카)</h3>
+      <p>
+        일반 셔틀은 1x1 격자를 차지하며 4명의 승객을 수송하고 정류장 1.0 슬롯을 사용합니다.
+        대형 리무진은 광장에서 2칸(2x1 또는 1x2)을 차지하고 지정된 전면 화살표 방향으로만 직진 출차할 수 있는 대신, 무려 8명의 승객을 한 번에 태우면서도 정류장 점유율은 1.0 슬롯에 불과한 고효율 차량입니다.
+        마이크로 카는 정원 2명의 초소형 포드로 정류장 슬롯을 0.5칸만 차지하므로, 두 대의 마이크로 카를 하나의 정류장 베이에 나란히 짝지어 세우는 전략적 활용이 가능합니다.
+      </p>
+
+      <h3>2. 미스터리 승객(?)과 일방통행 · 버튼 게이트 타일</h3>
+      <p>
+        대기열 후반부에는 앞선 승객이 탑승하기 전까지 색상이 숨겨져 있는 물음표(?) 미스터리 승객이 등장해 긴장감과 예측의 재미를 더합니다.
+        모든 퍼즐은 결정론적 솔버 검증을 거쳐 무작위 추측 없이도 논리적으로 풀 수 있도록 보장됩니다.
+        또한 특정 화살표 방향으로만 진입·탈출할 수 있는 일방통행 도로 타일과, 차량이 주행 중 버튼 스위치를 밟아 작동시켜야 열리는 차단기 게이트 타일이 입체적인 퍼즐 해법을 만들어 냅니다.
+      </p>
+
+      <h2>무한 스테이지와 오늘의 출근길 일일 챌린지</h2>
+      <p>
+        단계별로 기믹이 확장되는 무한 스테이지 모드와 함께, 매일 한국시간 자정(00:00 KST)에 모든 플레이어에게 동일한 퍼즐 1판을 제공하는 오늘의 출근길 일일 챌린지를 지원합니다.
+        로그인 회원은 스테이지 클리어 시 남은 정류장 슬롯 수와 클리어 시간을 기준으로 최소 이동 효율 랭킹을 기록할 수 있으며, 비회원 역시 제한 없이 자유롭게 연습 및 도전을 즐길 수 있습니다.
+      </p>
+    </article>
+  </div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

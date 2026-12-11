@@ -10,8 +10,8 @@ const ALL_GENRES = [
     {
         id: 'mini',
         label: '미니게임',
-        subLabel: '무설치 11종 아케이드 · 보드 · 퍼즐',
-        badge: '11 GAMES',
+        subLabel: '무설치 12종 아케이드 · 보드 · 퍼즐',
+        badge: '12 GAMES',
         badgeClass: 'bg-violet-100 text-violet-700 border-violet-200',
         icon: 'fas fa-bolt',
         image: '/images/game/icon_genre_mini.png',
@@ -43,6 +43,7 @@ const ALL_GENRES = [
 ];
 
 const QUICK_HERO_GAMES = [
+    { label: '🚐 베라 셔틀', href: '/game/shuttle' },
     { label: '🎯 베라 서브마린', href: '/game/submarine' },
     { label: '🎱 당구 클럽', href: '/game/billiards' },
     { label: '✈️ 베라 플라이트', href: '/game/flight' },
@@ -452,6 +453,66 @@ function BilliardsThumb() {
     );
 }
 
+function ShuttleThumb() {
+    return (
+        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
+            <defs>
+                <linearGradient id="shuttlePlaza" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#FAF8F5" />
+                    <stop offset="100%" stopColor="#F2EDE4" />
+                </linearGradient>
+            </defs>
+            <rect width="320" height="120" fill="url(#shuttlePlaza)" />
+            {/* 상단 정류장 베이 & 승객 대기열 */}
+            <rect x="24" y="8" width="272" height="24" rx="8" fill="#FFFFFF" stroke="#E5DEC9" strokeWidth="1.2" />
+            <circle cx="42" cy="20" r="6.5" fill="#0891B2" />
+            <circle cx="42" cy="20" r="2.3" fill="#CFFAFE" />
+            <rect x="57" y="13.5" width="13" height="13" rx="3" fill="#7C3AED" transform="rotate(45 63.5 20)" />
+            <polygon points="84,13 91,26 77,26" fill="#059669" />
+            <rect x="99" y="13.5" width="13" height="13" rx="3" fill="#D97706" />
+            <rect x="122" y="12.5" width="16" height="15" rx="5" fill="#EAE4D8" stroke="#C8BFA8" strokeWidth="1" />
+            <text x="130" y="23.5" textAnchor="middle" fontSize="10" fontWeight="900" fill="#5C564D" fontFamily="sans-serif">?</text>
+            {/* 정류장 슬롯 표시 */}
+            <g transform="translate(158, 12)">
+                <rect x="0" y="0" width="28" height="16" rx="4" fill="#F7F4EE" stroke="#D8D0C1" strokeWidth="1" strokeDasharray="2 2" />
+                <rect x="34" y="0" width="28" height="16" rx="4" fill="#F7F4EE" stroke="#D8D0C1" strokeWidth="1" strokeDasharray="2 2" />
+                <rect x="68" y="0" width="28" height="16" rx="4" fill="#F7F4EE" stroke="#D8D0C1" strokeWidth="1" strokeDasharray="2 2" />
+                <rect x="102" y="0" width="28" height="16" rx="4" fill="#F7F4EE" stroke="#D8D0C1" strokeWidth="1" strokeDasharray="2 2" />
+                <rect x="2" y="2" width="24" height="12" rx="3" fill="#CFFAFE" stroke="#0891B2" strokeWidth="1" />
+                <rect x="36" y="2" width="11" height="12" rx="2.5" fill="#D1FAE5" stroke="#059669" strokeWidth="1" />
+            </g>
+            {/* 중앙 광장 그리드 */}
+            <g transform="translate(24, 38)">
+                <rect x="0" y="0" width="272" height="74" rx="10" fill="#EFEAE1" stroke="#DFD7C8" strokeWidth="1.2" />
+                <g stroke="#E2DACB" strokeWidth="1">
+                    <path d="M54 0V74M108 0V74M162 0V74M216 0V74M0 37H272" />
+                </g>
+                {/* 일방통행 & 버튼 타일 */}
+                <path d="M236 18 L250 18 M245 13 L250 18 L245 23" fill="none" stroke="#9C9283" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                <circle cx="135" cy="55" r="9" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.5" />
+                <circle cx="135" cy="55" r="4" fill="#D97706" />
+                {/* 4인승 일반 셔틀 (시안 1x1) */}
+                <rect x="8" y="6" width="38" height="25" rx="7" fill="#0891B2" stroke="#0E7490" strokeWidth="1.5" />
+                <rect x="13" y="10" width="28" height="9" rx="3" fill="#CFFAFE" opacity="0.9" />
+                <circle cx="27" cy="24" r="3.5" fill="#FFFFFF" />
+                {/* 2칸 8인승 대형 리무진 (퍼플 2x1) */}
+                <rect x="62" y="6" width="92" height="25" rx="8" fill="#7C3AED" stroke="#5B21B6" strokeWidth="1.5" />
+                <rect x="68" y="10" width="76" height="9" rx="3" fill="#EDE9FE" opacity="0.9" />
+                <polygon points="108,20 113,24.5 108,29 103,24.5" fill="#FFFFFF" />
+                <path d="M146 18.5 L151 18.5" stroke="#EDE9FE" strokeWidth="2" strokeLinecap="round" />
+                {/* 0.5슬롯 2인승 마이크로 포드 (에메랄드) */}
+                <rect x="172" y="43" width="32" height="25" rx="9" fill="#059669" stroke="#047857" strokeWidth="1.5" />
+                <rect x="177" y="47" width="22" height="8" rx="3" fill="#D1FAE5" opacity="0.95" />
+                <polygon points="188,57 192,64 184,64" fill="#FFFFFF" />
+                {/* 앰버 일반 셔틀 */}
+                <rect x="16" y="43" width="38" height="25" rx="7" fill="#D97706" stroke="#B45309" strokeWidth="1.5" />
+                <rect x="21" y="47" width="28" height="9" rx="3" fill="#FEF3C7" opacity="0.9" />
+                <rect x="32" y="59" width="6" height="6" rx="1" fill="#FFFFFF" />
+            </g>
+        </svg>
+    );
+}
+
 function SubmarineThumb() {
     return (
         <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
@@ -532,7 +593,7 @@ export default function GamePage() {
                                     ? '소장 ROM 파일 드래그 앤 드롭으로 브라우저에서 즉시 실행하세요.'
                                     : activeGenre === 'online'
                                     ? '실시간 대기실 매칭과 1:1 오목 대국, 온라인 파티 던전 RPG를 즐겨보세요.'
-                                    : '서브마린 · 당구 클럽 · 플라이트 · 장기 · 숫자야구 · 오목 · 베라 팝 · 프리셀 · 스도쿠 · 2048'}
+                                    : '베라 셔틀 · 서브마린 · 당구 클럽 · 플라이트 · 장기 · 숫자야구 · 오목 · 베라 팝 · 프리셀 · 스도쿠 · 2048'}
                             </p>
                         </div>
 
@@ -647,6 +708,45 @@ export default function GamePage() {
 
                 {activeGenre === 'mini' ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                        {/* 0-V. 베라 셔틀 (자율주행 포드 배차 퍼즐) */}
+                        <div
+                            onClick={() => router.push('/game/shuttle')}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    router.push('/game/shuttle');
+                                }
+                            }}
+                            className="bg-white border-2 text-left border-amber-200 rounded-2xl overflow-hidden hover:border-amber-400 hover:shadow-xl transition-all group relative cursor-pointer flex flex-col justify-between"
+                        >
+                            <div className="absolute top-3 right-3 z-10 bg-gradient-to-r from-amber-500 via-orange-500 to-teal-600 text-white text-[11px] font-black px-2.5 py-0.5 rounded-full shadow-md animate-pulse">
+                                오늘의 출근길
+                            </div>
+                            <div>
+                                <div className="overflow-hidden bg-[#FAF8F5]"><ShuttleThumb /></div>
+                                <div className="p-4 sm:p-5 pb-2">
+                                    <h3 className="font-black text-base sm:text-xl text-amber-900 mb-1 group-hover:text-amber-700 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
+                                        <span className="truncate whitespace-nowrap">Vera Shuttle (베라 셔틀)</span>
+                                        <span className="text-[11px] sm:text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-md font-bold shrink-0 whitespace-nowrap">배차 퍼즐</span>
+                                    </h3>
+                                    <p className="text-slate-500 text-xs leading-relaxed">4인 셔틀·8인 리무진·0.5슬롯 마이크로 포드를 출차시켜 승객을 탑승시키는 2D 탑뷰 배차 퍼즐! 미스터리(?) 게스트와 매일 자정 오늘의 출근길에 도전하세요.</p>
+                                </div>
+                            </div>
+                            <div className="p-4 sm:p-5 pt-0">
+                                <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs mt-2">
+                                    <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg bg-amber-600 group-hover:bg-amber-500 text-white font-bold transition-all shadow-sm">
+                                        <i className="fas fa-book-open text-[10px]"></i>
+                                        안내 보고 시작하기
+                                    </span>
+                                    <span className="text-amber-700 font-bold group-hover:underline flex items-center gap-1 whitespace-nowrap shrink-0">
+                                        규칙 & 공략 가이드 →
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
                         {/* 0-S. 베라 서브마린 (종이 좌표 해전) */}
                         <div
                             onClick={() => router.push('/game/submarine')}
@@ -1193,6 +1293,15 @@ export default function GamePage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <Link href="/game/shuttle" className="block bg-slate-50 hover:bg-amber-50/50 p-5 rounded-2xl border border-amber-200/80 transition-colors space-y-2 group">
+                        <h3 className="font-bold text-slate-900 group-hover:text-amber-700 text-sm sm:text-base flex items-center gap-2">
+                            <i className="fas fa-van-shuttle text-amber-600"></i> 베라 셔틀 (Vera Shuttle)
+                        </h3>
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                            4인승 일반 셔틀, 2칸 8인승 리무진, 0.5슬롯 마이크로 포드를 출차시켜 승객을 탑승시키는 배차 퍼즐입니다. 미스터리(?) 승객과 일방통행·게이트 기믹을 넘어 오늘의 출근길 랭킹에 도전하세요.
+                        </p>
+                    </Link>
+
                     <Link href="/game/submarine" className="block bg-slate-50 hover:bg-indigo-50/50 p-5 rounded-2xl border border-indigo-200/80 transition-colors space-y-2 group">
                         <h3 className="font-bold text-slate-900 group-hover:text-indigo-700 text-sm sm:text-base flex items-center gap-2">
                             <i className="fas fa-crosshairs text-indigo-600"></i> 베라 서브마린 (Vera Submarine)

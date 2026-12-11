@@ -241,4 +241,22 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         appName: 'app-submarine',
         leaderboardUrl: '/api/games/submarine/leaderboard',
     },
+    shuttle: {
+        label: '베라 셔틀 (Vera Shuttle)',
+        icon: 'fas fa-van-shuttle',
+        gradient: 'from-amber-500 via-orange-500 to-teal-600',
+        buttonGradient: 'from-amber-500 via-orange-500 to-teal-600 hover:from-amber-600 hover:to-teal-700',
+        tagline: '자율주행 포드 컬러 매칭 배차 퍼즐 & 매일 자정 오늘의 출근길 챌린지!',
+        description: '4인승 일반 셔틀, 2칸 8인승 대형 리무진, 0.5슬롯 2인승 마이크로 포드를 격자에서 출차시켜 같은 색 승객을 탑승시키는 2D 탑뷰 배차 퍼즐입니다. 미스터리(?) 게스트, 일방통행 차선, 버튼·게이트 차단기 기믹과 매일 자정 KST 갱신되는 오늘의 출근길 일일 챌린지를 무설치로 즐기세요.',
+        controls: [
+            { keys: '포드 터치 / 클릭', desc: '출차 경로가 열린 자율주행 포드를 정류장 슬롯(최대 4.0)으로 출차' },
+            { keys: '차량 규격 3종', desc: '일반 셔틀(1×1 · 4인 · 1.0슬롯), 대형 리무진(2칸 · 8인 · 1.0슬롯), 마이크로(1×1 · 2인 · 0.5슬롯)' },
+            { keys: '미스터리(?) 승객', desc: '앞 승객이 모두 탑승해 맨 앞에 설 때까지 색상이 가려진 대기 게스트' },
+            { keys: '도로 · 게이트 기믹', desc: '화살표 일방통행 차선 준수 및 버튼 타일 통과로 잠긴 게이트 개방' },
+            { keys: '오늘의 출근길 (Daily)', desc: '매일 KST 자정 동일 시드로 열리는 일일 챌린지 및 잔여 슬롯·최단 시간 랭킹' },
+        ],
+        appUrl: '/app/shuttle/',
+        appName: 'app-shuttle',
+        leaderboardUrl: '/api/games/shuttle/leaderboard?mode=daily&limit=10',
+    },
 };

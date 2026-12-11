@@ -145,6 +145,17 @@ export const PORTAL_MENU_CATALOG: LauncherCatalogItem[] = [
 
 export const PORTAL_GAME_CATALOG: LauncherCatalogItem[] = [
     {
+        catalogKey: 'game:shuttle',
+        source: 'game',
+        name: '베라 셔틀',
+        description: '자율주행 포드 컬러 매칭 배차 퍼즐 & 오늘의 출근길',
+        categoryLabel: '게임',
+        url: '/game/shuttle',
+        iconType: 'emoji',
+        iconValue: '🚐',
+        iconColor: 'amber',
+    },
+    {
         catalogKey: 'game:submarine',
         source: 'game',
         name: '베라 서브마린',
