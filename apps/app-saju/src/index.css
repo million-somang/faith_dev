@@ -8,15 +8,29 @@
 }
 
 /* ========================================
-   VERA Fortune — Toss-style Clean White Theme
-   밝고 단아한 화이트 & 크림 한지 에디토리얼 디자인 테마
+   VERA Saju — Honcheoni Hybrid System
+   Astryx Semantic Tokens + 천문 남색·금박·백자 한지
    ======================================== */
 
 :root {
-  --light-bg: #FAF9F6;
-  --card-bg: #FFFFFF;
-  --accent-color: #4f46e5;
+  --saju-bg: #F8F7F4;
+  --saju-surface: #FFFFFF;
+  --saju-surface-muted: #F2EFE8;
+  --saju-navy: #0E1629;
+  --saju-navy-soft: #17233E;
+  --saju-gold: #C9A24D;
+  --saju-gold-bright: #E5C77B;
+  --saju-border: #E6E2D8;
+
+  /* 정제된 전통 오행 5원색 */
+  --elem-wood: #1E6B52;
+  --elem-fire: #C84B31;
+  --elem-earth: #B5832F;
+  --elem-metal: #5B6B7C;
+  --elem-water: #1D4E89;
+
   --font-main: 'Pretendard Variable', 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-serif-saju: 'Gowun Batang', Georgia, 'Times New Roman', serif;
 }
 
 html, body, #root {
@@ -24,34 +38,27 @@ html, body, #root {
   margin: 0;
   padding: 0;
   font-family: var(--font-main);
-  background-color: var(--light-bg);
-  background: #FAF9F6;
-  color: #1e293b;
+  background-color: var(--saju-bg);
+  color: #161B26;
   overflow-x: hidden;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* --- 화이트 클린 카드 --- */
-.glass-card {
-  background: #ffffff;
-  border: 1px solid rgba(226, 232, 240, 0.9);
-  border-radius: 20px;
-  box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.05);
-  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+.font-saju-serif {
+  font-family: var(--font-serif-saju);
 }
 
-.glass-card-hover:hover {
-  transform: translateY(-2px);
-  border-color: #cbd5e1;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08);
-}
-
-/* --- 3D 카드 뒤집기 애니메이션 --- */
+/* --- 3D 스프링 플립 카드 --- */
 .perspective-1000 {
   perspective: 1000px;
 }
 
 .preserve-3d {
   transform-style: preserve-3d;
+}
+
+.saju-flip-inner {
+  transition: transform 0.62s cubic-bezier(0.34, 1.45, 0.64, 1);
 }
 
 .backface-hidden {
@@ -63,102 +70,49 @@ html, body, #root {
   transform: rotateY(180deg);
 }
 
-/* --- 화이트 로딩 스크린 --- */
-.loading-screen-dark, .loading-screen-light {
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  flex: 1;
-  width: 100%;
-  height: 100vh !important;
-  background: #FAF9F6;
-  animation: fadeIn 0.4s ease-out;
-  box-sizing: border-box;
-  overflow: hidden !important;
+/* --- Aceternity 스타일 일주(日柱) 금박 보더 빔 --- */
+@keyframes borderBeamPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 1.5px rgba(201, 162, 77, 0.78), 0 8px 20px -6px rgba(201, 162, 77, 0.4);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(229, 199, 123, 0.95), 0 10px 26px -4px rgba(201, 162, 77, 0.62);
+  }
 }
 
-.loading-body-dark, .loading-body-light {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  flex: 1;
-  padding: 2rem;
-  width: 100%;
-  box-sizing: border-box;
-  gap: 1.5rem;
+.saju-border-beam {
+  animation: borderBeamPulse 2.8s ease-in-out infinite;
 }
 
-/* 로딩 원 */
-.loading-icon-glow {
-  width: 120px;
-  height: 120px;
-  background: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
-  margin-bottom: 1rem;
-  animation: loadingFloat 3s ease-in-out infinite;
-  padding: 20px;
-  box-sizing: border-box;
+/* --- 스크롤바 정돈 --- */
+.custom-scrollbar::-webkit-scrollbar {
+  width: 4px;
 }
 
-.loading-logo-spin {
-  font-size: 3.5rem;
-  color: #4f46e5;
-  animation: spinSlow 10s linear infinite;
+.custom-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
 }
 
-.loading-title-dark, .loading-title-light {
-  font-size: 1.5rem;
-  font-weight: 800;
-  color: #0f172a;
-  margin: 0;
-  letter-spacing: -0.03em;
-  text-align: center;
+.custom-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
 }
 
-.loading-subtitle-dark, .loading-subtitle-light {
-  font-size: 0.9rem;
-  font-weight: 500;
-  color: #64748b;
-  margin: 0;
-  text-align: center;
-}
-
-.loading-spinner-dark, .loading-spinner-light {
-  display: flex;
-  gap: 8px;
-}
-
-.spinner-dot-dark, .spinner-dot-light {
-  width: 8px;
-  height: 8px;
-  background: #4f46e5;
-  border-radius: 50%;
-  animation: dotBounce 1.2s ease-in-out infinite;
-}
-
-.spinner-dot-dark:nth-child(2), .spinner-dot-light:nth-child(2) { animation-delay: 0.15s; }
-.spinner-dot-dark:nth-child(3), .spinner-dot-light:nth-child(3) { animation-delay: 0.3s; }
-
-/* 애니메이션 */
+/* --- 애니메이션 --- */
 @keyframes fadeIn {
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-@keyframes loadingFloat {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-6px); }
+@keyframes ballPop {
+  0% { opacity: 0; transform: scale(0.4) translateY(8px); }
+  70% { opacity: 1; transform: scale(1.12) translateY(-2px); }
+  100% { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-@keyframes dotBounce {
-  0%, 100% { transform: translateY(0); opacity: 0.4; }
-  50% { transform: translateY(-6px); opacity: 1; }
+@keyframes bounceSubtle {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2.5px); }
 }
 
 @keyframes spinSlow {
@@ -166,33 +120,18 @@ html, body, #root {
   100% { transform: rotate(360deg); }
 }
 
-@keyframes dosaBounce {
-  0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-4px); }
+.animate-fade-in {
+  animation: fadeIn 0.36s ease-out both;
 }
 
-@keyframes floatCloud {
-  0%, 100% { transform: translateY(0px) scale(1); }
-  50% { transform: translateY(-3px) scale(1.03); }
-}
-
-@keyframes bounceSubtle {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-3px); }
-}
-
-.animate-dosa-bounce {
-  animation: dosaBounce 3.2s ease-in-out infinite;
-}
-
-.animate-float-cloud {
-  animation: floatCloud 4s ease-in-out infinite;
-}
-
-.animate-spin-slow {
-  animation: spinSlow 12s linear infinite;
+.saju-ball-pop {
+  animation: ballPop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 .animate-bounce-subtle {
-  animation: bounceSubtle 2.5s ease-in-out infinite;
+  animation: bounceSubtle 2.6s ease-in-out infinite;
+}
+
+.animate-spin-slow {
+  animation: spinSlow 14s linear infinite;
 }

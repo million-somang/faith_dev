@@ -1,5 +1,14 @@
 import React from 'react';
 import type { Metadata } from 'next';
+import { Gowun_Batang } from 'next/font/google';
+
+const gowunBatang = Gowun_Batang({
+  weight: ['400', '700'],
+  subsets: ['latin'],
+  preload: false,
+  display: 'swap',
+  variable: '--font-gowun-batang',
+});
 
 export const metadata: Metadata = {
   title: '정통 만세력 & 무료 사주팔자 풀이 - 사주 4주 8자 · 오행 밸런스 · 궁합 분석',
@@ -30,5 +39,5 @@ export const metadata: Metadata = {
 };
 
 export default function SajuLayout({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
+  return <div className={gowunBatang.variable}>{children}</div>;
 }
