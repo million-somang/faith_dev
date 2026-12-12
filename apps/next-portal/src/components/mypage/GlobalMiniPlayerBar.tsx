@@ -129,7 +129,7 @@ export const GlobalMiniPlayerBar: React.FC = () => {
         <div
             role="region"
             aria-label="전역 미니 미디어 플레이어"
-            className="fixed bottom-16 md:bottom-4 left-0 right-0 z-40 pointer-events-none"
+            className="fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px)+8px)] min-[1025px]:bottom-4 left-0 right-0 z-[55] pointer-events-none"
         >
             <div className="max-w-6xl mx-auto px-3 sm:px-4 w-full">
                 <div className="pointer-events-auto bg-slate-900/95 backdrop-blur-md text-white rounded-2xl border border-slate-700/90 shadow-2xl overflow-hidden">
@@ -152,7 +152,7 @@ export const GlobalMiniPlayerBar: React.FC = () => {
                             setScrubTime(null);
                         }}
                         onClick={handleMiniSeekClick}
-                        className="relative group h-2.5 bg-slate-800 w-full cursor-pointer touch-none select-none"
+                        className="relative group h-3.5 bg-slate-800 w-full cursor-pointer touch-none select-none"
                     >
                         <div
                             className="h-full bg-gradient-to-r from-indigo-500 via-violet-500 to-amber-400 transition-[width] duration-75"

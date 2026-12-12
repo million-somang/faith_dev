@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import {
     formatDuration,
     formatFileSize,
@@ -66,6 +66,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
         isFullscreen,
         isAudioOnlyMode,
         isPipActive,
+        isFullStageMounted,
         mountFullStage,
         unmountFullStage,
         isBuffering,
@@ -105,7 +106,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
         clearPlaylist,
     } = useDrivePlayerContext();
 
-    useEffect(() => {
+    useLayoutEffect(() => {
         mountFullStage();
         return () => {
             unmountFullStage();
@@ -404,7 +405,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
                     }`}
                 >
                     {/* 상단 현재 재생 중인 파일 헤더 바 */}
-                    <div className="px-4 sm:px-5 py-3 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-3">
+                    <div className="px-4 sm:px-5 py-3 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
                         <div className="flex items-center gap-2.5 min-w-0">
                             <span className="px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/30 text-indigo-300 text-[10px] font-black shrink-0">
                                 {currentTrack
@@ -448,8 +449,8 @@ export const DriveVideoPlayerSection: React.FC = () => {
 
                     {/* 중앙 비디오 / 백그라운드 오디오 렌더링 영역 */}
                     <div
-                        className={`relative bg-black flex items-center justify-center select-none ${
-                            isFullscreen ? 'flex-1 min-h-0' : 'aspect-video w-full'
+                        className={`relative bg-black flex items-center justify-center select-none overflow-hidden ${
+                            isFullscreen ? 'flex-1 min-h-0' : 'aspect-video w-full max-h-[60vh] lg:max-h-[65vh]'
                         }`}
                     >
                         {currentTrack ? (
@@ -512,7 +513,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                             </div>
                                         )}
                                     </div>
-                                ) : (
+                                ) : isFullStageMounted ? (
                                     <video
                                         ref={videoRef}
                                         src={currentTrack.streamUrl}
@@ -538,6 +539,8 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                         onEnded={handleVideoEnded}
                                         onError={handleMediaError}
                                     />
+                                ) : (
+                                    <div className="w-full h-full bg-black" />
                                 )}
 
                                 {/* 버퍼링 로딩 스피너 */}
@@ -629,7 +632,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
                     </div>
 
                     {/* ─── 곰플레이어(GOM Player) 스타일 2단 정렬 컨트롤 데크 (윗줄: 재생 컨트롤 / 아랫줄: 옵션·볼륨) ─── */}
-                    <div className="bg-slate-950 border-t border-slate-800/90 select-none">
+                    <div className="bg-slate-950 border-t border-slate-800/90 select-none shrink-0">
                         {/* [상단 시크바] 클릭·드래그 정밀 포인터 시크바 + 시간 미리보기 */}
                         <div className="px-3 sm:px-4 pt-2">
                             <div
@@ -699,7 +702,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
                         </div>
 
                         {/* [윗줄 (1행)] 메인 재생·탐색 컨트롤 & 디지털 타임코드 */}
-                        <div className="px-3 sm:px-4 py-2.5 flex items-center justify-between gap-2">
+                        <div className="px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
                             {/* 좌측: 이전 / -10초 / 재생·일시정지 / 정지 / +10초 / 다음 */}
                             <div className="flex items-center gap-1 sm:gap-1.5">
                                 <button

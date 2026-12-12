@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useLayoutEffect, useRef } from 'react';
+import React, { createContext, useContext, useLayoutEffect } from 'react';
 import { useDriveVideoPlayer } from '@/hooks/useDriveVideoPlayer';
 
 export type DrivePlayerContextValue = ReturnType<typeof useDriveVideoPlayer>;
@@ -9,10 +9,9 @@ const DrivePlayerContext = createContext<DrivePlayerContextValue | null>(null);
 
 export const DrivePlayerProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
     const player = useDriveVideoPlayer();
-    const globalAudioRef = useRef<HTMLAudioElement | null>(null);
 
     const {
-        videoRef,
+        audioRef,
         currentTrack,
         isPlaying,
         isAudioOnlyMode,
@@ -40,26 +39,11 @@ export const DrivePlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
         Boolean(currentTrack) &&
         (isAudioOnlyMode || isCurrentTrackAudio || !isFullStageMounted);
 
-    const attachGlobalAudioRef = useCallback(
-        (el: HTMLAudioElement | null) => {
-            globalAudioRef.current = el;
-            if (shouldRenderGlobalAudio) {
-                (videoRef as React.MutableRefObject<HTMLMediaElement | null>).current = el;
-            }
-        },
-        [shouldRenderGlobalAudio, videoRef]
-    );
-
     useLayoutEffect(() => {
-        const audio = globalAudioRef.current;
-        if (!audio) return;
+        const audio = audioRef.current;
+        if (!audio || shouldRenderGlobalAudio) return;
 
-        if (shouldRenderGlobalAudio) {
-            (videoRef as React.MutableRefObject<HTMLMediaElement | null>).current = audio;
-            return;
-        }
-
-        // 비디오 모드로 전환될 때 기존 <audio> 요소에서 src만 제거하면 HTML5 스펙상 기존 스트림이 계속 재생되므로
+        // 비디오 모드로 전환될 때 <audio>에서 src만 제거하면 HTML5 스펙상 기존 스트림이 계속 재생되므로
         // 명시적으로 pause() 및 src 제거 + load()로 백그라운드 좀비 재생을 즉시 종료합니다.
         if (!audio.paused) {
             audio.pause();
@@ -72,14 +56,14 @@ export const DrivePlayerProvider: React.FC<{ children: React.ReactNode }> = ({ c
                 // ignore load abort exceptions
             }
         }
-    }, [shouldRenderGlobalAudio, videoRef]);
+    }, [shouldRenderGlobalAudio, audioRef]);
 
     return (
         <DrivePlayerContext.Provider value={player}>
             {children}
             {Boolean(currentTrack) && currentTrack && (
                 <audio
-                    ref={attachGlobalAudioRef}
+                    ref={audioRef}
                     src={shouldRenderGlobalAudio ? currentTrack.streamUrl : undefined}
                     playsInline
                     preload={shouldRenderGlobalAudio ? (isPlaying ? 'auto' : 'metadata') : 'none'}

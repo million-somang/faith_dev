@@ -78,8 +78,8 @@ export const VeraMascotWidget: React.FC = () => {
     );
 
     const positionClass = isMiniPlayerVisible
-        ? 'bottom-[138px] md:bottom-24'
-        : 'bottom-[74px] md:bottom-6';
+        ? 'bottom-[158px] min-[1025px]:bottom-[104px]'
+        : 'bottom-[74px] min-[1025px]:bottom-6';
 
     const handleSelectCharacter = (character: MascotCharacter) => {
         if (isSaving || character === activeCharacter) return;
