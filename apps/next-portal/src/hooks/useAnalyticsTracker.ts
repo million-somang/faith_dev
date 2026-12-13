@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 
 export interface PageViewPayload {
@@ -136,7 +136,6 @@ function sendAnalyticsRequest(endpoint: string, payload: PageViewPayload | Durat
 
 export function useAnalyticsTracker(): void {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
   const { user } = useAuth();
 
   const currentPathRef = useRef<string>('');
@@ -180,7 +179,7 @@ export function useAnalyticsTracker(): void {
     const sessionId = getSessionId();
     if (!sessionId) return;
 
-    const searchStr = searchParams ? searchParams.toString() : '';
+    const searchStr = typeof window !== 'undefined' ? window.location.search : '';
     const initialReferrer = getInitialReferrer();
     const { utmSource, utmMedium, utmCampaign } = getUtmParams(searchStr);
 
@@ -215,7 +214,7 @@ export function useAnalyticsTracker(): void {
     };
 
     sendAnalyticsRequest('/api/analytics/pageview', payload);
-  }, [pathname, searchParams]);
+  }, [pathname]);
 
   useEffect(() => {
     const handleVisibilityChange = () => {

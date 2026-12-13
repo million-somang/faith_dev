@@ -74,7 +74,7 @@ export const GuidesShowcase: React.FC<GuidesShowcaseProps> = ({ compact = false 
                   지식 가이드 &amp; 전문 칼럼
                 </h2>
                 <span className="text-[10px] bg-teal-600 text-white px-2 py-0.5 rounded-full font-bold shrink-0">
-                  25편 완비
+                  {GUIDES_DATA.length}편 완비
                 </span>
               </div>
               <p className="hidden sm:block text-xs text-slate-500">
@@ -86,7 +86,7 @@ export const GuidesShowcase: React.FC<GuidesShowcaseProps> = ({ compact = false 
             href="/guides"
             className="text-xs sm:text-sm font-bold text-teal-700 hover:text-teal-900 flex items-center gap-1 shrink-0"
           >
-            <span>25편 전체보기</span>
+            <span>{GUIDES_DATA.length}편 전체보기</span>
             <i className="fas fa-chevron-right text-[10px]"></i>
           </Link>
         </div>
@@ -140,7 +140,7 @@ export const GuidesShowcase: React.FC<GuidesShowcaseProps> = ({ compact = false 
                 지식 가이드 &amp; 전문 칼럼
               </h2>
               <span className="text-[11px] bg-teal-600 text-white px-2.5 py-0.5 rounded-full font-bold shadow-xs">
-                25편 완비
+                {GUIDES_DATA.length}편 완비
               </span>
             </div>
             <p className="text-xs text-gray-500 mt-0.5 font-medium">
@@ -152,12 +152,12 @@ export const GuidesShowcase: React.FC<GuidesShowcaseProps> = ({ compact = false 
           href="/guides"
           className="text-xs sm:text-sm font-extrabold text-teal-700 hover:text-teal-900 flex items-center gap-1.5 transition-colors self-start sm:self-auto bg-teal-50 hover:bg-teal-100 px-3.5 py-2 rounded-xl border border-teal-200/60"
         >
-          <span>25편 전체보기</span>
+          <span>{GUIDES_DATA.length}편 전체보기</span>
           <i className="fas fa-arrow-right text-xs"></i>
         </Link>
       </div>
 
-      {/* 25편 완비 & 매주 정기 업데이트 신뢰성 안내 띠지 */}
+      {/* 전체 칼럼 완비 & 매주 정기 업데이트 신뢰성 안내 띠지 */}
       <div className="bg-gradient-to-r from-teal-50 via-emerald-50 to-cyan-50 border border-teal-200/80 rounded-2xl p-4 mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-teal-950 shadow-xs">
         <div className="flex items-center gap-2.5">
           <span className="w-8 h-8 rounded-xl bg-teal-600 text-white flex items-center justify-center font-black text-sm shrink-0 shadow-xs">
@@ -169,7 +169,7 @@ export const GuidesShowcase: React.FC<GuidesShowcaseProps> = ({ compact = false 
                 VERA 편집국 공인 E-E-A-T 심층 칼럼
               </span>
               <span className="bg-teal-700 text-white text-[10px] font-black px-2 py-0.5 rounded-full">
-                25편 완비 · 정기 업데이트
+                {GUIDES_DATA.length}편 완비 · 정기 업데이트
               </span>
             </div>
             <p className="text-teal-800 text-[11px] mt-0.5 leading-relaxed">
@@ -209,7 +209,7 @@ export const GuidesShowcase: React.FC<GuidesShowcaseProps> = ({ compact = false 
                     isActive ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
                   }`}
                 >
-                  25
+                  {GUIDES_DATA.length}
                 </span>
               )}
             </button>
@@ -282,7 +282,7 @@ export const GuidesShowcase: React.FC<GuidesShowcaseProps> = ({ compact = false 
           href="/guides"
           className="text-teal-700 font-extrabold hover:text-teal-900 hover:underline flex items-center gap-1 self-start sm:self-auto"
         >
-          <span>25편 지식 아카이브 전체 탐색하기 →</span>
+          <span>{GUIDES_DATA.length}편 지식 아카이브 전체 탐색하기 →</span>
         </Link>
       </div>
     </div>

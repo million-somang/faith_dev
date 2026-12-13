@@ -324,10 +324,10 @@ export default function SajuInfoPage() {
                                                 {' '}
                                                 (
                                                 <Link
-                                                    href="/finance"
+                                                    href="/finance/util"
                                                     className="text-[#0E1629] underline decoration-[#C9A24D] underline-offset-4 font-semibold hover:text-[#9E7B2F]"
                                                 >
-                                                    금융 포털 /finance 바로가기
+                                                    금융 시뮬레이터 바로가기
                                                 </Link>
                                                 )
                                             </>

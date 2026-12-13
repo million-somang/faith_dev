@@ -124,14 +124,14 @@ export default function HomePage() {
             <WeatherWidget displayMode="mobile" />
           </div>
 
-          {/* 핵심 1: 스마트 생활도구 쇼케이스 */}
+          {/* 핵심 1: 심층 지식 가이드 & 전문 칼럼 */}
+          <GuidesShowcase />
+
+          {/* 핵심 2: 스마트 생활도구 쇼케이스 */}
           <LifestyleToolsShowcase />
 
-          {/* 핵심 2: VERA 게임 아케이드 존 & 미니 랭킹 */}
+          {/* 핵심 3: VERA 게임 아케이드 존 & 미니 랭킹 */}
           <GameArcadeShowcase />
-
-          {/* 핵심 3: 심층 지식 가이드 & 전문 칼럼 */}
-          <GuidesShowcase />
         </div>
 
         {/* Right Column (4열): 데스크탑 사이드바 */}

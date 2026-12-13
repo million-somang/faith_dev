@@ -20,6 +20,38 @@ export default function robots(): MetadataRoute.Robots {
       },
       {
         userAgent: [
+          'Mediapartners-Google',
+          'AdsBot-Google',
+          'AdsBot-Google-Mobile',
+        ],
+        allow: [
+          '/',
+          '/guides',
+          '/guides/',
+          '/about',
+          '/contact',
+          '/privacy',
+          '/terms',
+        ],
+        disallow: [
+          '/tools',
+          '/game',
+          '/lifestyle',
+          '/finance',
+          '/reward',
+          '/entertainment',
+          '/minihome',
+          '/lounge',
+          '/mypage',
+          '/login',
+          '/app',
+          '/api',
+          '/admin',
+          '/b2b',
+        ],
+      },
+      {
+        userAgent: [
           'Googlebot',
           'Yeti',
           'Bingbot',

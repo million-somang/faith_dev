@@ -75,6 +75,62 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
     }
   };
 
+  const renderInlineLinks = (text: string, keyPrefix: string): React.ReactNode => {
+    const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
+    const parts: React.ReactNode[] = [];
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    let matchIdx = 0;
+
+    while ((match = linkRegex.exec(text)) !== null) {
+      if (match.index > lastIndex) {
+        parts.push(text.slice(lastIndex, match.index));
+      }
+      const [, linkText, url] = match;
+      const key = `${keyPrefix}-link-${matchIdx++}`;
+      if (url.startsWith('/')) {
+        parts.push(
+          <Link
+            key={key}
+            href={url}
+            className="text-blue-600 font-semibold underline decoration-blue-300 underline-offset-2 hover:text-blue-800 transition-colors"
+          >
+            {linkText}
+          </Link>
+        );
+      } else if (url.startsWith('http://') || url.startsWith('https://')) {
+        parts.push(
+          <a
+            key={key}
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-blue-600 font-semibold underline decoration-blue-300 underline-offset-2 hover:text-blue-800 transition-colors"
+          >
+            {linkText}
+          </a>
+        );
+      } else {
+        parts.push(
+          <a
+            key={key}
+            href={url}
+            className="text-blue-600 font-semibold underline decoration-blue-300 underline-offset-2 hover:text-blue-800 transition-colors"
+          >
+            {linkText}
+          </a>
+        );
+      }
+      lastIndex = match.index + match[0].length;
+    }
+
+    if (lastIndex === 0) return text;
+    if (lastIndex < text.length) {
+      parts.push(text.slice(lastIndex));
+    }
+    return parts;
+  };
+
   const renderFormattedContent = (content: string) => {
     const lines = content.trim().split('\n');
     const elements: React.ReactNode[] = [];
@@ -147,7 +203,7 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
                     <tr key={rIdx} className="hover:bg-slate-50/80 transition-colors">
                       {r.map((td, tdIdx) => (
                         <td key={tdIdx} className="px-4 py-3 text-slate-600 text-xs sm:text-sm">
-                          {td.replace(/\*\*/g, '')}
+                          {renderInlineLinks(td.replace(/\*\*/g, ''), `td-${idx}-${rIdx}-${tdIdx}`)}
                         </td>
                       ))}
                     </tr>
@@ -200,7 +256,7 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
             key={`li-${idx}`}
             className="text-slate-600 text-sm sm:text-base leading-relaxed ml-4 list-disc mb-1.5"
           >
-            {trimmed.replace('- ', '')}
+            {renderInlineLinks(trimmed.replace('- ', ''), `li-${idx}`)}
           </li>
         );
       } else if (trimmed.startsWith('> ')) {
@@ -209,7 +265,7 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
             key={`quote-${idx}`}
             className="p-4 my-4 bg-blue-50/60 border-l-4 border-blue-500 rounded-r-xl text-slate-700 italic text-sm sm:text-base"
           >
-            {trimmed.replace('> ', '')}
+            {renderInlineLinks(trimmed.replace('> ', ''), `quote-${idx}`)}
           </blockquote>
         );
       } else if (trimmed.length > 0 && !trimmed.startsWith('---')) {
@@ -218,7 +274,7 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
             key={`p-${idx}`}
             className="text-slate-700 text-sm sm:text-base leading-relaxed mb-4 font-normal"
           >
-            {trimmed}
+            {renderInlineLinks(trimmed, `p-${idx}`)}
           </p>
         );
       }
