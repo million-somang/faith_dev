@@ -1,27 +1,21 @@
 import { NextResponse } from 'next/server';
 import { GUIDES_DATA } from '@/data/guidesData';
 
-const API_SERVER_URL = process.env.API_SERVER_URL || 'http://127.0.0.1:4200';
 const BASE_URL = 'https://veranex.app';
 
 export const dynamic = 'force-dynamic';
 
-interface TravelRssItem {
-    id: number;
-    title: string;
-    destination: string;
-    region: string;
-    province?: string | null;
-    city?: string | null;
-    category: string;
-    summary: string;
-    author?: string | null;
-    publishedAt?: string | null;
-    createdAt?: string | null;
-}
-
 function escapeCdata(str: string): string {
     return (str || '').replace(/\]\]>/g, ']]]]><![CDATA[>');
+}
+
+function escapeXml(str: string): string {
+    return (str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&apos;');
 }
 
 function toRfc822(raw?: string | null): string {
@@ -41,7 +35,7 @@ export async function GET() {
       <guid isPermaLink="true">${link}</guid>
       <description><![CDATA[${escapeCdata(guide.description || guide.summary)}]]></description>
       <category><![CDATA[${escapeCdata(guide.categoryLabel)}]]></category>
-      <author><![CDATA[${escapeCdata('VERA 편집팀')}]]></author>
+      <author>editorial@veranex.app (${escapeXml('VERA 편집팀')})</author>
       <pubDate>${toRfc822(guide.updatedAt || guide.publishedAt)}</pubDate>
     </item>`);
     }

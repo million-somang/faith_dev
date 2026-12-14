@@ -49,7 +49,9 @@ export const GUIDES_DATA: GuideArticle[] = [
             { id: 'concepts', title: '2. 본론: 배당수익률 vs 배당성장률의 이해' },
             { id: 'portfolio', title: '3. 핵심 전략: 배당 귀족주와 월배당 ETF 조합법' },
             { id: 'risks', title: '4. 리스크 관리: 배당 트랩(Trap) 피하는 3대 지표' },
-            { id: 'conclusion', title: '5. 결론: 지속 가능한 현금 파이프라인 만들기' }
+            { id: 'conclusion', title: '5. 결론: 지속 가능한 현금 파이프라인 만들기' },
+            { id: 'tax-example', title: '6. 실전 배당 계산 예시 및 세금(배당소득세) 구조 이해' },
+            { id: 'mistakes-sources', title: '7. 초보자가 반드시 피해야 할 4가지 실수 & 참고 출처' }
         ],
         content: `
 ## 1. 서론: 왜 지금 배당주 포트폴리오인가?
@@ -153,7 +155,9 @@ export const GUIDES_DATA: GuideArticle[] = [
             { id: 'drivers', title: '2. 본론: 환율을 결정짓는 3대 거시 요인' },
             { id: 'strategies', title: '3. 실전 전략: 환노출 vs 환헤지 선택 기준' },
             { id: 'dollar-asset', title: '4. 달러 자산 분산 배분의 실제 예시' },
-            { id: 'conclusion', title: '5. 결론: 환율 변동성을 기회로 만드는 습관' }
+            { id: 'conclusion', title: '5. 결론: 환율 변동성을 기회로 만드는 습관' },
+            { id: 'scenario-checklist', title: '6. 실전 환율 시나리오별 대응 매트릭스 & 체크리스트' },
+            { id: 'fx-calculation', title: '7. 실전 환차손·환차익 계산 사례 및 공식 지표 확인법' }
         ],
         content: `
 ## 1. 서론: 환율은 국가 경제의 체온계
@@ -257,7 +261,9 @@ export const GUIDES_DATA: GuideArticle[] = [
             { id: 'math', title: '2. 본론: 단리와 복리의 격차, 72의 법칙' },
             { id: 'dca', title: '3. 실전 적용: 코스트 에버리징(Cost Averaging) 효과' },
             { id: 'action-plan', title: '4. 사회초년생을 위한 3단계 시드머니 로드맵' },
-            { id: 'conclusion', title: '5. 결론: 가장 강력한 투자 자산은 시간이다' }
+            { id: 'conclusion', title: '5. 결론: 가장 강력한 투자 자산은 시간이다' },
+            { id: 'simulation-table', title: '6. 복리 적립식 투자 시뮬레이션 비교표 (월 50만 원 기준)' },
+            { id: 'leakage-defense', title: '7. 복리 효과를 갉아먹는 3대 누수 요인과 방어 전략' }
         ],
         content: `
 ## 1. 서론: 아인슈타인이 극찬한 복리의 비밀
@@ -364,7 +370,9 @@ export const GUIDES_DATA: GuideArticle[] = [
             { id: 'simulation', title: '2. 본론: 5년 시뮬레이션 - 예적금 vs S&P500 지수' },
             { id: 'inflation', title: '3. 숨은 복병: 인플레이션과 실질 구매력의 하락' },
             { id: 'strategy', title: '4. 종잣돈 1억 달성을 앞당기는 3대 행동 지침' },
-            { id: 'conclusion', title: '5. 결론: 첫 1억이 모이면 다음 1억은 절반의 시간이 걸린다' }
+            { id: 'conclusion', title: '5. 결론: 첫 1억이 모이면 다음 1억은 절반의 시간이 걸린다' },
+            { id: 'savings-timeline', title: '6. 월 저축액별 1억 달성 소요 기간 비교 & 실전 팁' },
+            { id: 'portfolio-example', title: '7. 사회초년생 1억 달성 포트폴리오 배분 예시 및 주의사항' }
         ],
         content: `
 ## 1. 서론: 왜 누구나 첫 번째 목표로 1억을 말할까?
@@ -467,7 +475,9 @@ export const GUIDES_DATA: GuideArticle[] = [
             { id: 'sp500-history', title: '2. 본론: S&P 500 지수의 100년 수익률 궤적' },
             { id: 'auto-rebalancing', title: '3. 자본주의 생태계의 자체 정화: 자동 리밸런싱 시스템' },
             { id: 'market-timing', title: '4. 마켓 타이밍을 버리고 타임 인 더 마켓' },
-            { id: 'conclusion', title: '5. 결론: 인류의 혁신에 투자하는 가장 편안한 길' }
+            { id: 'conclusion', title: '5. 결론: 인류의 혁신에 투자하는 가장 편안한 길' },
+            { id: 'etf-comparison', title: '6. 국내 상장 미국 S&P 500 ETF vs 미국 직투 비교 체크리스트' },
+            { id: 'faq-risks', title: '7. S&P 500 투자 시 자주 묻는 실전 질문(FAQ) & 리스크 점검' }
         ],
         content: `
 ## 1. 서론: 워런 버핏이 아내에게 남긴 유언의 진실
@@ -568,7 +578,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'structure', title: '2. 본론: 사주팔자의 구성(년주·월주·일주·시주)' },
             { id: 'ganji', title: '3. 10간(十干)과 12지(十二支)의 의미' },
             { id: 'day-master', title: '4. 나를 상징하는 핵심: 일간(日干) 분석' },
-            { id: 'conclusion', title: '5. 결론: 운명을 개척하는 지혜로서의 명리학' }
+            { id: 'conclusion', title: '5. 결론: 운명을 개척하는 지혜로서의 명리학' },
+            { id: 'manseryeok-criteria', title: '6. 정확한 만세력 조회를 위해 반드시 확인해야 할 3가지 기준' },
+            { id: 'reading-order', title: '7. 실전 사주 명식 읽는 순서와 천문 역법 기준' }
         ],
         content: `
 ## 1. 서론: 사주팔자는 미신이 아닌 절기 천문학
@@ -671,7 +683,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'sheng-ke', title: '2. 본론: 상생(相生)과 상극(相剋)의 역학' },
             { id: 'deficiency', title: '3. 부족한 오행별 증상과 일상 보완법' },
             { id: 'practical-tips', title: '4. 오행 밸런스를 높이는 환경 풍수' },
-            { id: 'conclusion', title: '5. 결론: 균형이 곧 건강과 행운이다' }
+            { id: 'conclusion', title: '5. 결론: 균형이 곧 건강과 행운이다' },
+            { id: 'excess-regulation', title: '6. 오행 과다(過多) 시 나타나는 역작용과 통관(通關) 조절법' },
+            { id: 'seasonal-checklist', title: '7. 계절별 오행 조후(調候) 원리와 실생활 개운 체크리스트' }
         ],
         content: `
 ## 1. 서론: 우주와 인간을 순환시키는 5가지 에너지
@@ -784,7 +798,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'types', title: '2. 본론: 십신의 5대 대분류와 10가지 특성' },
             { id: 'career-match', title: '3. 발달한 십신별 추천 커리어 & 직무' },
             { id: 'combination', title: '4. 십신의 조화: 식상생재와 관인상생' },
-            { id: 'conclusion', title: '5. 결론: 나만의 천부적 재능을 꽃피우는 법' }
+            { id: 'conclusion', title: '5. 결론: 나만의 천부적 재능을 꽃피우는 법' },
+            { id: 'jeong-pyeon-fit', title: '6. 정(正)과 편(偏)의 차이로 읽는 직장 vs 프리랜서 적합도' },
+            { id: 'career-cases', title: '7. 십신 조합별 진로 설계 실전 사례와 주의점' }
         ],
         content: `
 ## 1. 서론: 동양의 MBTI, 십신(十神)이란?
@@ -901,7 +917,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'daeun-concept', title: '2. 본론: 대운(大運)의 진짜 의미 - 10년의 기후 변화' },
             { id: 'seun-concept', title: '3. 1년의 테마를 결정하는 세운(歲運)과의 조화' },
             { id: 'timing-strategy', title: '4. 교운기(交運期) 증상과 현명한 처세술' },
-            { id: 'conclusion', title: '5. 결론: 좋은 운을 맞이하는 마음가짐' }
+            { id: 'conclusion', title: '5. 결론: 좋은 운을 맞이하는 마음가짐' },
+            { id: 'daeun-strategy', title: '6. 대운수(大運數) 계산 원리와 연도별 3단계 대응 전략' },
+            { id: 'clash-harmony', title: "7. 대운과 세운이 만나는 '충(沖)·합(合)' 실전 해석법" }
         ],
         content: `
 ## 1. 서론: 운(運)은 정해진 숙명이 아닌 흐르는 계절이다
@@ -1008,7 +1026,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'psychology', title: '2. 본론: 독자가 회빙환에 몰입하는 3대 심리적 요인' },
             { id: 'evolution', title: '3. 장르의 진화: 단순 치트키에서 지능형 서사로' },
             { id: 'writing-tips', title: '4. 작가를 위한 팁: 진부함을 깨는 낯설게 하기 기법' },
-            { id: 'conclusion', title: '5. 결론: 보편적 인간의 욕망을 투영하는 거울' }
+            { id: 'conclusion', title: '5. 결론: 보편적 인간의 욕망을 투영하는 거울' },
+            { id: 'opening-checklist', title: '6. 회빙환 작품 초반 1~5화 이탈 방지 체크리스트' },
+            { id: 'type-comparison', title: '7. 회귀·빙의·환생 유형별 서사 설계 비교 및 저작권 실무' }
         ],
         content: `
 ## 1. 서론: 대한민국 스토리 시장의 절대 공식, 회·빙·환
@@ -1114,7 +1134,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'three-act', title: '2. 본론: 웹소설 맞춤형 3막 구조 설계' },
             { id: 'cliffhanger', title: '3. 연재의 꽃: 절단신공(Cliffhanger) 연출법' },
             { id: 'character-arc', title: '4. 독자를 붙잡는 입체적 주인공의 3요소' },
-            { id: 'conclusion', title: '5. 결론: 꾸준한 완결 경험이 대작을 만든다' }
+            { id: 'conclusion', title: '5. 결론: 꾸준한 완결 경험이 대작을 만든다' },
+            { id: 'episode-template', title: '6. 일일 연재 1화(5,000자) 실전 씬 배분 템플릿' },
+            { id: 'arc-planning', title: '7. 200화 장편 완결을 위한 아크(Arc) 분할 전략 & 연재 실무' }
         ],
         content: `
 ## 1. 서론: 웹소설 연재는 매일 치르는 결투
@@ -1225,7 +1247,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'villain-types', title: '2. 본론: 독자를 사로잡는 3대 빌런 유형' },
             { id: 'motivation-rules', title: '3. 입체적 악역을 완성하는 3가지 황금률' },
             { id: 'catharsis-payoff', title: '4. 사이다 참교육(Payoff)의 극대화 기법' },
-            { id: 'conclusion', title: '5. 결론: 빛을 돋보이게 만드는 깊은 어둠' }
+            { id: 'conclusion', title: '5. 결론: 빛을 돋보이게 만드는 깊은 어둠' },
+            { id: 'antagonist-comparison', title: '6. 평면적인 악당 vs 입체적인 안타고니스트 비교' },
+            { id: 'conflict-triangle', title: '7. 갈등의 삼각 구도 설계법 & 창작 실무 가이드' }
         ],
         content: `
 ## 1. 서론: 악역의 매력이 곧 이야기의 품격이다
@@ -1328,7 +1352,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'conversion-formula', title: '2. 본론: ㎡ vs 평 변환 공식과 암산 꿀팁' },
             { id: 'apartment-sizes', title: '3. 대표 아파트 평형(59㎡, 84㎡) 실전 분석' },
             { id: 'area-types', title: '4. 헷갈리는 면적 4총사: 전용, 주거공용, 공급, 서비스' },
-            { id: 'conclusion', title: '5. 결론: 면적을 제대로 알아야 내 집이 보인다' }
+            { id: 'conclusion', title: '5. 결론: 면적을 제대로 알아야 내 집이 보인다' },
+            { id: 'exclusive-ratio', title: '6. 전용률 계산법 및 임장·계약 전 실전 체크리스트' },
+            { id: 'contract-checklist', title: '7. 분양·임대차 계약 시 면적 표기 확인 실전 체크리스트' }
         ],
         content: `
 ## 1. 서론: 왜 법정 계량 단위는 ㎡인데 여전히 평수를 쓸까?
@@ -1438,7 +1464,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'calculation', title: '2. 본론: 만 나이 계산의 표준 공식' },
             { id: 'three-ages', title: '3. 세는 나이 vs 연 나이 vs 만 나이 비교' },
             { id: 'exceptions', title: '4. 예외 규정: 아직 연 나이가 적용되는 분야' },
-            { id: 'conclusion', title: '5. 결론: 글로벌 스탠다드 나이 문화의 정착' }
+            { id: 'conclusion', title: '5. 결론: 글로벌 스탠다드 나이 문화의 정착' },
+            { id: 'daily-standards', title: '6. 실생활에서 자주 헷갈리는 나이 기준 총정리' },
+            { id: 'exception-cases', title: '7. 연 나이 예외 법령 실제 적용 사례와 민원·서류 작성 팁' }
         ],
         content: `
 ## 1. 서론: 드디어 통일된 대한민국 나이 계산 체계
@@ -1549,7 +1577,9 @@ S&P 500 지수의 가장 위대한 힘은 '알아서 1등 기업을 채워 넣�
             { id: 'backward-planning', title: '2. 본론: 역산 스케줄링(Backward Planning)의 힘' },
             { id: 'd-day-breakdown', title: '3. D-100, D-30, D-7 단계별 로드맵 구성' },
             { id: 'focus-tools', title: '4. 몰입을 극대화하는 시간 관리 실천 도구' },
-            { id: 'conclusion', title: '5. 결론: 매일의 작은 완수가 만드는 기적' }
+            { id: 'conclusion', title: '5. 결론: 매일의 작은 완수가 만드는 기적' },
+            { id: 'counting-mistakes', title: '6. 목적별 D-Day 계산 시 자주 하는 실수 (초일 산입 vs 불산입)' },
+            { id: 'weekly-examples', title: '7. 시험·업무·기념일별 실전 D-Day 주간 운영 예시' }
         ],
         content: `
 ## 1. 서론: 마감이 없는 목표는 단순한 희망사항이다
@@ -1651,7 +1681,9 @@ D-Day(디데이)를 설정한다는 것은 무한한 시간의 흐름 속에 구
             { id: 'comparison', title: '2. 본론: 3대 대출 상환 방식 완벽 비교' },
             { id: 'simulation', title: '3. 1억 원 30년 대출 시뮬레이션 수치 비교' },
             { id: 'decision-guide', title: '4. 나의 현금 흐름에 맞는 최적의 상환 방식 선택법' },
-            { id: 'conclusion', title: '5. 결론: 금융 계산기를 활용한 스마트한 부채 관리' }
+            { id: 'conclusion', title: '5. 결론: 금융 계산기를 활용한 스마트한 부채 관리' },
+            { id: 'interest-reduction', title: '6. 중도상환수수료와 금리인하요구권으로 이자 10% 이상 더 줄이는 법' },
+            { id: 'loan-checklist', title: '7. 대출 실행 전 반드시 점검해야 할 4가지 실무 체크리스트' }
         ],
         content: `
 ## 1. 서론: 같은 금리라도 상환 방식에 따라 이자가 다르다
@@ -1756,7 +1788,9 @@ D-Day(디데이)를 설정한다는 것은 무한한 시간의 흐름 속에 구
             { id: 'syntax-rules', title: '2. 본론: 엄격한 JSON 문법의 4대 핵심 규칙' },
             { id: 'common-errors', title: '3. 자주 발생하는 파싱 에러 TOP 4' },
             { id: 'developer-tools', title: '4. 포맷팅 및 뷰어 툴을 통한 디버깅 효율화' },
-            { id: 'conclusion', title: '5. 결론: 견고한 데이터 계약이 버그 없는 시스템을 만든다' }
+            { id: 'conclusion', title: '5. 결론: 견고한 데이터 계약이 버그 없는 시스템을 만든다' },
+            { id: 'api-debugging', title: '6. 실무 API 디버깅 시 JSON이 깨지는 숨은 원인 3가지' },
+            { id: 'large-json-spec', title: '7. 대용량 JSON 처리 성능 최적화와 표준 규격 참고' }
         ],
         content: `
 ## 1. 서론: 전 세계 웹을 연결하는 공용어, JSON
@@ -1855,7 +1889,8 @@ API 통신에서 JSON 포맷의 사소한 문법 불일치는 전체 프론트�
             { id: 'level1', title: '2. 기초 후보수 기법: 단일 후보수(Naked Single)와 숨은 단일수' },
             { id: 'level2', title: '3. 중급 후보수 테크닉: 페어(Pair)와 삼둥이(Triple) 소거법' },
             { id: 'level3', title: '4. 고급 기법의 정점: X-Wing과 직각 격자 연계 전략' },
-            { id: 'conclusion', title: '5. 결론: 뇌의 논리 근육을 키우는 매일 15분의 습관' }
+            { id: 'conclusion', title: '5. 결론: 뇌의 논리 근육을 키우는 매일 15분의 습관' },
+            { id: 'advanced-checklist', title: '6. 고난도 퍼즐 돌파를 위한 스도쿠 실전 체크리스트 (Swordfish & XY-Wing)' }
         ],
         content: `
 ## 1. 서론: 스도쿠는 직관이 아닌 100% 논리 게임이다
@@ -1955,7 +1990,8 @@ X-Wing까지 익혔는데도 풀리지 않는 전문가(Expert) 난이도에서�
             { id: 'mechanics', title: '2. 게임의 기본 구조와 홈셀(HomeCell) 빌딩 규칙' },
             { id: 'space', title: '3. 핵심 자원: 프리셀 4개와 빈 열의 수학적 파워' },
             { id: 'supermove', title: '4. 한 번에 여러 장 옮기기: 슈퍼무브(Supermove) 공식' },
-            { id: 'strategy', title: '5. 실전 필승 4대 수칙과 승률 99% 달성 전략' }
+            { id: 'strategy', title: '5. 실전 필승 4대 수칙과 승률 99% 달성 전략' },
+            { id: 'pitfalls-recovery', title: '6. 프리셀 패배를 부르는 3대 치명적 함정과 복구 체크리스트' }
         ],
         content: `
 ## 1. 서론: 프리셀은 왜 운이 아닌 순수 지능 게임인가?
@@ -2056,7 +2092,9 @@ $$\text{최대 이동 장수 } M = (1 + F) \times 2^E$$
             { id: 'golden-rule', title: '2. 제1원칙: 4번째 방향키를 절대 누르지 마라 (3방향 제어)' },
             { id: 'corner-lock', title: '3. 코너 고정법(Corner Lock)과 지그재그(Snake) 빌드' },
             { id: 'recovery', title: '4. 위기 탈출: 큰 수가 코너에서 튕겨 나왔을 때의 복구법' },
-            { id: 'conclusion', title: '5. 결론: 작은 통제가 만드는 기하급수적 성장' }
+            { id: 'conclusion', title: '5. 결론: 작은 통제가 만드는 기하급수적 성장' },
+            { id: 'high-score-techniques', title: '6. 2048 고득점(4096 · 8192) 도전을 위한 3가지 고급 테크닉' },
+            { id: 'empty-cell-simulation', title: '7. 2048 격자 내 빈칸 관리와 기댓값 시뮬레이션' }
         ],
         content: `
 ## 1. 서론: 2048은 확률 게임이 아닌 정렬(Sorting) 게임이다
@@ -2174,7 +2212,9 @@ $$\text{최대 이동 장수 } M = (1 + F) \times 2^E$$
             { id: 'patterns', title: '2. 필수 암기 3대 기본 패턴: 1-1, 1-2-1, 1-2-2-1' },
             { id: 'corners', title: '3. 모서리(Corner) 및 막다른 골목 판별 테크닉' },
             { id: 'probability', title: '4. 피할 수 없는 50대 50 상황: 기댓값 최대화 선택법' },
-            { id: 'conclusion', title: '5. 결론: 직관을 이기는 논리적 사고의 카타르시스' }
+            { id: 'conclusion', title: '5. 결론: 직관을 이기는 논리적 사고의 카타르시스' },
+            { id: 'reduction-examples', title: '6. 실전에서 바로 써먹는 고급 차감(Reduction) 기법 예시' },
+            { id: 'expert-routine', title: '7. 지뢰찾기 고급 난이도(99개 지뢰) 생존율 높이는 실전 루틴' }
         ],
         content: `
 ## 1. 서론: 지뢰찾기는 정보 불완전성 하의 추론 게임이다
@@ -2282,7 +2322,8 @@ VERA [지뢰찾기 클래식]을 통해 오늘 당신의 집중력과 패턴 인
             { id: 'limitations', title: '2. 제약이 낳은 창의성: 스프라이트 팔레트와 칩셋 사운드' },
             { id: 'masterpieces', title: '3. 3대 불멸의 명작: 슈퍼 마리오, 크로노 트리거, 젤다' },
             { id: 'legacy', title: '4. 현대 게임 산업에 미친 지대한 유산' },
-            { id: 'conclusion', title: '5. 결론: 세대를 초월해 감동을 주는 고전의 힘' }
+            { id: 'conclusion', title: '5. 결론: 세대를 초월해 감동을 주는 고전의 힘' },
+            { id: 'dev-lessons', title: '6. 16비트 명작이 오늘날 인디·웹 게임 개발자에게 주는 4가지 실전 교훈' }
         ],
         content: `
 ## 1. 서론: 제4세대 콘솔 전쟁과 16비트의 황금시대
@@ -2376,7 +2417,8 @@ VERA [지뢰찾기 클래식]을 통해 오늘 당신의 집중력과 패턴 인
             { id: 'math', title: '2. 수학적 원리: 8비트 3바이트를 6비트 4바이트로 재배열' },
             { id: 'padding', title: '3. 패딩(=) 기호의 정체와 인덱스 테이블' },
             { id: 'web-perf', title: '4. 웹 최적화 실무: Data URI 인라인의 득과 실' },
-            { id: 'conclusion', title: '5. 결론: 실무자를 위한 Base64 도입 의사결정 기준' }
+            { id: 'conclusion', title: '5. 결론: 실무자를 위한 Base64 도입 의사결정 기준' },
+            { id: 'url-safe-jwt', title: '6. URL-Safe Base64와 JWT(JSON Web Token) 실무 적용 주의사항' }
         ],
         content: `
 ## 1. 서론: 왜 이진 데이터를 텍스트로 바꾸어야 하는가?
@@ -2483,7 +2525,8 @@ Base64 및 Base64URL의 공식 비트 인코딩 규격은 [IETF](https://www.iet
             { id: 'bloat', title: '2. 디자인 툴이 남기는 군더더기 코드(Bloat)의 정체' },
             { id: 'viewbox', title: '3. 핵심 속성 정복: viewBox와 responsive 스케일링' },
             { id: 'optimization', title: '4. 실전 최적화 5단계: 좌표 압축부터 경로(Path) 병합까지' },
-            { id: 'accessibility', title: '5. 결론: 접근성(A11y)과 유지보수를 위한 클린 SVG' }
+            { id: 'accessibility', title: '5. 결론: 접근성(A11y)과 유지보수를 위한 클린 SVG' },
+            { id: 'svg-usage-guide', title: '6. 인라인 SVG vs <img> 태그 vs SVG 스프라이트 선택 가이드' }
         ],
         content: `
 ## 1. 서론: 왜 웹 아이콘의 표준은 SVG인가?
@@ -2586,7 +2629,8 @@ SVG는 내부에 \`<script>\`나 \`onload\` 이벤트 핸들러를 포함할 수
             { id: 'curation', title: '2. AI 뉴스 큐레이션의 원리와 핵심 요약 알고리즘' },
             { id: 'trap', title: '3. 알고리즘의 어두운 면: 필터 버블과 확증 편향' },
             { id: 'literacy', title: '4. 똑똑한 현대인을 위한 팩트체크 & 교차 검증 5계명' },
-            { id: 'conclusion', title: '5. 결론: 인공지능을 부리는 지혜로운 정보 소비자' }
+            { id: 'conclusion', title: '5. 결론: 인공지능을 부리는 지혜로운 정보 소비자' },
+            { id: 'hallucination-checklist', title: "6. 생성형 AI 요약의 '환각(Hallucination)' 현상 판별 4단계 체크리스트" }
         ],
         content: `
 ## 1. 서론: 정보 과잉(Infodemic)과 뉴스 소비 패러다임의 변화
@@ -2673,7 +2717,8 @@ VERA는 독자 여러분이 가짜 뉴스의 소음에 휘둘리지 않고 본�
             { id: 'bonus', title: '2. 상여금과 미사용 연차수당 반영 규칙' },
             { id: 'simulation', title: '3. 근속연수별 퇴직금 및 퇴직소득세 실전 계산' },
             { id: 'irp', title: '4. 일시금 수령 vs IRP 연금 수령 세금 비교' },
-            { id: 'checklist', title: '5. 퇴사 전 반드시 점검할 4가지' }
+            { id: 'checklist', title: '5. 퇴사 전 반드시 점검할 4가지' },
+            { id: 'payment-deadline', title: '6. 퇴직금 지급 기한(14일)과 지연이자, 세법 기준 공식 확인처' }
         ],
         content: `
 ## 1. 법정 퇴직금 기본 공식과 1일 평균임금
@@ -2769,7 +2814,8 @@ VERA는 독자 여러분이 가짜 뉴스의 소음에 휘둘리지 않고 본�
             { id: 'stress-dsr', title: '2. 스트레스 DSR 2단계가 한도를 줄이는 원리' },
             { id: 'rate-type', title: '3. 변동형 vs 혼합형 vs 주기형 한도 비교 시뮬레이션' },
             { id: 'reduce-dsr', title: '4. 대출 한도를 합법적으로 높이는 4가지 방법' },
-            { id: 'summary', title: '5. 매수 계약 전 자가 점검표' }
+            { id: 'summary', title: '5. 매수 계약 전 자가 점검표' },
+            { id: 'exceptions-cases', title: '6. 스트레스 DSR 계산 시 자주 놓치는 예외 및 실전 사례' }
         ],
         content: `
 ## 1. LTV·DTI·DSR 핵심 차이 1분 정리
@@ -2865,7 +2911,8 @@ VERA는 독자 여러분이 가짜 뉴스의 소음에 휘둘리지 않고 본�
             { id: 'tax-base', title: '2. 과세가격에 배송비가 포함되는 경우와 빠지는 경우' },
             { id: 'rates', title: '3. 주요 직구 품목별 관세·부가세율 표' },
             { id: 'combined-tax', title: '4. 가장 흔한 함정: 입항일 기준 합산과세' },
-            { id: 'calc-tip', title: '5. 결제 전 10초 사전 점검 방법' }
+            { id: 'calc-tip', title: '5. 결제 전 10초 사전 점검 방법' },
+            { id: 'clearance-checklist', title: '6. 자가사용 인정 수량 제한과 통관 보류 예방 체크리스트' }
         ],
         content: `
 ## 1. 목록통관 vs 일반통관: 200달러와 150달러 기준
@@ -2965,7 +3012,8 @@ VERA는 독자 여러분이 가짜 뉴스의 소음에 휘둘리지 않고 본�
             { id: 'tenure-table', title: '2. 근속연수별 가산 연차 발생 표 (최대 25일)' },
             { id: 'fiscal-vs-join', title: '3. 입사일 기준 vs 회계연도(1월 1일) 기준 차이' },
             { id: 'allowance', title: '4. 미사용 연차수당 계산 공식과 사용촉진제도' },
-            { id: 'planner', title: '5. 공휴일 연계 장기 휴가 설계 팁' }
+            { id: 'planner', title: '5. 공휴일 연계 장기 휴가 설계 팁' },
+            { id: 'resignation-settlement', title: '6. 중도 퇴사 시 연차 정산 계산 예시 및 법령 확인처' }
         ],
         content: `
 ## 1. 입사 1년 미만 월차(11일) + 1년 만근(15일) = 총 26일 구조
@@ -3014,7 +3062,7 @@ VERA는 독자 여러분이 가짜 뉴스의 소음에 휘둘리지 않고 본�
 
 ## 5. 공휴일 연계 장기 휴가 설계 팁
 
-연차를 가장 효율적으로 쓰는 방법은 화요일이나 목요일 공휴일 앞뒤의 **징검다리 평일 하루(월요일 또는 금요일)**에 연차를 배치해 4~5일 연휴를 만드는 것입니다. 연차 잔여 일수 계산과 연간 공휴일 배치 계획은 [VERA 휴가·연차 플래너](/tools/vacation-planner)에서 달력 기반으로 손쉽게 시뮬레이션할 수 있습니다.
+연차를 가장 효율적으로 쓰는 방법은 화요일이나 목요일 공휴일 앞뒤의 **징검다리 평일 하루(월요일 또는 금요일)**에 연차를 배치해 4~5일 연휴를 만드는 것입니다. 연차 잔여 일수 계산과 연간 공휴일 배치 계획은 [VERA 디데이(D-Day) 계산기](/tools/dday-calc)에서 달력 기반으로 손쉽게 시뮬레이션할 수 있습니다.
 
 ### 자주 묻는 질문 (FAQ)
 - **Q. 반차(4시간)나 반반차(2시간)를 쓰면 출근율 계산에 불이익이 있나요?**
@@ -3062,7 +3110,8 @@ VERA는 독자 여러분이 가짜 뉴스의 소음에 휘둘리지 않고 본�
             { id: 'why-image', title: '1. 웹페이지 속도와 이미지 최적화가 SEO에 미치는 영향' },
             { id: 'format-compare', title: '2. JPG vs PNG vs WebP 압축 효율 비교' },
             { id: 'resizing', title: '3. 화질 저하 없이 용량만 절반 줄이는 리사이징 기준' },
-            { id: 'checklist', title: '4. 블로그·쇼핑몰 이미지 업로드 전 체크리스트' }
+            { id: 'checklist', title: '4. 블로그·쇼핑몰 이미지 업로드 전 체크리스트' },
+            { id: 'responsive-picture', title: '5. HTML <picture> 태그와 반응형 srcset 실전 적용 패턴' }
         ],
         content: `
 ## 1. 웹페이지 속도와 이미지 최적화가 SEO에 미치는 영향
@@ -3098,7 +3147,7 @@ VERA는 독자 여러분이 가짜 뉴스의 소음에 휘둘리지 않고 본�
 ## 4. 블로그·쇼핑몰 이미지 업로드 전 체크리스트
 
 - 파일이 서버 외부로 유출되지 않는 브라우저 로컬 변환 도구를 사용하면 보안 걱정이 없습니다.
-- 크기 조절은 [VERA 이미지 리사이저](/tools/image-resizer)에서, 포맷 전환과 압축은 [VERA WebP 변환기](/tools/webp-converter)에서 설치 없이 바로 처리할 수 있습니다.
+- 크기 조절은 [VERA 이미지 리사이저](/tools/image-resizer)에서, 포맷 전환과 압축은 [VERA 이미지 업스케일 & 포맷 변환기](/tools/image-resizer)에서 설치 없이 바로 처리할 수 있습니다.
 
 ### 실무자 자주 묻는 질문 (FAQ)
 - **Q. 기존 JPG를 WebP로 변환할 때 품질을 몇 %로 두는 것이 가장 좋나요?**
@@ -3144,7 +3193,8 @@ VERA는 독자 여러분이 가짜 뉴스의 소음에 휘둘리지 않고 본�
             { id: 'structure', title: '1. QR코드의 구조와 3개의 사각형 모서리' },
             { id: 'ec-levels', title: '2. 오류 정정 레벨(L · M · Q · H) 선택 기준' },
             { id: 'design-fail', title: '3. 스캔 인식이 실패하는 치명적인 디자인 실수 4가지' },
-            { id: 'size-rule', title: '4. 거리별 최소 인쇄 크기와 SVG 출력 권장 이유' }
+            { id: 'size-rule', title: '4. 거리별 최소 인쇄 크기와 SVG 출력 권장 이유' },
+            { id: 'print-checklist', title: '5. 인쇄 발주 전 최종 검수 체크리스트 & 국제 표준 규격' }
         ],
         content: `
 ## 1. QR코드의 구조와 3개의 사각형 모서리
@@ -3225,14 +3275,15 @@ QR코드는 **리드-솔로몬(Reed-Solomon)** 부호화 알고리즘을 사용�
             { id: 'diff', title: '1. 프로그램마다 글자수가 다르게 나오는 3가지 이유' },
             { id: 'byte', title: '2. 글자수 vs 바이트(Byte) 기준 비교표' },
             { id: 'resume', title: '3. 500자 · 1,000자 자기소개서 문단 비율 공식' },
-            { id: 'tips', title: '4. 마감 전 최종 검수 체크리스트' }
+            { id: 'tips', title: '4. 마감 전 최종 검수 체크리스트' },
+            { id: 'emoji-utf16', title: '5. 이모지(Emoji)와 특수기호가 글자수를 2자로 잡는 이유 & 표준 기준' }
         ],
         content: `
 ## 1. 프로그램마다 글자수가 다르게 나오는 3가지 이유
 
 한글(HWP)이나 워드에서 980자에 맞춰 작성한 자기소개서를 채용 사이트 입력창에 붙여 넣었더니 갑자기 1,025자로 늘어나 제출이 막히는 경우가 많습니다. 이는 세 가지 집계 기준 차이 때문입니다.
 
-1. **줄바꿈(엔터, LF/CRLF) 처리 차이:** 어떤 플랫폼은 문단을 나누는 엔터 키를 글자수 \`0자\`로 취급하지만, 어떤 시스템은 \`1~2자(공백 1자 또는 \\r\\\n 2바이트)\`로 계산합니다.
+1. **줄바꿈(엔터, LF/CRLF) 처리 차이:** 어떤 플랫폼은 문단을 나누는 엔터 키를 글자수 \`0자\`로 취급하지만, 어떤 시스템은 \`1~2자(공백 1자 또는 \\r\\n 2바이트)\`로 계산합니다.
 2. **문장 끝 불필요한 공백:** 복사·붙여넣기 과정에서 문단 끝에 남아 있는 스페이스 한 칸이나 보이지 않는 특수 공백 문자가 포함될 수 있습니다.
 3. **공백 포함 vs 공백 제외:** 대기업 채용 사이트 대부분은 **공백 포함**을 기준으로 하지만, 일부 공공기관이나 에세이 공모전은 **공백 제외** 기준을 적용합니다.
 
@@ -3246,7 +3297,7 @@ QR코드는 **리드-솔로몬(Reed-Solomon)** 부호화 알고리즘을 사용�
 | :--- | :--- | :--- | :--- |
 | **한글 1글자 (예: 가)** | 1자 | **2 Byte** | **3 Byte** |
 | **영문·숫자·공백 1칸** | 1자 | **1 Byte** | **1 Byte** |
-| **엔터(줄바꿈)** | 0~1자 | 2 Byte (\`\\r\\\n\`) | 1~2 Byte |
+| **엔터(줄바꿈)** | 0~1자 | 2 Byte (\`\\r\\n\`) | 1~2 Byte |
 
 예를 들어 "1,500 Byte 이내(NEIS 기준)"라면 순수 한글만으로는 약 750자, 영문·공백이 섞이면 약 800~850자 내외를 작성할 수 있습니다.
 
@@ -3316,7 +3367,8 @@ QR코드는 **리드-솔로몬(Reed-Solomon)** 부호화 알고리즘을 사용�
             { id: 'how-ocr', title: '1. OCR(광학 문자 인식)은 어떻게 글자를 읽을까?' },
             { id: 'drop-reasons', title: '2. 인식률이 급락하는 대표적인 원인 4가지' },
             { id: 'preprocess', title: '3. 인식률 95%를 넘기는 촬영 및 전처리 비법' },
-            { id: 'security', title: '4. 서버 업로드 없는 로컬 브라우저 OCR의 보안 장점' }
+            { id: 'security', title: '4. 서버 업로드 없는 로컬 브라우저 OCR의 보안 장점' },
+            { id: 'scan-checklist', title: '5. 스캔 품질별 전처리 체크리스트 & 개인정보 보안 기준' }
         ],
         content: `
 ## 1. OCR(광학 문자 인식)은 어떻게 글자를 읽을까?
@@ -3401,7 +3453,8 @@ OCR(Optical Character Recognition)은 사진이나 스캔된 이미지의 픽셀
             { id: 'why-fail', title: '1. 열심히 적기만 한 투두 리스트가 실패하는 이유' },
             { id: 'matrix', title: '2. 아이젠하워 4사분면 우선순위 분류 기준' },
             { id: 'timeblock', title: '3. 투두와 캘린더를 결합하는 타임블로킹 3단계' },
-            { id: 'mit', title: '4. 하루의 승패를 가르는 MIT 3원칙' }
+            { id: 'mit', title: '4. 하루의 승패를 가르는 MIT 3원칙' },
+            { id: 'weekly-timeblocking', title: '5. 실전 주간 타임블로킹 설계 예시 & 업무 몰입 체크리스트' }
         ],
         content: `
 ## 1. 열심히 적기만 한 투두 리스트가 실패하는 이유
@@ -3487,7 +3540,8 @@ OCR(Optical Character Recognition)은 사진이나 스캔된 이미지의 픽셀
             { id: 'pieces', title: '1. 기물 점수 가치와 한 수의 무게 이해하기' },
             { id: 'formations', title: '2. 장기 4대 차림(포진) 비교: 귀마 · 원앙마 · 양귀마' },
             { id: 'opening-mistakes', title: '3. 초보자가 초반에 가장 많이 당하는 실수 3가지' },
-            { id: 'practice', title: '4. AI 대국으로 포진 감각 기르기' }
+            { id: 'practice', title: '4. AI 대국으로 포진 감각 기르기' },
+            { id: 'middlegame-tactics', title: '5. 중반전 전술 핵심 4가지 (양차 합세·면포·장군 방어) & 공식 규격' }
         ],
         content: `
 ## 1. 기물 점수 가치와 한 수의 무게 이해하기
@@ -3576,7 +3630,8 @@ OCR(Optical Character Recognition)은 사진이나 스캔된 이미지의 픽셀
             { id: 'why-renju', title: '1. 왜 일반 오목은 흑이 100% 이길까? (렌주룰 탄생 배경)' },
             { id: 'forbidden', title: '2. 흑(선공)에게만 적용되는 3대 금수: 3·3, 4·4, 장목' },
             { id: '43-win', title: '3. 흑과 백 모두 사용하는 필승 공식: 사삼(4·3) 만들기' },
-            { id: 'white-trap', title: '4. 백(후공)의 역전 무기: 금수 유도 수비' }
+            { id: 'white-trap', title: '4. 백(후공)의 역전 무기: 금수 유도 수비' },
+            { id: 'openings-reading', title: '5. 오목 26개 기본 주형(포석)과 실전 수읽기 4단계 루틴' }
         ],
         content: `
 ## 1. 왜 일반 오목은 흑이 100% 이길까? (렌주룰 탄생 배경)
@@ -3662,7 +3717,8 @@ OCR(Optical Character Recognition)은 사진이나 스캔된 이미지의 픽셀
             { id: 'angles', title: '1. 감이 아니라 기하학: 입사각·반사각과 회전(Spin)' },
             { id: 'five-half', title: '2. 3쿠션의 교과서: 파이브앤하프(5&½) 공식' },
             { id: 'thickness-tip', title: '3. 공의 두께(1/2, 1/4, 1/8)와 당점(팁)의 상호작용' },
-            { id: 'practice', title: '4. 브라우저 당구 시뮬레이션으로 각도 익히기' }
+            { id: 'practice', title: '4. 브라우저 당구 시뮬레이션으로 각도 익히기' },
+            { id: 'practical-corrections', title: '5. 파이브앤하프 실전 보정값과 자주 하는 3가지 실수' }
         ],
         content: `
 ## 1. 감이 아니라 기하학: 입사각·반사각과 회전(Spin)
@@ -3719,7 +3775,7 @@ OCR(Optical Character Recognition)은 사진이나 스캔된 이미지의 픽셀
 3. **큐 레벨(수평 유지)과 브리지 길이**: 큐를 내려치거나(찍어치기) 당점이 흔들리면 스쿼트(Squirt, 공이 옆으로 밀리는 현상)가 발생해 조준한 1쿠션 포인트 자체를 맞추지 못하게 됩니다.
 
 ### 공식 당구 경기 규정 및 기술 자료 참고
-3쿠션·포켓볼·4구 등 정식 당구 종목의 테이블 규격, 경기 규칙 및 국내 랭킹 기준은 [대한당구연맹(KBF)](https://www.kbfsports.or.kr) 공식 규정집에서 확인할 수 있으며, 국제 캐롬 당구 대회 규정은 [세계캐롬당구연맹(UMB)](https://www.umb-carom.org)에서 확인할 수 있습니다.
+3쿠션·포켓볼·4구 등 정식 당구 종목의 테이블 규격, 경기 규칙 및 국내 랭킹 기준은 [대한당구연맹(KBF)](https://www.k-billiards.or.kr/) 공식 규정집에서 확인할 수 있으며, 국제 캐롬 당구 대회 규정은 [세계캐롬당구연맹(UMB)](https://www.umb-carom.org)에서 확인할 수 있습니다.
 
 ### 초보자가 4구에서 3쿠션으로 넘어갈 때 꼭 익혀야 할 3가지 기본기
 1. **일정한 브리지와 예비 스트로크 리듬**: 공을 치기 전 3~4회 가볍게 큐를 앞뒤로 움직이는 예비 스트로크 동안 내가 겨냥한 1적구 두께와 당점(상·중·하, 좌·우 팁)이 일치하는지 최종 확인하는 루틴을 몸에 배게 해야 기복이 줄어듭니다.

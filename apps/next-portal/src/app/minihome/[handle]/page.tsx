@@ -9,7 +9,6 @@ import { useAzitGame } from '@/hooks/useAzitGame';
 import { IsometricRoomCanvas } from '@/components/minihome/IsometricRoomCanvas';
 import { MinihomeShopDrawer } from '@/components/minihome/MinihomeShopDrawer';
 import { MinihomeGuestbook } from '@/components/minihome/MinihomeGuestbook';
-import { AdSlot } from '@/components/adsense/AdSlot';
 import {
     MINIHOME_HOW_TO_STEPS,
     MINIHOME_MOODS,
@@ -500,10 +499,7 @@ export default function MinihomePage() {
                             </div>
                         </div>
 
-                        {/* ==================== 4. Zero-CLS 애드센스 광고 슬롯 ==================== */}
-                        <AdSlot format="horizontal" className="my-6" />
-
-                        {/* ==================== 5. 온페이지 SEO 3탭 섹션 (사용방법 / FAQ / 이웃 아지트) ==================== */}
+                        {/* ==================== 4. 온페이지 SEO 3탭 섹션 (사용방법 / FAQ / 이웃 아지트) ==================== */}
                         <section
                             aria-label="베라 내 아지트 꾸미기 가이드 및 자주 묻는 질문"
                             className="bg-white rounded-3xl border border-slate-200/90 shadow-sm p-6 sm:p-8 space-y-6"

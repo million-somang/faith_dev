@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { TOOLS_DATA, getToolBySlug } from '@/data/toolsData';
 import { JsonLd } from '@/components/seo/JsonLd';
 import { ToolViewer } from '@/components/tools/ToolViewer';
-import { AdSlot } from '@/components/adsense/AdSlot';
 
 interface ToolPageProps {
   params: {
@@ -111,9 +110,6 @@ export default function ToolPage({ params }: ToolPageProps) {
           </p>
         </header>
 
-        {/* 상단 Zero-CLS 애드센스 슬롯 */}
-        <AdSlot format="horizontal" />
-
         {/* 핵심 뷰어 (원페이지 통합: 도구 실행 + 산출 공식 + 실전 사례 + 사용법 + FAQ) */}
         <section aria-label={`${tool.name} 실행 및 공식 가이드`} className="w-full">
           <ToolViewer item={tool} isStandalone={true} />
@@ -160,9 +156,6 @@ export default function ToolPage({ params }: ToolPageProps) {
             ))}
           </div>
         </section>
-
-        {/* 하단 Zero-CLS 애드센스 슬롯 */}
-        <AdSlot format="rectangle" />
       </div>
     </main>
   );

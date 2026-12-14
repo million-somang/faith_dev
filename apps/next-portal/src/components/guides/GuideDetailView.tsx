@@ -75,60 +75,233 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
     }
   };
 
-  const renderInlineLinks = (text: string, keyPrefix: string): React.ReactNode => {
-    const linkRegex = /\[([^\]]+)\]\(([^)]+)\)/g;
-    const parts: React.ReactNode[] = [];
-    let lastIndex = 0;
-    let match: RegExpExecArray | null;
-    let matchIdx = 0;
+  const stripMarkdownTokens = (value: string): string =>
+    value
+      .replace(/`([^`]+)`/g, '$1')
+      .replace(/\*\*([^*]+)\*\*/g, '$1')
+      .replace(/\*([^*]+)\*/g, '$1')
+      .replace(/[`*]/g, '')
+      .trim();
 
-    while ((match = linkRegex.exec(text)) !== null) {
-      if (match.index > lastIndex) {
-        parts.push(text.slice(lastIndex, match.index));
+  const findClosingBold = (text: string, start: number): number => {
+    let i = start;
+    while (i < text.length) {
+      if (text[i] === '`') {
+        const closeTick = text.indexOf('`', i + 1);
+        if (closeTick !== -1) {
+          i = closeTick + 1;
+          continue;
+        }
       }
-      const [, linkText, url] = match;
-      const key = `${keyPrefix}-link-${matchIdx++}`;
-      if (url.startsWith('/')) {
-        parts.push(
-          <Link
-            key={key}
-            href={url}
-            className="text-blue-600 font-semibold underline decoration-blue-300 underline-offset-2 hover:text-blue-800 transition-colors"
-          >
-            {linkText}
-          </Link>
-        );
-      } else if (url.startsWith('http://') || url.startsWith('https://')) {
-        parts.push(
-          <a
-            key={key}
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-blue-600 font-semibold underline decoration-blue-300 underline-offset-2 hover:text-blue-800 transition-colors"
-          >
-            {linkText}
-          </a>
-        );
-      } else {
-        parts.push(
-          <a
-            key={key}
-            href={url}
-            className="text-blue-600 font-semibold underline decoration-blue-300 underline-offset-2 hover:text-blue-800 transition-colors"
-          >
-            {linkText}
-          </a>
-        );
+      if (text.startsWith('**', i) && i > start) {
+        return i;
       }
-      lastIndex = match.index + match[0].length;
+      i++;
+    }
+    return -1;
+  };
+
+  const findClosingItalic = (text: string, start: number): number => {
+    let i = start;
+    while (i < text.length) {
+      if (text[i] === '`') {
+        const closeTick = text.indexOf('`', i + 1);
+        if (closeTick !== -1) {
+          i = closeTick + 1;
+          continue;
+        }
+      }
+      if (text.startsWith('**', i)) {
+        const closeBold = findClosingBold(text, i + 2);
+        if (closeBold !== -1) {
+          i = closeBold + 2;
+          continue;
+        }
+        i += 2;
+        continue;
+      }
+      if (text[i] === '*' && i > start && !/\s/.test(text[i - 1])) {
+        return i;
+      }
+      i++;
+    }
+    return -1;
+  };
+
+  const findMarkdownLink = (
+    text: string,
+    start: number
+  ): { closeParen: number; label: string; url: string } | null => {
+    let i = start + 1;
+    while (i < text.length) {
+      if (text[i] === '`') {
+        const closeTick = text.indexOf('`', i + 1);
+        if (closeTick !== -1) {
+          i = closeTick + 1;
+          continue;
+        }
+      }
+      if (text[i] === '[') {
+        return null;
+      }
+      if (text[i] === ']') {
+        if (text[i + 1] !== '(') return null;
+        const closeParen = text.indexOf(')', i + 2);
+        if (closeParen === -1) return null;
+        const label = text.slice(start + 1, i);
+        const url = text.slice(i + 2, closeParen).trim();
+        if (!label || !url) return null;
+        return { closeParen, label, url };
+      }
+      i++;
+    }
+    return null;
+  };
+
+  const renderInlineMarkdown = (
+    text: string,
+    keyPrefix: string,
+    options: { allowBold?: boolean; allowItalic?: boolean; allowLink?: boolean } = {}
+  ): React.ReactNode => {
+    const allowBold = options.allowBold ?? true;
+    const allowItalic = options.allowItalic ?? true;
+    const allowLink = options.allowLink ?? true;
+
+    const nodes: React.ReactNode[] = [];
+    let plain = '';
+    let pos = 0;
+    let tokenIdx = 0;
+
+    const flushPlain = () => {
+      if (plain.length > 0) {
+        nodes.push(plain);
+        plain = '';
+      }
+    };
+
+    while (pos < text.length) {
+      if (text[pos] === '`') {
+        const closeTick = text.indexOf('`', pos + 1);
+        if (closeTick > pos + 1) {
+          flushPlain();
+          const codeText = text.slice(pos + 1, closeTick);
+          nodes.push(
+            <code
+              key={`${keyPrefix}-code-${tokenIdx++}`}
+              className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-800 font-mono text-[0.85em]"
+            >
+              {codeText}
+            </code>
+          );
+          pos = closeTick + 1;
+          continue;
+        }
+      }
+
+      if (allowBold && text.startsWith('**', pos)) {
+        const closeBold = findClosingBold(text, pos + 2);
+        if (closeBold > pos + 2) {
+          flushPlain();
+          const inner = text.slice(pos + 2, closeBold);
+          nodes.push(
+            <strong key={`${keyPrefix}-bold-${tokenIdx++}`} className="font-bold">
+              {renderInlineMarkdown(inner, `${keyPrefix}-b-${tokenIdx}`, {
+                allowBold: false,
+                allowItalic,
+                allowLink,
+              })}
+            </strong>
+          );
+          pos = closeBold + 2;
+          continue;
+        }
+        plain += '**';
+        pos += 2;
+        continue;
+      }
+
+      if (allowLink && text[pos] === '[') {
+        const linkMatch = findMarkdownLink(text, pos);
+        if (linkMatch) {
+          flushPlain();
+          const { closeParen, label, url } = linkMatch;
+          const key = `${keyPrefix}-link-${tokenIdx++}`;
+          const linkChildren = renderInlineMarkdown(label, `${keyPrefix}-l-${tokenIdx}`, {
+            allowBold,
+            allowItalic,
+            allowLink: false,
+          });
+          if (url.startsWith('/')) {
+            nodes.push(
+              <Link
+                key={key}
+                href={url}
+                className="text-blue-600 font-semibold underline decoration-blue-300 underline-offset-2 hover:text-blue-800 transition-colors"
+              >
+                {linkChildren}
+              </Link>
+            );
+          } else if (url.startsWith('http://') || url.startsWith('https://')) {
+            nodes.push(
+              <a
+                key={key}
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-blue-600 font-semibold underline decoration-blue-300 underline-offset-2 hover:text-blue-800 transition-colors"
+              >
+                {linkChildren}
+              </a>
+            );
+          } else {
+            nodes.push(
+              <a
+                key={key}
+                href={url}
+                className="text-blue-600 font-semibold underline decoration-blue-300 underline-offset-2 hover:text-blue-800 transition-colors"
+              >
+                {linkChildren}
+              </a>
+            );
+          }
+          pos = closeParen + 1;
+          continue;
+        }
+      }
+
+      if (
+        allowItalic &&
+        text[pos] === '*' &&
+        !text.startsWith('**', pos) &&
+        pos + 1 < text.length &&
+        !/\s/.test(text[pos + 1])
+      ) {
+        const closeItalic = findClosingItalic(text, pos + 1);
+        if (closeItalic > pos + 1) {
+          flushPlain();
+          const inner = text.slice(pos + 1, closeItalic);
+          nodes.push(
+            <em key={`${keyPrefix}-em-${tokenIdx++}`} className="italic">
+              {renderInlineMarkdown(inner, `${keyPrefix}-i-${tokenIdx}`, {
+                allowBold,
+                allowItalic: false,
+                allowLink,
+              })}
+            </em>
+          );
+          pos = closeItalic + 1;
+          continue;
+        }
+      }
+
+      plain += text[pos];
+      pos++;
     }
 
-    if (lastIndex === 0) return text;
-    if (lastIndex < text.length) {
-      parts.push(text.slice(lastIndex));
-    }
-    return parts;
+    flushPlain();
+    if (nodes.length === 0) return '';
+    if (nodes.length === 1 && typeof nodes[0] === 'string') return nodes[0];
+    return nodes;
   };
 
   const renderFormattedContent = (content: string) => {
@@ -139,6 +312,103 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
     let inCodeBlock = false;
     let codeContent: string[] = [];
     let sectionCount = 0;
+
+    type ListItemNode = { text: string; subItems: string[] };
+    let listType: 'ul' | 'ol' | null = null;
+    let listItems: ListItemNode[] = [];
+    let olStart = 1;
+
+    const flushTable = (keyIdx: number) => {
+      if (!isTable) return;
+      if (tableRows.length > 0) {
+        const header = tableRows[0];
+        const rows = tableRows.slice(1);
+        elements.push(
+          <div
+            key={`table-${keyIdx}`}
+            className="overflow-x-auto my-6 rounded-2xl border border-slate-200 shadow-sm"
+          >
+            <table className="min-w-full divide-y divide-slate-200 text-sm text-left">
+              <thead className="bg-slate-50">
+                <tr>
+                  {header.map((th, thIdx) => (
+                    <th
+                      key={thIdx}
+                      className="px-4 py-3 font-bold text-slate-800 text-xs sm:text-sm whitespace-nowrap"
+                    >
+                      {renderInlineMarkdown(th, `th-${keyIdx}-${thIdx}`)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 bg-white">
+                {rows.map((r, rIdx) => (
+                  <tr key={rIdx} className="hover:bg-slate-50/80 transition-colors">
+                    {r.map((td, tdIdx) => (
+                      <td key={tdIdx} className="px-4 py-3 text-slate-600 text-xs sm:text-sm">
+                        {renderInlineMarkdown(td, `td-${keyIdx}-${rIdx}-${tdIdx}`)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        );
+        tableRows = [];
+      }
+      isTable = false;
+    };
+
+    const flushList = (keyIdx: number) => {
+      if (!listType || listItems.length === 0) {
+        listType = null;
+        listItems = [];
+        return;
+      }
+      const renderedItems = listItems.map((item, itemIdx) => {
+        const itemKey = `li-${keyIdx}-${itemIdx}`;
+        return (
+          <li key={itemKey} className="text-slate-600 text-sm sm:text-base leading-relaxed">
+            {renderInlineMarkdown(item.text, itemKey)}
+            {item.subItems.length > 0 && (
+              <ul className="list-disc ml-5 mt-1.5 space-y-1">
+                {item.subItems.map((sub, subIdx) => (
+                  <li
+                    key={`${itemKey}-sub-${subIdx}`}
+                    className="text-slate-600 text-sm sm:text-base leading-relaxed"
+                  >
+                    {renderInlineMarkdown(sub, `${itemKey}-sub-${subIdx}`)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        );
+      });
+
+      if (listType === 'ul') {
+        elements.push(
+          <ul key={`ul-${keyIdx}`} className="list-disc ml-5 space-y-1.5 mb-4">
+            {renderedItems}
+          </ul>
+        );
+      } else {
+        elements.push(
+          <ol
+            key={`ol-${keyIdx}`}
+            start={olStart !== 1 ? olStart : undefined}
+            className="list-decimal ml-5 space-y-1.5 mb-4"
+          >
+            {renderedItems}
+          </ol>
+        );
+      }
+
+      listType = null;
+      listItems = [];
+      olStart = 1;
+    };
 
     lines.forEach((line, idx) => {
       const trimmed = line.trim();
@@ -156,6 +426,8 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
           codeContent = [];
           inCodeBlock = false;
         } else {
+          flushTable(idx);
+          flushList(idx);
           inCodeBlock = true;
         }
         return;
@@ -167,6 +439,7 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
       }
 
       if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+        flushList(idx);
         isTable = true;
         const cols = trimmed
           .split('|')
@@ -177,45 +450,39 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
         }
         return;
       } else if (isTable) {
-        if (tableRows.length > 0) {
-          const header = tableRows[0];
-          const rows = tableRows.slice(1);
-          elements.push(
-            <div
-              key={`table-${idx}`}
-              className="overflow-x-auto my-6 rounded-2xl border border-slate-200 shadow-sm"
-            >
-              <table className="min-w-full divide-y divide-slate-200 text-sm text-left">
-                <thead className="bg-slate-50">
-                  <tr>
-                    {header.map((th, thIdx) => (
-                      <th
-                        key={thIdx}
-                        className="px-4 py-3 font-bold text-slate-800 text-xs sm:text-sm whitespace-nowrap"
-                      >
-                        {th.replace(/\*\*/g, '')}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {rows.map((r, rIdx) => (
-                    <tr key={rIdx} className="hover:bg-slate-50/80 transition-colors">
-                      {r.map((td, tdIdx) => (
-                        <td key={tdIdx} className="px-4 py-3 text-slate-600 text-xs sm:text-sm">
-                          {renderInlineLinks(td.replace(/\*\*/g, ''), `td-${idx}-${rIdx}-${tdIdx}`)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          );
-          tableRows = [];
-        }
-        isTable = false;
+        flushTable(idx);
       }
+
+      if (/^\s{2,}-\s+/.test(line) && listType !== null && listItems.length > 0) {
+        listItems[listItems.length - 1].subItems.push(trimmed.slice(2));
+        return;
+      }
+
+      if (trimmed.startsWith('- ')) {
+        if (listType === 'ol') {
+          flushList(idx);
+        }
+        if (listType === null) {
+          listType = 'ul';
+        }
+        listItems.push({ text: trimmed.slice(2), subItems: [] });
+        return;
+      }
+
+      const olMatch = trimmed.match(/^(\d+)\.\s+(.*)$/);
+      if (olMatch) {
+        if (listType === 'ul') {
+          flushList(idx);
+        }
+        if (listType === null) {
+          listType = 'ol';
+          olStart = parseInt(olMatch[1], 10);
+        }
+        listItems.push({ text: olMatch[2], subItems: [] });
+        return;
+      }
+
+      flushList(idx);
 
       if (trimmed.startsWith('## ')) {
         sectionCount++;
@@ -226,13 +493,18 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
           );
         }
 
-        const headerText = trimmed.replace('## ', '');
-        const matchingToc = article.tableOfContents.find(
-          (t) =>
-            headerText.includes(t.title) ||
-            t.title.includes(headerText) ||
-            headerText.startsWith(t.title.slice(0, 5))
-        );
+        const headerText = trimmed.slice(3);
+        const normalizedHeader = stripMarkdownTokens(headerText);
+        const matchingToc =
+          article.tableOfContents.find((t) => stripMarkdownTokens(t.title) === normalizedHeader) ??
+          article.tableOfContents.find((t) => {
+            const normalizedTitle = stripMarkdownTokens(t.title);
+            return (
+              normalizedHeader.includes(normalizedTitle) ||
+              normalizedTitle.includes(normalizedHeader) ||
+              normalizedHeader.startsWith(normalizedTitle.slice(0, 5))
+            );
+          });
         const id = matchingToc ? matchingToc.id : `section-${idx}`;
         elements.push(
           <h2
@@ -241,23 +513,14 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
             className="text-xl sm:text-2xl font-black text-slate-900 mt-10 mb-4 pt-4 border-t border-slate-100 flex items-center gap-2 scroll-mt-24"
           >
             <span className="w-1.5 h-6 bg-blue-600 rounded-full inline-block"></span>
-            <span>{headerText}</span>
+            <span>{renderInlineMarkdown(headerText, `h2-${idx}`)}</span>
           </h2>
         );
       } else if (trimmed.startsWith('### ')) {
         elements.push(
           <h3 key={`h3-${idx}`} className="text-lg sm:text-xl font-bold text-slate-800 mt-6 mb-3">
-            {trimmed.replace('### ', '')}
+            {renderInlineMarkdown(trimmed.slice(4), `h3-${idx}`)}
           </h3>
-        );
-      } else if (trimmed.startsWith('- ')) {
-        elements.push(
-          <li
-            key={`li-${idx}`}
-            className="text-slate-600 text-sm sm:text-base leading-relaxed ml-4 list-disc mb-1.5"
-          >
-            {renderInlineLinks(trimmed.replace('- ', ''), `li-${idx}`)}
-          </li>
         );
       } else if (trimmed.startsWith('> ')) {
         elements.push(
@@ -265,7 +528,7 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
             key={`quote-${idx}`}
             className="p-4 my-4 bg-blue-50/60 border-l-4 border-blue-500 rounded-r-xl text-slate-700 italic text-sm sm:text-base"
           >
-            {renderInlineLinks(trimmed.replace('> ', ''), `quote-${idx}`)}
+            {renderInlineMarkdown(trimmed.slice(2), `quote-${idx}`)}
           </blockquote>
         );
       } else if (trimmed.length > 0 && !trimmed.startsWith('---')) {
@@ -274,11 +537,24 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
             key={`p-${idx}`}
             className="text-slate-700 text-sm sm:text-base leading-relaxed mb-4 font-normal"
           >
-            {renderInlineLinks(trimmed, `p-${idx}`)}
+            {renderInlineMarkdown(trimmed, `p-${idx}`)}
           </p>
         );
       }
     });
+
+    flushTable(lines.length);
+    flushList(lines.length);
+    if (inCodeBlock && codeContent.length > 0) {
+      elements.push(
+        <pre
+          key={`code-eof-${lines.length}`}
+          className="bg-slate-900 text-slate-100 p-4 rounded-xl overflow-x-auto text-xs sm:text-sm font-mono my-4 border border-slate-800"
+        >
+          <code>{codeContent.join('\n')}</code>
+        </pre>
+      );
+    }
 
     return elements;
   };

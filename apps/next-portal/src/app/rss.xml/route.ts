@@ -11,9 +11,22 @@ function escapeCdata(str: string): string {
   return (str || '').replace(/\]\]>/g, ']]]]><![CDATA[>');
 }
 
+function escapeXml(str: string): string {
+  return (str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 export async function GET() {
   const baseUrl = 'https://veranex.app';
-  const buildDate = new Date('2026-11-10T00:00:00.000Z').toUTCString();
+  const latestGuideTime = GUIDES_DATA.reduce((max, guide) => {
+    const parsed = new Date(guide.updatedAt || guide.publishedAt || '').getTime();
+    return !Number.isNaN(parsed) && parsed > max ? parsed : max;
+  }, 0);
+  const buildDate = (latestGuideTime > 0 ? new Date(latestGuideTime) : new Date()).toUTCString();
 
   const itemsXml: string[] = [];
 
@@ -55,7 +68,7 @@ export async function GET() {
       <guid isPermaLink="true">${hub.link}</guid>
       <description><![CDATA[${escapeCdata(hub.description)}]]></description>
       <category><![CDATA[${escapeCdata(hub.category)}]]></category>
-      <author><![CDATA[${escapeCdata(hub.author)}]]></author>
+      <author>editorial@veranex.app (${escapeXml(hub.author)})</author>
       <pubDate>${hub.pubDate}</pubDate>
     </item>`);
   }
@@ -70,7 +83,7 @@ export async function GET() {
       <guid isPermaLink="true">${link}</guid>
       <description><![CDATA[${escapeCdata(tool.description)}]]></description>
       <category><![CDATA[${escapeCdata(tool.categoryLabel)} 도구]]></category>
-      <author><![CDATA[VERA 스마트 도구팀]]></author>
+      <author>contact@veranex.app (VERA 스마트 도구팀)</author>
       <pubDate>${buildDate}</pubDate>
     </item>`);
   }
@@ -95,12 +108,12 @@ export async function GET() {
       <guid isPermaLink="true">${link}</guid>
       <description><![CDATA[${escapeCdata(description)}]]></description>
       <category><![CDATA[무료 웹 미니게임]]></category>
-      <author><![CDATA[VERA 게임 스튜디오]]></author>
+      <author>contact@veranex.app (VERA 게임 스튜디오)</author>
       <pubDate>${buildDate}</pubDate>
     </item>`);
   }
 
-  // 4. 25편 지식 가이드 (/guides/[slug])
+  // 4. ${GUIDES_DATA.length}편 지식 가이드 (/guides/[slug])
   for (const guide of GUIDES_DATA) {
     const link = `${baseUrl}/guides/${guide.slug}`;
     const rawDate = guide.updatedAt || guide.publishedAt;
@@ -118,7 +131,7 @@ export async function GET() {
       <guid isPermaLink="true">${link}</guid>
       <description><![CDATA[${escapeCdata(guide.summary || guide.description)}]]></description>
       <category><![CDATA[${escapeCdata(guide.categoryLabel)}]]></category>
-      <author><![CDATA[${escapeCdata(guide.author || 'VERA 편집국')}]]></author>
+      <author>editorial@veranex.app (${escapeXml(guide.author || 'VERA 편집국')})</author>
       <pubDate>${pubDate}</pubDate>
     </item>`);
   }
@@ -128,7 +141,7 @@ export async function GET() {
   <channel>
     <title><![CDATA[VERA (베라) - 실시간 라이프 포털 & 지식 가이드]]></title>
     <link>${baseUrl}</link>
-    <description><![CDATA[검증된 지식 가이드 25편, 정통 만세력 무료 사주팔자, 스마트 생활·금융 계산기 14종, 무설치 웹 미니게임 및 전국 여행 큐레이션을 제공하는 통합 라이프 포털]]></description>
+    <description><![CDATA[검증된 지식 가이드 ${GUIDES_DATA.length}편, 정통 만세력 무료 사주팔자, 스마트 생활·금융 계산기 ${TOOLS_DATA.length}종, 무설치 웹 미니게임을 제공하는 통합 라이프 포털]]></description>
     <language>ko-KR</language>
     <lastBuildDate>${buildDate}</lastBuildDate>
     <atom:link href="${baseUrl}/rss.xml" rel="self" type="application/rss+xml"/>

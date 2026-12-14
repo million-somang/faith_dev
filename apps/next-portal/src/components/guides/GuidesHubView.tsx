@@ -38,7 +38,7 @@ export function GuidesHubView() {
   const featuredGuide = GUIDES_DATA[0];
 
   return (
-    <main className="flex-1 max-w-6xl mx-auto px-4 py-8 w-full">
+    <main className="flex-1 max-w-6xl mx-auto px-3 sm:px-4 py-8 w-full">
       <Suspense fallback={null}>
         <GuidesQuerySync onQueryChange={setSearchQuery} />
       </Suspense>

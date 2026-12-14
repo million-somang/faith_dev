@@ -51,6 +51,7 @@ function buildCoreSitemap(): string {
         { loc: `${BASE_URL}/`, lastmod: nowIso, changefreq: 'daily', priority: '1.0' },
         { loc: `${BASE_URL}/guides`, lastmod: nowIso, changefreq: 'weekly', priority: '1.0' },
         { loc: `${BASE_URL}/about`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.7' },
+        { loc: `${BASE_URL}/editorial-policy`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.7' },
         { loc: `${BASE_URL}/contact`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.6' },
         { loc: `${BASE_URL}/privacy`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.6' },
         { loc: `${BASE_URL}/terms`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.6' },

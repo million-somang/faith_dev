@@ -1,5 +1,6 @@
 import React from 'react';
 import type { Metadata } from 'next';
+import { TOOLS_DATA } from '@/data/toolsData';
 
 export const metadata: Metadata = {
   title: '스마트 웹 유틸리티 & 계산기 허브 - 무료 온라인 생활·금융·개발 도구',
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: '스마트 웹 유틸리티 & 계산기 허브 | VERA',
     description:
-      '설치 없이 브라우저에서 바로 작동하는 14종의 무료 생활·금융·이미지·개발 유틸리티.',
+      `설치 없이 브라우저에서 바로 작동하는 ${TOOLS_DATA.length}종의 무료 생활·금융·이미지·개발 유틸리티.`,
     url: 'https://veranex.app/lifestyle',
     type: 'website',
   },
