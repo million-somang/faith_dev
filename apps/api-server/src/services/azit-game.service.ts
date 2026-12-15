@@ -567,6 +567,7 @@ function createEmptyDishMap(): Record<AzitRecipeId, number> {
 export class AzitGameService {
     private static ensureTablesPromise: Promise<void> | null = null;
     private static readonly userLocks = new Map<number, Promise<void>>();
+    private static readonly initializedUsers = new Set<number>();
 
     static async runWithUserLock<T>(userId: number, fn: () => Promise<T>): Promise<T> {
         const previous = this.userLocks.get(userId) ?? Promise.resolve();
@@ -579,7 +580,7 @@ export class AzitGameService {
 
         await previous;
         try {
-            return await runSerializedDbOp(fn);
+            return await fn();
         } finally {
             release();
             if (this.userLocks.get(userId) === tail) {
@@ -1019,94 +1020,116 @@ export class AzitGameService {
     }
 
     static async ensureUserInitialized(userId: number): Promise<void> {
+        await this.ensureTables();
+        if (this.initializedUsers.has(userId)) {
+            return;
+        }
         return runSerializedDbOp(() => this.ensureUserInitializedInternal(userId));
     }
 
     private static async ensureUserInitializedInternal(userId: number): Promise<void> {
         await this.ensureTables();
-        await this.getVeraPoints(userId);
+        if (this.initializedUsers.has(userId)) {
+            return;
+        }
 
-        await pool.query(
-            `INSERT INTO azit_profiles (user_id, azit_level, azit_xp, garden_migrated)
-             VALUES ($1, 1, 0, 0)
-             ON CONFLICT (user_id) DO NOTHING`,
+        const fastCheckRes = await pool.query(
+            `SELECT garden_migrated, camp_overhaul_v2 FROM azit_profiles WHERE user_id = $1`,
             [userId]
         );
+        const fastRow = fastCheckRes.rows[0];
+        if (
+            fastRow &&
+            Number(fastRow.garden_migrated) === 1 &&
+            Number(fastRow.camp_overhaul_v2) === 1
+        ) {
+            this.initializedUsers.add(userId);
+            return;
+        }
 
-        for (const crop of AZIT_CROPS) {
+        await runSerializedTransaction(async () => {
+            await this.getVeraPoints(userId);
+
             await pool.query(
-                `INSERT INTO azit_crop_inventory (user_id, crop_id, seed_qty, harvest_qty)
-                 VALUES ($1, $2, 0, 0)
-                 ON CONFLICT (user_id, crop_id) DO NOTHING`,
-                [userId, crop.cropId]
+                `INSERT INTO azit_profiles (user_id, azit_level, azit_xp, garden_migrated)
+                 VALUES ($1, 1, 0, 0)
+                 ON CONFLICT (user_id) DO NOTHING`,
+                [userId]
             );
-        }
 
-        for (const fert of AZIT_FERTILIZERS) {
+            for (const crop of AZIT_CROPS) {
+                await pool.query(
+                    `INSERT INTO azit_crop_inventory (user_id, crop_id, seed_qty, harvest_qty)
+                     VALUES ($1, $2, 0, 0)
+                     ON CONFLICT (user_id, crop_id) DO NOTHING`,
+                    [userId, crop.cropId]
+                );
+            }
+
+            for (const fert of AZIT_FERTILIZERS) {
+                await pool.query(
+                    `INSERT INTO azit_fertilizer_inventory (user_id, fertilizer_id, qty)
+                     VALUES ($1, $2, 0)
+                     ON CONFLICT (user_id, fertilizer_id) DO NOTHING`,
+                    [userId, fert.fertilizerId]
+                );
+            }
+
+            for (let slotIdx = 0; slotIdx <= 2; slotIdx += 1) {
+                await pool.query(
+                    `INSERT INTO azit_kitchen_slots (user_id, slot_index, status)
+                     VALUES ($1, $2, 'idle')
+                     ON CONFLICT (user_id, slot_index) DO NOTHING`,
+                    [userId, slotIdx]
+                );
+            }
+
+            const claimMigrateRes = await pool.query(
+                `UPDATE azit_profiles
+                 SET garden_migrated = 1,
+                     updated_at = CURRENT_TIMESTAMP
+                 WHERE user_id = $1 AND garden_migrated = 0`,
+                [userId]
+            );
+
+            if (claimMigrateRes.rowCount > 0) {
+                await this.migrateLegacyGardenOnce(userId);
+            }
+
+            for (const item of AZIT_ITEMS) {
+                await pool.query(
+                    `INSERT INTO azit_item_inventory (user_id, item_id, qty)
+                     VALUES ($1, $2, 0)
+                     ON CONFLICT (user_id, item_id) DO NOTHING`,
+                    [userId, item.itemId]
+                );
+            }
+
             await pool.query(
-                `INSERT INTO azit_fertilizer_inventory (user_id, fertilizer_id, qty)
-                 VALUES ($1, $2, 0)
-                 ON CONFLICT (user_id, fertilizer_id) DO NOTHING`,
-                [userId, fert.fertilizerId]
+                `INSERT INTO azit_tower_progress (user_id, highest_cleared_floor, total_clears, total_attempts)
+                 VALUES ($1, 0, 0, 0)
+                 ON CONFLICT (user_id) DO NOTHING`,
+                [userId]
             );
-        }
 
-        for (let slotIdx = 0; slotIdx <= 2; slotIdx += 1) {
-            await pool.query(
-                `INSERT INTO azit_kitchen_slots (user_id, slot_index, status)
-                 VALUES ($1, $2, 'idle')
-                 ON CONFLICT (user_id, slot_index) DO NOTHING`,
-                [userId, slotIdx]
+            // 0..15 전체 텃밭 구획 레코드 보장 (0..5 기본 해금, 6..15 잠금 상태; 기존 레코드는 보존)
+            for (let plotIndex = 0; plotIndex < MAX_GARDEN_PLOTS; plotIndex += 1) {
+                const defaultUnlocked = plotIndex < STARTER_GARDEN_PLOTS ? 1 : 0;
+                await pool.query(
+                    `INSERT INTO azit_garden_plots (
+                        user_id, plot_index, is_unlocked, soil_level, crop_id, stage, water_count, fertilizer_used_count
+                     )
+                     VALUES ($1, $2, $3, 0, NULL, 0, 0, 0)
+                     ON CONFLICT (user_id, plot_index) DO NOTHING`,
+                    [userId, plotIndex, defaultUnlocked]
+                );
+            }
+
+            const profileFlagRes = await pool.query(
+                `SELECT camp_overhaul_v2 FROM azit_profiles WHERE user_id = $1`,
+                [userId]
             );
-        }
-
-        const claimMigrateRes = await pool.query(
-            `UPDATE azit_profiles
-             SET garden_migrated = 1,
-                 updated_at = CURRENT_TIMESTAMP
-             WHERE user_id = $1 AND garden_migrated = 0`,
-            [userId]
-        );
-
-        if (claimMigrateRes.rowCount > 0) {
-            await this.migrateLegacyGardenOnce(userId);
-        }
-
-        for (const item of AZIT_ITEMS) {
-            await pool.query(
-                `INSERT INTO azit_item_inventory (user_id, item_id, qty)
-                 VALUES ($1, $2, 0)
-                 ON CONFLICT (user_id, item_id) DO NOTHING`,
-                [userId, item.itemId]
-            );
-        }
-
-        await pool.query(
-            `INSERT INTO azit_tower_progress (user_id, highest_cleared_floor, total_clears, total_attempts)
-             VALUES ($1, 0, 0, 0)
-             ON CONFLICT (user_id) DO NOTHING`,
-            [userId]
-        );
-
-        // 0..15 전체 텃밭 구획 레코드 보장 (0..5 기본 해금, 6..15 잠금 상태; 기존 레코드는 보존)
-        for (let plotIndex = 0; plotIndex < MAX_GARDEN_PLOTS; plotIndex += 1) {
-            const defaultUnlocked = plotIndex < STARTER_GARDEN_PLOTS ? 1 : 0;
-            await pool.query(
-                `INSERT INTO azit_garden_plots (
-                    user_id, plot_index, is_unlocked, soil_level, crop_id, stage, water_count, fertilizer_used_count
-                 )
-                 VALUES ($1, $2, $3, 0, NULL, 0, 0, 0)
-                 ON CONFLICT (user_id, plot_index) DO NOTHING`,
-                [userId, plotIndex, defaultUnlocked]
-            );
-        }
-
-        const profileFlagRes = await pool.query(
-            `SELECT camp_overhaul_v2 FROM azit_profiles WHERE user_id = $1`,
-            [userId]
-        );
-        if (Number(profileFlagRes.rows[0]?.camp_overhaul_v2 ?? 0) === 0) {
-            await runSerializedTransaction(async () => {
+            if (Number(profileFlagRes.rows[0]?.camp_overhaul_v2 ?? 0) === 0) {
                 const claimCampResetRes = await pool.query(
                     `UPDATE azit_profiles
                      SET camp_overhaul_v2 = 1,
@@ -1119,11 +1142,14 @@ export class AzitGameService {
                 if (claimCampResetRes.rowCount > 0) {
                     await this.softResetUserCampInternal(userId);
                 }
-            });
-        }
+            }
+        });
+
+        this.initializedUsers.add(userId);
     }
 
     private static async softResetUserCampInternal(userId: number): Promise<void> {
+        this.initializedUsers.delete(userId);
         await pool.query(
             `UPDATE azit_mercenaries
              SET is_deleted = 1,
@@ -1451,9 +1477,11 @@ export class AzitGameService {
 
     private static async getStateInternal(
         userId: number,
-        options?: { skipFarmerAutomation?: boolean }
+        options?: { skipFarmerAutomation?: boolean; skipEnsureInit?: boolean }
     ): Promise<AzitFullGameState> {
-        await this.ensureUserInitialized(userId);
+        if (!options?.skipEnsureInit) {
+            await this.ensureUserInitialized(userId);
+        }
 
         const preProfileRes = await pool.query('SELECT azit_xp, azit_level FROM azit_profiles WHERE user_id = $1', [userId]);
         const preRow = preProfileRes.rows[0] || {};
@@ -2119,7 +2147,7 @@ export class AzitGameService {
                 [qty, userId, crop.cropId]
             );
             await this.syncGardenSnapshotToMinihome(userId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message:
                     totalCost > 0
@@ -2140,80 +2168,78 @@ export class AzitGameService {
                 throw new AzitGameError('존재하지 않는 작물입니다.', 400);
             }
 
-            const profileRes = await pool.query('SELECT azit_xp FROM azit_profiles WHERE user_id = $1', [userId]);
-            const levelInfo = getAzitLevelInfo(Number(profileRes.rows[0]?.azit_xp ?? 0));
-            if (levelInfo.level < crop.requiredAzitLevel) {
-                throw new AzitGameError(
-                    `[${crop.emoji} ${crop.name}] 작물은 아지트 Lv.${crop.requiredAzitLevel}부터 심을 수 있습니다.`,
-                    400
+            await runSerializedTransaction(async () => {
+                const profileRes = await pool.query('SELECT azit_xp FROM azit_profiles WHERE user_id = $1', [userId]);
+                const levelInfo = getAzitLevelInfo(Number(profileRes.rows[0]?.azit_xp ?? 0));
+                if (levelInfo.level < crop.requiredAzitLevel) {
+                    throw new AzitGameError(
+                        `[${crop.emoji} ${crop.name}] 작물은 아지트 Lv.${crop.requiredAzitLevel}부터 심을 수 있습니다.`,
+                        400
+                    );
+                }
+
+                const plotRes = await pool.query(
+                    `SELECT is_unlocked, crop_id, stage FROM azit_garden_plots
+                     WHERE user_id = $1 AND plot_index = $2 AND is_deleted = 0`,
+                    [userId, plotIndex]
                 );
-            }
+                const currentPlot = plotRes.rows[0];
+                if (!currentPlot || Number(currentPlot.is_unlocked ?? (plotIndex < STARTER_GARDEN_PLOTS ? 1 : 0)) !== 1) {
+                    throw new AzitGameError('해금되지 않은 텃밭입니다. 먼저 텃밭을 확장해 주세요.', 400);
+                }
+                if (currentPlot.crop_id && Number(currentPlot.stage) > 0) {
+                    throw new AzitGameError('이미 작물이 자라고 있는 밭입니다.', 400);
+                }
 
-            const plotRes = await pool.query(
-                `SELECT is_unlocked, crop_id, stage FROM azit_garden_plots
-                 WHERE user_id = $1 AND plot_index = $2 AND is_deleted = 0`,
-                [userId, plotIndex]
-            );
-            const currentPlot = plotRes.rows[0];
-            if (!currentPlot || Number(currentPlot.is_unlocked ?? (plotIndex < STARTER_GARDEN_PLOTS ? 1 : 0)) !== 1) {
-                throw new AzitGameError('해금되지 않은 텃밭입니다. 먼저 텃밭을 확장해 주세요.', 400);
-            }
-            if (currentPlot.crop_id && Number(currentPlot.stage) > 0) {
-                throw new AzitGameError('이미 작물이 자라고 있는 밭입니다.', 400);
-            }
-
-            const seedDeductRes = await pool.query(
-                `UPDATE azit_crop_inventory
-                 SET seed_qty = seed_qty - 1,
-                     updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = $1 AND crop_id = $2 AND seed_qty >= 1 AND is_deleted = 0`,
-                [userId, crop.cropId]
-            );
-            if (seedDeductRes.rowCount === 0) {
-                throw new AzitGameError(
-                    `창고에 [${crop.emoji} ${crop.shortName}] 씨앗이 부족합니다. 상점에서 씨앗을 구매해 주세요!`,
-                    400
-                );
-            }
-
-            const nowMs = Date.now();
-            const nowIso = new Date(nowMs).toISOString();
-            const nextWaterAtMs = nowMs + GARDEN_WATER_COOLDOWN_MS;
-            const plantRes = await pool.query(
-                `UPDATE azit_garden_plots
-                 SET crop_id = $1,
-                     stage = 1,
-                     water_count = 1,
-                     planted_at = $2,
-                     last_watered_at = $3,
-                     next_water_at_ms = $4,
-                     fertilizer_used_count = 0,
-                     water_notified_at = NULL,
-                     updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = $5 AND plot_index = $6 AND is_unlocked = 1 AND is_deleted = 0 AND (crop_id IS NULL OR stage = 0)`,
-                [crop.cropId, nowIso, nowIso, nextWaterAtMs, userId, plotIndex]
-            );
-            if (plantRes.rowCount === 0) {
-                await pool.query(
-                    `UPDATE azit_crop_inventory SET seed_qty = seed_qty + 1 WHERE user_id = $1 AND crop_id = $2`,
+                const seedDeductRes = await pool.query(
+                    `UPDATE azit_crop_inventory
+                     SET seed_qty = seed_qty - 1,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $1 AND crop_id = $2 AND seed_qty >= 1 AND is_deleted = 0`,
                     [userId, crop.cropId]
                 );
-                throw new AzitGameError('해당 밭에 이미 작물이 심어져 있습니다.', 409);
-            }
+                if (seedDeductRes.rowCount === 0) {
+                    throw new AzitGameError(
+                        `창고에 [${crop.emoji} ${crop.shortName}] 씨앗이 부족합니다. 상점에서 씨앗을 구매해 주세요!`,
+                        400
+                    );
+                }
 
-            await this.syncGardenSnapshotToMinihome(userId);
-            await this.scheduleAzitNotification({
-                userId,
-                category: 'azit.garden',
-                dedupeKey: `azit:garden:plot:${plotIndex}`,
-                title: '💧 [아지트 농장] 작물에 물을 줄 시간이에요!',
-                body: `${plotIndex + 1}번 텃밭의 [${crop.emoji} ${crop.name}]에 2차 물을 줄 시간(8시간 경과)이에요!`,
-                url: '/mypage?section=dashboard&zone=garden',
-                tag: 'azit-garden',
-                scheduledAtMs: nextWaterAtMs,
-                data: { zone: 'garden', plotIndex, cropId: crop.cropId },
+                const nowMs = Date.now();
+                const nowIso = new Date(nowMs).toISOString();
+                const nextWaterAtMs = nowMs + GARDEN_WATER_COOLDOWN_MS;
+                const plantRes = await pool.query(
+                    `UPDATE azit_garden_plots
+                     SET crop_id = $1,
+                         stage = 1,
+                         water_count = 1,
+                         planted_at = $2,
+                         last_watered_at = $3,
+                         next_water_at_ms = $4,
+                         fertilizer_used_count = 0,
+                         water_notified_at = NULL,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $5 AND plot_index = $6 AND is_unlocked = 1 AND is_deleted = 0 AND (crop_id IS NULL OR stage = 0)`,
+                    [crop.cropId, nowIso, nowIso, nextWaterAtMs, userId, plotIndex]
+                );
+                if (plantRes.rowCount === 0) {
+                    throw new AzitGameError('해당 밭에 이미 작물이 심어져 있습니다.', 409);
+                }
+
+                await this.syncGardenSnapshotToMinihome(userId);
+                await this.scheduleAzitNotification({
+                    userId,
+                    category: 'azit.garden',
+                    dedupeKey: `azit:garden:plot:${plotIndex}`,
+                    title: '💧 [아지트 농장] 작물에 물을 줄 시간이에요!',
+                    body: `${plotIndex + 1}번 텃밭의 [${crop.emoji} ${crop.name}]에 2차 물을 줄 시간(8시간 경과)이에요!`,
+                    url: '/mypage?section=dashboard&zone=garden',
+                    tag: 'azit-garden',
+                    scheduledAtMs: nextWaterAtMs,
+                    data: { zone: 'garden', plotIndex, cropId: crop.cropId },
+                });
             });
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `🌱 [${crop.emoji} ${crop.name}] 씨앗을 심고 첫 물을 주었습니다! (8시간 후 2차 물주기 가능)`,
                 state,
@@ -2227,72 +2253,75 @@ export class AzitGameService {
             await this.processFarmerAutomationInternal(userId, Date.now());
             assertValidPlotIndex(plotIndex);
 
-            const plotRes = await pool.query(
-                `SELECT is_unlocked, crop_id, stage, water_count, last_watered_at, next_water_at_ms
-                 FROM azit_garden_plots
-                 WHERE user_id = $1 AND plot_index = $2 AND is_deleted = 0`,
-                [userId, plotIndex]
-            );
-            const plot = plotRes.rows[0];
-            if (!plot || Number(plot.is_unlocked ?? (plotIndex < STARTER_GARDEN_PLOTS ? 1 : 0)) !== 1) {
-                throw new AzitGameError('해금되지 않은 텃밭입니다.', 400);
-            }
-            if (!plot.crop_id || Number(plot.stage) <= 0) {
-                throw new AzitGameError('작물이 심어져 있지 않은 빈 밭입니다.', 400);
-            }
-            const currentStage = Number(plot.stage);
-            if (currentStage >= 3) {
-                throw new AzitGameError('이미 다 자라서 수확할 수 있는 작물입니다!', 400);
-            }
-
-            const nowMs = Date.now();
-            const effectiveNextWaterAtMs = resolvePlotNextWaterAtMs(plot);
-            if (effectiveNextWaterAtMs !== null && effectiveNextWaterAtMs > nowMs) {
-                const remainSec = Math.ceil((effectiveNextWaterAtMs - nowMs) / 1000);
-                const hrs = Math.floor(remainSec / 3600);
-                const mins = Math.floor((remainSec % 3600) / 60);
-                throw new AzitGameError(
-                    `아직 땅이 촉촉해요! 다음 물주기까지 ${hrs}시간 ${mins}분 남았습니다.`,
-                    400
+            const { nextStage, crop } = await runSerializedTransaction(async () => {
+                const plotRes = await pool.query(
+                    `SELECT is_unlocked, crop_id, stage, water_count, last_watered_at, next_water_at_ms
+                     FROM azit_garden_plots
+                     WHERE user_id = $1 AND plot_index = $2 AND is_deleted = 0`,
+                    [userId, plotIndex]
                 );
-            }
+                const plot = plotRes.rows[0];
+                if (!plot || Number(plot.is_unlocked ?? (plotIndex < STARTER_GARDEN_PLOTS ? 1 : 0)) !== 1) {
+                    throw new AzitGameError('해금되지 않은 텃밭입니다.', 400);
+                }
+                if (!plot.crop_id || Number(plot.stage) <= 0) {
+                    throw new AzitGameError('작물이 심어져 있지 않은 빈 밭입니다.', 400);
+                }
+                const currentStage = Number(plot.stage);
+                if (currentStage >= 3) {
+                    throw new AzitGameError('이미 다 자라서 수확할 수 있는 작물입니다!', 400);
+                }
 
-            const nextStage = Math.min(3, currentStage + 1);
-            const nowIso = new Date(nowMs).toISOString();
-            const nextWaterAtMs = nextStage < 3 ? nowMs + GARDEN_WATER_COOLDOWN_MS : null;
-            const updRes = await pool.query(
-                `UPDATE azit_garden_plots
-                 SET stage = $1,
-                     water_count = water_count + 1,
-                     last_watered_at = $2,
-                     next_water_at_ms = $3,
-                     water_notified_at = NULL,
-                     updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = $4 AND plot_index = $5 AND stage = $6 AND is_unlocked = 1 AND is_deleted = 0`,
-                [nextStage, nowIso, nextWaterAtMs, userId, plotIndex, currentStage]
-            );
-            if (updRes.rowCount === 0) {
-                throw new AzitGameError('물주기 상태가 변경되었습니다. 다시 시도해 주세요.', 409);
-            }
+                const nowMs = Date.now();
+                const effectiveNextWaterAtMs = resolvePlotNextWaterAtMs(plot);
+                if (effectiveNextWaterAtMs !== null && effectiveNextWaterAtMs > nowMs) {
+                    const remainSec = Math.ceil((effectiveNextWaterAtMs - nowMs) / 1000);
+                    const hrs = Math.floor(remainSec / 3600);
+                    const mins = Math.floor((remainSec % 3600) / 60);
+                    throw new AzitGameError(
+                        `아직 땅이 촉촉해요! 다음 물주기까지 ${hrs}시간 ${mins}분 남았습니다.`,
+                        400
+                    );
+                }
 
-            const crop = getCropDef(String(plot.crop_id));
-            await this.syncGardenSnapshotToMinihome(userId);
-            if (nextStage < 3 && nextWaterAtMs !== null) {
-                await this.scheduleAzitNotification({
-                    userId,
-                    category: 'azit.garden',
-                    dedupeKey: `azit:garden:plot:${plotIndex}`,
-                    title: '💧 [아지트 농장] 작물에 물을 줄 시간이에요!',
-                    body: `${plotIndex + 1}번 텃밭의 [${crop?.emoji || '🌱'} ${crop?.name || '작물'}]에 마지막 물을 줄 시간이에요! 물을 주면 바로 수확할 수 있어요.`,
-                    url: '/mypage?section=dashboard&zone=garden',
-                    tag: 'azit-garden',
-                    scheduledAtMs: nextWaterAtMs,
-                    data: { zone: 'garden', plotIndex, cropId: String(plot.crop_id), stage: nextStage },
-                });
-            } else {
-                await this.cancelAzitNotification(userId, `azit:garden:plot:${plotIndex}`);
-            }
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+                const computedNextStage = Math.min(3, currentStage + 1);
+                const nowIso = new Date(nowMs).toISOString();
+                const nextWaterAtMs = computedNextStage < 3 ? nowMs + GARDEN_WATER_COOLDOWN_MS : null;
+                const updRes = await pool.query(
+                    `UPDATE azit_garden_plots
+                     SET stage = $1,
+                         water_count = water_count + 1,
+                         last_watered_at = $2,
+                         next_water_at_ms = $3,
+                         water_notified_at = NULL,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $4 AND plot_index = $5 AND stage = $6 AND is_unlocked = 1 AND is_deleted = 0`,
+                    [computedNextStage, nowIso, nextWaterAtMs, userId, plotIndex, currentStage]
+                );
+                if (updRes.rowCount === 0) {
+                    throw new AzitGameError('물주기 상태가 변경되었습니다. 다시 시도해 주세요.', 409);
+                }
+
+                const cropDef = getCropDef(String(plot.crop_id));
+                await this.syncGardenSnapshotToMinihome(userId);
+                if (computedNextStage < 3 && nextWaterAtMs !== null) {
+                    await this.scheduleAzitNotification({
+                        userId,
+                        category: 'azit.garden',
+                        dedupeKey: `azit:garden:plot:${plotIndex}`,
+                        title: '💧 [아지트 농장] 작물에 물을 줄 시간이에요!',
+                        body: `${plotIndex + 1}번 텃밭의 [${cropDef?.emoji || '🌱'} ${cropDef?.name || '작물'}]에 마지막 물을 줄 시간이에요! 물을 주면 바로 수확할 수 있어요.`,
+                        url: '/mypage?section=dashboard&zone=garden',
+                        tag: 'azit-garden',
+                        scheduledAtMs: nextWaterAtMs,
+                        data: { zone: 'garden', plotIndex, cropId: String(plot.crop_id), stage: computedNextStage },
+                    });
+                } else {
+                    await this.cancelAzitNotification(userId, `azit:garden:plot:${plotIndex}`);
+                }
+                return { nextStage: computedNextStage, crop: cropDef };
+            });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message:
                     nextStage >= 3
@@ -2309,53 +2338,56 @@ export class AzitGameService {
             await this.processFarmerAutomationInternal(userId, Date.now());
             assertValidPlotIndex(plotIndex);
 
-            const plotRes = await pool.query(
-                `SELECT is_unlocked, crop_id, stage, soil_level FROM azit_garden_plots
-                 WHERE user_id = $1 AND plot_index = $2 AND is_deleted = 0`,
-                [userId, plotIndex]
-            );
-            const plot = plotRes.rows[0];
-            if (!plot || Number(plot.is_unlocked ?? (plotIndex < STARTER_GARDEN_PLOTS ? 1 : 0)) !== 1) {
-                throw new AzitGameError('해금되지 않은 텃밭입니다.', 400);
-            }
-            if (!plot.crop_id || Number(plot.stage) < 3) {
-                throw new AzitGameError('아직 수확할 수 있는 완숙 작물이 없습니다.', 400);
-            }
-            const crop = getCropDef(String(plot.crop_id));
-            if (!crop) {
-                throw new AzitGameError('알 수 없는 작물입니다.', 400);
-            }
+            const { crop, yieldResult } = await runSerializedTransaction(async () => {
+                const plotRes = await pool.query(
+                    `SELECT is_unlocked, crop_id, stage, soil_level FROM azit_garden_plots
+                     WHERE user_id = $1 AND plot_index = $2 AND is_deleted = 0`,
+                    [userId, plotIndex]
+                );
+                const plot = plotRes.rows[0];
+                if (!plot || Number(plot.is_unlocked ?? (plotIndex < STARTER_GARDEN_PLOTS ? 1 : 0)) !== 1) {
+                    throw new AzitGameError('해금되지 않은 텃밭입니다.', 400);
+                }
+                if (!plot.crop_id || Number(plot.stage) < 3) {
+                    throw new AzitGameError('아직 수확할 수 있는 완숙 작물이 없습니다.', 400);
+                }
+                const cropDef = getCropDef(String(plot.crop_id));
+                if (!cropDef) {
+                    throw new AzitGameError('알 수 없는 작물입니다.', 400);
+                }
 
-            const clearRes = await pool.query(
-                `UPDATE azit_garden_plots
-                 SET crop_id = NULL,
-                     stage = 0,
-                     water_count = 0,
-                     planted_at = NULL,
-                     last_watered_at = NULL,
-                     next_water_at_ms = NULL,
-                     fertilizer_used_count = 0,
-                     water_notified_at = NULL,
-                     updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = $1 AND plot_index = $2 AND crop_id = $3 AND stage >= 3 AND is_unlocked = 1 AND is_deleted = 0`,
-                [userId, plotIndex, crop.cropId]
-            );
-            if (clearRes.rowCount === 0) {
-                throw new AzitGameError('이미 수확된 밭입니다.', 409);
-            }
+                const clearRes = await pool.query(
+                    `UPDATE azit_garden_plots
+                     SET crop_id = NULL,
+                         stage = 0,
+                         water_count = 0,
+                         planted_at = NULL,
+                         last_watered_at = NULL,
+                         next_water_at_ms = NULL,
+                         fertilizer_used_count = 0,
+                         water_notified_at = NULL,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $1 AND plot_index = $2 AND crop_id = $3 AND stage >= 3 AND is_unlocked = 1 AND is_deleted = 0`,
+                    [userId, plotIndex, cropDef.cropId]
+                );
+                if (clearRes.rowCount === 0) {
+                    throw new AzitGameError('이미 수확된 밭입니다.', 409);
+                }
 
-            const yieldResult = calculateSoilHarvestYield(crop, Number(plot.soil_level ?? 0));
-            await pool.query(
-                `UPDATE azit_crop_inventory
-                 SET harvest_qty = harvest_qty + $1,
-                     updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = $2 AND crop_id = $3`,
-                [yieldResult.totalYield, userId, crop.cropId]
-            );
-            await this.addAzitXp(userId, GARDEN_HARVEST_AZIT_XP);
-            await this.syncGardenSnapshotToMinihome(userId);
-            await this.cancelAzitNotification(userId, `azit:garden:plot:${plotIndex}`);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+                const computedYieldResult = calculateSoilHarvestYield(cropDef, Number(plot.soil_level ?? 0));
+                await pool.query(
+                    `UPDATE azit_crop_inventory
+                     SET harvest_qty = harvest_qty + $1,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $2 AND crop_id = $3`,
+                    [computedYieldResult.totalYield, userId, cropDef.cropId]
+                );
+                await this.addAzitXp(userId, GARDEN_HARVEST_AZIT_XP);
+                await this.syncGardenSnapshotToMinihome(userId);
+                await this.cancelAzitNotification(userId, `azit:garden:plot:${plotIndex}`);
+                return { crop: cropDef, yieldResult: computedYieldResult };
+            });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             const bonusText = yieldResult.totalBonus > 0 ? ` (토양 보너스 +${yieldResult.totalBonus})` : '';
             return {
                 message: `🧺 [${crop.emoji} ${crop.name}] ${yieldResult.totalYield}개를 수확했습니다!${bonusText} (+${GARDEN_HARVEST_AZIT_XP} 아지트 EXP)`,
@@ -2398,7 +2430,7 @@ export class AzitGameService {
             );
             await this.syncGardenSnapshotToMinihome(userId);
             await this.cancelAzitNotification(userId, `azit:garden:plot:${plotIndex}`);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `🌿 ${plotIndex + 1}번 텃밭 이랑을 깨끗하게 비웠습니다.`,
                 state,
@@ -2443,7 +2475,7 @@ export class AzitGameService {
                 [qty, userId]
             );
             await this.syncGardenSnapshotToMinihome(userId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `💰 [${crop.emoji} ${crop.name}] ×${qty} 판매 완료! (+${revenue.toLocaleString()}P)`,
                 state,
@@ -2525,7 +2557,7 @@ export class AzitGameService {
             );
 
             await this.syncGardenSnapshotToMinihome(userId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `🌱 ${plotIndex + 1}번 텃밭 구획이 해금되었습니다! (현재 ${unlockedCount}칸 사용 가능)`,
                 plotIndex,
@@ -2595,7 +2627,7 @@ export class AzitGameService {
             );
 
             await this.syncGardenSnapshotToMinihome(userId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `${fertDef.emoji} [${fertDef.name}] ${qty}개를 ${totalCost.toLocaleString()}P에 구매했습니다!`,
                 fertilizerId: fertDef.fertilizerId,
@@ -2719,7 +2751,7 @@ export class AzitGameService {
             }
 
             await this.syncGardenSnapshotToMinihome(userId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: canWaterNow
                     ? `${fertDef.emoji} [${fertDef.name}] 적용 완료! 지금 바로 물을 줄 수 있습니다.`
@@ -2793,7 +2825,7 @@ export class AzitGameService {
             }
 
             await this.syncGardenSnapshotToMinihome(userId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `🪨 ${plotIndex + 1}번 텃밭 토양이 Lv.${nextSoilDef.level} [${nextSoilDef.name}](으)로 강화되었습니다!`,
                 plotIndex,
@@ -2808,74 +2840,77 @@ export class AzitGameService {
             await this.ensureUserInitialized(userId);
             await this.processFarmerAutomationInternal(userId, Date.now());
 
-            const growingRes = await pool.query(
-                `SELECT plot_index, crop_id, stage, last_watered_at, next_water_at_ms
-                 FROM azit_garden_plots
-                 WHERE user_id = $1 AND is_unlocked = 1 AND is_deleted = 0 AND crop_id IS NOT NULL AND stage IN (1, 2)
-                 ORDER BY plot_index ASC`,
-                [userId]
-            );
-
-            const nowMs = Date.now();
-            const nowIso = new Date(nowMs).toISOString();
-            const waterable = growingRes.rows.filter((row) => {
-                const nextMs = resolvePlotNextWaterAtMs(row);
-                return nextMs === null || nextMs <= nowMs;
-            });
-
-            if (waterable.length === 0) {
-                throw new AzitGameError(
-                    growingRes.rows.length === 0
-                        ? '물을 줄 수 있는 자라는 작물이 없습니다.'
-                        : '아직 물주기 대기 시간이 남은 작물만 있습니다.',
-                    400
+            const { wateredPlotIndices, maturedCount } = await runSerializedTransaction(async () => {
+                const growingRes = await pool.query(
+                    `SELECT plot_index, crop_id, stage, last_watered_at, next_water_at_ms
+                     FROM azit_garden_plots
+                     WHERE user_id = $1 AND is_unlocked = 1 AND is_deleted = 0 AND crop_id IS NOT NULL AND stage IN (1, 2)
+                     ORDER BY plot_index ASC`,
+                    [userId]
                 );
-            }
 
-            const wateredPlotIndices: number[] = [];
-            let maturedCount = 0;
+                const nowMs = Date.now();
+                const nowIso = new Date(nowMs).toISOString();
+                const waterable = growingRes.rows.filter((row) => {
+                    const nextMs = resolvePlotNextWaterAtMs(row);
+                    return nextMs === null || nextMs <= nowMs;
+                });
 
-            for (const row of waterable) {
-                const plotIndex = Number(row.plot_index);
-                const currentStage = Number(row.stage);
-                const nextStage = Math.min(3, currentStage + 1);
-                const nextWaterAtMs = nextStage < 3 ? nowMs + GARDEN_WATER_COOLDOWN_MS : null;
+                if (waterable.length === 0) {
+                    throw new AzitGameError(
+                        growingRes.rows.length === 0
+                            ? '물을 줄 수 있는 자라는 작물이 없습니다.'
+                            : '아직 물주기 대기 시간이 남은 작물만 있습니다.',
+                        400
+                    );
+                }
 
-                const updRes = await pool.query(
-                    `UPDATE azit_garden_plots
-                     SET stage = $1,
-                         water_count = water_count + 1,
-                         last_watered_at = $2,
-                         next_water_at_ms = $3,
-                         water_notified_at = NULL,
-                         updated_at = CURRENT_TIMESTAMP
-                     WHERE user_id = $4 AND plot_index = $5 AND stage = $6 AND is_unlocked = 1 AND is_deleted = 0`,
-                    [nextStage, nowIso, nextWaterAtMs, userId, plotIndex, currentStage]
-                );
-                if (updRes.rowCount === 1) {
-                    wateredPlotIndices.push(plotIndex);
-                    const crop = getCropDef(String(row.crop_id));
-                    if (nextStage < 3 && nextWaterAtMs !== null) {
-                        await this.scheduleAzitNotification({
-                            userId,
-                            category: 'azit.garden',
-                            dedupeKey: `azit:garden:plot:${plotIndex}`,
-                            title: '💧 [아지트 농장] 작물에 물을 줄 시간이에요!',
-                            body: `${plotIndex + 1}번 텃밭의 [${crop?.emoji || '🌱'} ${crop?.name || '작물'}]에 마지막 물을 줄 시간이에요!`,
-                            url: '/mypage?section=dashboard&zone=garden',
-                            tag: 'azit-garden',
-                            scheduledAtMs: nextWaterAtMs,
-                            data: { zone: 'garden', plotIndex, cropId: String(row.crop_id), stage: nextStage },
-                        });
-                    } else {
-                        maturedCount += 1;
-                        await this.cancelAzitNotification(userId, `azit:garden:plot:${plotIndex}`);
+                const indices: number[] = [];
+                let matured = 0;
+
+                for (const row of waterable) {
+                    const plotIndex = Number(row.plot_index);
+                    const currentStage = Number(row.stage);
+                    const nextStage = Math.min(3, currentStage + 1);
+                    const nextWaterAtMs = nextStage < 3 ? nowMs + GARDEN_WATER_COOLDOWN_MS : null;
+
+                    const updRes = await pool.query(
+                        `UPDATE azit_garden_plots
+                         SET stage = $1,
+                             water_count = water_count + 1,
+                             last_watered_at = $2,
+                             next_water_at_ms = $3,
+                             water_notified_at = NULL,
+                             updated_at = CURRENT_TIMESTAMP
+                         WHERE user_id = $4 AND plot_index = $5 AND stage = $6 AND is_unlocked = 1 AND is_deleted = 0`,
+                        [nextStage, nowIso, nextWaterAtMs, userId, plotIndex, currentStage]
+                    );
+                    if (updRes.rowCount === 1) {
+                        indices.push(plotIndex);
+                        const crop = getCropDef(String(row.crop_id));
+                        if (nextStage < 3 && nextWaterAtMs !== null) {
+                            await this.scheduleAzitNotification({
+                                userId,
+                                category: 'azit.garden',
+                                dedupeKey: `azit:garden:plot:${plotIndex}`,
+                                title: '💧 [아지트 농장] 작물에 물을 줄 시간이에요!',
+                                body: `${plotIndex + 1}번 텃밭의 [${crop?.emoji || '🌱'} ${crop?.name || '작물'}]에 마지막 물을 줄 시간이에요!`,
+                                url: '/mypage?section=dashboard&zone=garden',
+                                tag: 'azit-garden',
+                                scheduledAtMs: nextWaterAtMs,
+                                data: { zone: 'garden', plotIndex, cropId: String(row.crop_id), stage: nextStage },
+                            });
+                        } else {
+                            matured += 1;
+                            await this.cancelAzitNotification(userId, `azit:garden:plot:${plotIndex}`);
+                        }
                     }
                 }
-            }
 
-            await this.syncGardenSnapshotToMinihome(userId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+                await this.syncGardenSnapshotToMinihome(userId);
+                return { wateredPlotIndices: indices, maturedCount: matured };
+            });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `💧 ${wateredPlotIndices.length}개 텃밭에 일괄 물주기를 완료했습니다!${maturedCount > 0 ? ` (${maturedCount}개 수확 가능)` : ''}`,
                 wateredCount: wateredPlotIndices.length,
@@ -2891,70 +2926,79 @@ export class AzitGameService {
             await this.ensureUserInitialized(userId);
             await this.processFarmerAutomationInternal(userId, Date.now());
 
-            const matureRes = await pool.query(
-                `SELECT plot_index, crop_id, stage, soil_level
-                 FROM azit_garden_plots
-                 WHERE user_id = $1 AND is_unlocked = 1 AND is_deleted = 0 AND crop_id IS NOT NULL AND stage >= 3
-                 ORDER BY plot_index ASC`,
-                [userId]
-            );
-            if (matureRes.rows.length === 0) {
-                throw new AzitGameError('수확할 수 있는 완숙 작물이 없습니다.', 400);
-            }
-
-            let harvestedPlots = 0;
-            let totalYield = 0;
-            let totalBonusYield = 0;
-            const harvestedByCrop: Partial<Record<AzitCropId, number>> = {};
-
-            for (const row of matureRes.rows) {
-                const plotIndex = Number(row.plot_index);
-                const crop = getCropDef(String(row.crop_id));
-                if (!crop) continue;
-
-                const clearRes = await pool.query(
-                    `UPDATE azit_garden_plots
-                     SET crop_id = NULL,
-                         stage = 0,
-                         water_count = 0,
-                         planted_at = NULL,
-                         last_watered_at = NULL,
-                         next_water_at_ms = NULL,
-                         fertilizer_used_count = 0,
-                         water_notified_at = NULL,
-                         updated_at = CURRENT_TIMESTAMP
-                     WHERE user_id = $1 AND plot_index = $2 AND crop_id = $3 AND stage >= 3 AND is_unlocked = 1 AND is_deleted = 0`,
-                    [userId, plotIndex, crop.cropId]
+            const { harvestedPlots, totalYield, totalBonusYield, harvestedByCrop, xpGained } = await runSerializedTransaction(async () => {
+                const matureRes = await pool.query(
+                    `SELECT plot_index, crop_id, stage, soil_level
+                     FROM azit_garden_plots
+                     WHERE user_id = $1 AND is_unlocked = 1 AND is_deleted = 0 AND crop_id IS NOT NULL AND stage >= 3
+                     ORDER BY plot_index ASC`,
+                    [userId]
                 );
-                if (clearRes.rowCount === 0) continue;
+                if (matureRes.rows.length === 0) {
+                    throw new AzitGameError('수확할 수 있는 완숙 작물이 없습니다.', 400);
+                }
 
-                const yieldResult = calculateSoilHarvestYield(crop, Number(row.soil_level ?? 0));
-                harvestedPlots += 1;
-                totalYield += yieldResult.totalYield;
-                totalBonusYield += yieldResult.totalBonus;
-                harvestedByCrop[crop.cropId] = (harvestedByCrop[crop.cropId] ?? 0) + yieldResult.totalYield;
-                await this.cancelAzitNotification(userId, `azit:garden:plot:${plotIndex}`);
-            }
+                let plots = 0;
+                let yld = 0;
+                let bonus = 0;
+                const byCrop: Partial<Record<AzitCropId, number>> = {};
 
-            if (harvestedPlots === 0) {
-                throw new AzitGameError('수확할 수 있는 완숙 작물이 없습니다.', 400);
-            }
+                for (const row of matureRes.rows) {
+                    const plotIndex = Number(row.plot_index);
+                    const crop = getCropDef(String(row.crop_id));
+                    if (!crop) continue;
 
-            for (const [cId, qty] of Object.entries(harvestedByCrop)) {
-                if (!qty || qty <= 0) continue;
-                await pool.query(
-                    `UPDATE azit_crop_inventory
-                     SET harvest_qty = harvest_qty + $1,
-                         updated_at = CURRENT_TIMESTAMP
-                     WHERE user_id = $2 AND crop_id = $3`,
-                    [qty, userId, cId]
-                );
-            }
+                    const clearRes = await pool.query(
+                        `UPDATE azit_garden_plots
+                         SET crop_id = NULL,
+                             stage = 0,
+                             water_count = 0,
+                             planted_at = NULL,
+                             last_watered_at = NULL,
+                             next_water_at_ms = NULL,
+                             fertilizer_used_count = 0,
+                             water_notified_at = NULL,
+                             updated_at = CURRENT_TIMESTAMP
+                         WHERE user_id = $1 AND plot_index = $2 AND crop_id = $3 AND stage >= 3 AND is_unlocked = 1 AND is_deleted = 0`,
+                        [userId, plotIndex, crop.cropId]
+                    );
+                    if (clearRes.rowCount === 0) continue;
 
-            const xpGained = GARDEN_HARVEST_AZIT_XP * harvestedPlots;
-            await this.addAzitXp(userId, xpGained);
-            await this.syncGardenSnapshotToMinihome(userId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+                    const yieldResult = calculateSoilHarvestYield(crop, Number(row.soil_level ?? 0));
+                    plots += 1;
+                    yld += yieldResult.totalYield;
+                    bonus += yieldResult.totalBonus;
+                    byCrop[crop.cropId] = (byCrop[crop.cropId] ?? 0) + yieldResult.totalYield;
+                    await this.cancelAzitNotification(userId, `azit:garden:plot:${plotIndex}`);
+                }
+
+                if (plots === 0) {
+                    throw new AzitGameError('수확할 수 있는 완숙 작물이 없습니다.', 400);
+                }
+
+                for (const [cId, qty] of Object.entries(byCrop)) {
+                    if (!qty || qty <= 0) continue;
+                    await pool.query(
+                        `UPDATE azit_crop_inventory
+                         SET harvest_qty = harvest_qty + $1,
+                             updated_at = CURRENT_TIMESTAMP
+                         WHERE user_id = $2 AND crop_id = $3`,
+                        [qty, userId, cId]
+                    );
+                }
+
+                const xp = GARDEN_HARVEST_AZIT_XP * plots;
+                await this.addAzitXp(userId, xp);
+                await this.syncGardenSnapshotToMinihome(userId);
+                return {
+                    harvestedPlots: plots,
+                    totalYield: yld,
+                    totalBonusYield: bonus,
+                    harvestedByCrop: byCrop,
+                    xpGained: xp,
+                };
+            });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             const bonusText = totalBonusYield > 0 ? ` (토양 보너스 +${totalBonusYield})` : '';
             return {
                 message: `🧺 ${harvestedPlots}개 텃밭에서 총 ${totalYield}개 작물을 일괄 수확했습니다!${bonusText} (+${xpGained} 아지트 EXP)`,
@@ -2977,104 +3021,107 @@ export class AzitGameService {
                 throw new AzitGameError('존재하지 않는 작물입니다.', 400);
             }
 
-            const profileRes = await pool.query('SELECT azit_xp FROM azit_profiles WHERE user_id = $1', [userId]);
-            const levelInfo = getAzitLevelInfo(Number(profileRes.rows[0]?.azit_xp ?? 0));
-            if (levelInfo.level < crop.requiredAzitLevel) {
-                throw new AzitGameError(
-                    `[${crop.emoji} ${crop.name}] 작물은 아지트 Lv.${crop.requiredAzitLevel}부터 심을 수 있습니다.`,
-                    400
-                );
-            }
-
-            const emptyRes = await pool.query(
-                `SELECT plot_index
-                 FROM azit_garden_plots
-                 WHERE user_id = $1 AND is_unlocked = 1 AND is_deleted = 0 AND (crop_id IS NULL OR stage = 0)
-                 ORDER BY plot_index ASC`,
-                [userId]
-            );
-            if (emptyRes.rows.length === 0) {
-                throw new AzitGameError('비어 있는 해금된 텃밭이 없습니다.', 400);
-            }
-
-            const invRes = await pool.query(
-                `SELECT seed_qty FROM azit_crop_inventory
-                 WHERE user_id = $1 AND crop_id = $2 AND is_deleted = 0`,
-                [userId, crop.cropId]
-            );
-            const seedQty = Number(invRes.rows[0]?.seed_qty ?? 0);
-            const targetCount = Math.min(emptyRes.rows.length, seedQty);
-            if (targetCount <= 0) {
-                throw new AzitGameError(
-                    `창고에 [${crop.emoji} ${crop.shortName}] 씨앗이 부족합니다. 상점에서 씨앗을 구매해 주세요!`,
-                    400
-                );
-            }
-
-            const seedDeductRes = await pool.query(
-                `UPDATE azit_crop_inventory
-                 SET seed_qty = seed_qty - $1,
-                     updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = $2 AND crop_id = $3 AND seed_qty >= $4 AND is_deleted = 0`,
-                [targetCount, userId, crop.cropId, targetCount]
-            );
-            if (seedDeductRes.rowCount === 0) {
-                throw new AzitGameError(
-                    `창고에 [${crop.emoji} ${crop.shortName}] 씨앗이 부족합니다.`,
-                    400
-                );
-            }
-
-            const nowMs = Date.now();
-            const nowIso = new Date(nowMs).toISOString();
-            const nextWaterAtMs = nowMs + GARDEN_WATER_COOLDOWN_MS;
-            const plantedPlotIndices: number[] = [];
-
-            for (let i = 0; i < targetCount; i += 1) {
-                const plotIndex = Number(emptyRes.rows[i].plot_index);
-                const plantRes = await pool.query(
-                    `UPDATE azit_garden_plots
-                     SET crop_id = $1,
-                         stage = 1,
-                         water_count = 1,
-                         planted_at = $2,
-                         last_watered_at = $3,
-                         next_water_at_ms = $4,
-                         fertilizer_used_count = 0,
-                         water_notified_at = NULL,
-                         updated_at = CURRENT_TIMESTAMP
-                     WHERE user_id = $5 AND plot_index = $6 AND is_unlocked = 1 AND is_deleted = 0 AND (crop_id IS NULL OR stage = 0)`,
-                    [crop.cropId, nowIso, nowIso, nextWaterAtMs, userId, plotIndex]
-                );
-                if (plantRes.rowCount === 1) {
-                    plantedPlotIndices.push(plotIndex);
-                    await this.scheduleAzitNotification({
-                        userId,
-                        category: 'azit.garden',
-                        dedupeKey: `azit:garden:plot:${plotIndex}`,
-                        title: '💧 [아지트 농장] 작물에 물을 줄 시간이에요!',
-                        body: `${plotIndex + 1}번 텃밭의 [${crop.emoji} ${crop.name}]에 2차 물을 줄 시간(8시간 경과)이에요!`,
-                        url: '/mypage?section=dashboard&zone=garden',
-                        tag: 'azit-garden',
-                        scheduledAtMs: nextWaterAtMs,
-                        data: { zone: 'garden', plotIndex, cropId: crop.cropId },
-                    });
+            const plantedPlotIndices = await runSerializedTransaction(async () => {
+                const profileRes = await pool.query('SELECT azit_xp FROM azit_profiles WHERE user_id = $1', [userId]);
+                const levelInfo = getAzitLevelInfo(Number(profileRes.rows[0]?.azit_xp ?? 0));
+                if (levelInfo.level < crop.requiredAzitLevel) {
+                    throw new AzitGameError(
+                        `[${crop.emoji} ${crop.name}] 작물은 아지트 Lv.${crop.requiredAzitLevel}부터 심을 수 있습니다.`,
+                        400
+                    );
                 }
-            }
 
-            const unplanted = targetCount - plantedPlotIndices.length;
-            if (unplanted > 0) {
-                await pool.query(
-                    `UPDATE azit_crop_inventory
-                     SET seed_qty = seed_qty + $1,
-                         updated_at = CURRENT_TIMESTAMP
-                     WHERE user_id = $2 AND crop_id = $3`,
-                    [unplanted, userId, crop.cropId]
+                const emptyRes = await pool.query(
+                    `SELECT plot_index
+                     FROM azit_garden_plots
+                     WHERE user_id = $1 AND is_unlocked = 1 AND is_deleted = 0 AND (crop_id IS NULL OR stage = 0)
+                     ORDER BY plot_index ASC`,
+                    [userId]
                 );
-            }
+                if (emptyRes.rows.length === 0) {
+                    throw new AzitGameError('비어 있는 해금된 텃밭이 없습니다.', 400);
+                }
 
-            await this.syncGardenSnapshotToMinihome(userId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+                const invRes = await pool.query(
+                    `SELECT seed_qty FROM azit_crop_inventory
+                     WHERE user_id = $1 AND crop_id = $2 AND is_deleted = 0`,
+                    [userId, crop.cropId]
+                );
+                const seedQty = Number(invRes.rows[0]?.seed_qty ?? 0);
+                const targetCount = Math.min(emptyRes.rows.length, seedQty);
+                if (targetCount <= 0) {
+                    throw new AzitGameError(
+                        `창고에 [${crop.emoji} ${crop.shortName}] 씨앗이 부족합니다. 상점에서 씨앗을 구매해 주세요!`,
+                        400
+                    );
+                }
+
+                const seedDeductRes = await pool.query(
+                    `UPDATE azit_crop_inventory
+                     SET seed_qty = seed_qty - $1,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $2 AND crop_id = $3 AND seed_qty >= $4 AND is_deleted = 0`,
+                    [targetCount, userId, crop.cropId, targetCount]
+                );
+                if (seedDeductRes.rowCount === 0) {
+                    throw new AzitGameError(
+                        `창고에 [${crop.emoji} ${crop.shortName}] 씨앗이 부족합니다.`,
+                        400
+                    );
+                }
+
+                const nowMs = Date.now();
+                const nowIso = new Date(nowMs).toISOString();
+                const nextWaterAtMs = nowMs + GARDEN_WATER_COOLDOWN_MS;
+                const indices: number[] = [];
+
+                for (let i = 0; i < targetCount; i += 1) {
+                    const plotIndex = Number(emptyRes.rows[i].plot_index);
+                    const plantRes = await pool.query(
+                        `UPDATE azit_garden_plots
+                         SET crop_id = $1,
+                             stage = 1,
+                             water_count = 1,
+                             planted_at = $2,
+                             last_watered_at = $3,
+                             next_water_at_ms = $4,
+                             fertilizer_used_count = 0,
+                             water_notified_at = NULL,
+                             updated_at = CURRENT_TIMESTAMP
+                         WHERE user_id = $5 AND plot_index = $6 AND is_unlocked = 1 AND is_deleted = 0 AND (crop_id IS NULL OR stage = 0)`,
+                        [crop.cropId, nowIso, nowIso, nextWaterAtMs, userId, plotIndex]
+                    );
+                    if (plantRes.rowCount === 1) {
+                        indices.push(plotIndex);
+                        await this.scheduleAzitNotification({
+                            userId,
+                            category: 'azit.garden',
+                            dedupeKey: `azit:garden:plot:${plotIndex}`,
+                            title: '💧 [아지트 농장] 작물에 물을 줄 시간이에요!',
+                            body: `${plotIndex + 1}번 텃밭의 [${crop.emoji} ${crop.name}]에 2차 물을 줄 시간(8시간 경과)이에요!`,
+                            url: '/mypage?section=dashboard&zone=garden',
+                            tag: 'azit-garden',
+                            scheduledAtMs: nextWaterAtMs,
+                            data: { zone: 'garden', plotIndex, cropId: crop.cropId },
+                        });
+                    }
+                }
+
+                const unplanted = targetCount - indices.length;
+                if (unplanted > 0) {
+                    await pool.query(
+                        `UPDATE azit_crop_inventory
+                         SET seed_qty = seed_qty + $1,
+                             updated_at = CURRENT_TIMESTAMP
+                         WHERE user_id = $2 AND crop_id = $3`,
+                        [unplanted, userId, crop.cropId]
+                    );
+                }
+
+                await this.syncGardenSnapshotToMinihome(userId);
+                return indices;
+            });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `🌱 [${crop.emoji} ${crop.name}] 씨앗을 ${plantedPlotIndices.length}개 텃밭에 일괄 심었습니다!`,
                 plantedCount: plantedPlotIndices.length,
@@ -3172,7 +3219,7 @@ export class AzitGameService {
                 throw err;
             }
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `${def.emoji} [${def.name}] 농부를 고용했습니다! 이제 텃밭 자동 관리가 시작됩니다.`,
                 state,
@@ -3246,7 +3293,7 @@ export class AzitGameService {
                 throw err;
             }
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `✨ ${def.emoji} [${def.name}] Lv.${nextLevel} (${nextStats.gradeName})로 성장했습니다!`,
                 state,
@@ -3340,7 +3387,7 @@ export class AzitGameService {
                 ]
             );
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `⚙️ ${def.emoji} [${def.name}] 자동화 설정이 저장되었습니다.`,
                 state,
@@ -3939,7 +3986,7 @@ export class AzitGameService {
                 throw err;
             }
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `👨‍🍳 [${def.emoji} ${def.name}] 요리사를 영입했습니다! 이제 주방 화구에서 조리를 지시해 보세요.`,
                 state,
@@ -3985,7 +4032,7 @@ export class AzitGameService {
                 [userId, def.chefCode]
             );
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `✨ [${def.emoji} ${def.name}] Lv.${currentLevel + 1}로 승급! 조리 단축 및 대성공 확률이 올랐습니다.`,
                 state,
@@ -4010,59 +4057,57 @@ export class AzitGameService {
                 throw new AzitGameError('존재하지 않는 요리 레시피입니다.', 400);
             }
 
-            const profileRes = await pool.query('SELECT azit_xp FROM azit_profiles WHERE user_id = $1', [userId]);
-            const levelInfo = getAzitLevelInfo(Number(profileRes.rows[0]?.azit_xp ?? 0));
+            const validatedChefCode = await runSerializedTransaction(async () => {
+                const profileRes = await pool.query('SELECT azit_xp FROM azit_profiles WHERE user_id = $1', [userId]);
+                const levelInfo = getAzitLevelInfo(Number(profileRes.rows[0]?.azit_xp ?? 0));
 
-            if (slotIndex >= levelInfo.kitchenSlots) {
-                const unlockLv = SLOT_UNLOCK_LEVELS[slotIndex] ?? 6;
-                throw new AzitGameError(`#${slotIndex + 1}번 화구는 아지트 Lv.${unlockLv}에 해금됩니다.`, 400);
-            }
-            if (levelInfo.level < recipe.requiredAzitLevel) {
-                throw new AzitGameError(
-                    `[${recipe.name}] 레시피는 아지트 Lv.${recipe.requiredAzitLevel}부터 조리할 수 있습니다.`,
-                    400
-                );
-            }
-
-            const slotRes = await pool.query(
-                `SELECT status FROM azit_kitchen_slots WHERE user_id = $1 AND slot_index = $2 AND is_deleted = 0`,
-                [userId, slotIndex]
-            );
-            if (slotRes.rows[0]?.status === 'cooking') {
-                throw new AzitGameError('이미 조리가 진행 중인 화구입니다.', 400);
-            }
-
-            let validatedChefCode: AzitChefCode | null = null;
-            let speedBonusPct = 0;
-            if (chefCode) {
-                const chefDef = getChefDef(chefCode);
-                if (!chefDef) {
-                    throw new AzitGameError('존재하지 않는 요리사입니다.', 400);
+                if (slotIndex >= levelInfo.kitchenSlots) {
+                    const unlockLv = SLOT_UNLOCK_LEVELS[slotIndex] ?? 6;
+                    throw new AzitGameError(`#${slotIndex + 1}번 화구는 아지트 Lv.${unlockLv}에 해금됩니다.`, 400);
                 }
-                const ownedChefRes = await pool.query(
-                    `SELECT level FROM azit_chefs WHERE user_id = $1 AND chef_code = $2 AND is_deleted = 0`,
-                    [userId, chefDef.chefCode]
-                );
-                if (ownedChefRes.rows.length === 0) {
-                    throw new AzitGameError('고용한 요리사만 화구에 배치할 수 있습니다.', 400);
+                if (levelInfo.level < recipe.requiredAzitLevel) {
+                    throw new AzitGameError(
+                        `[${recipe.name}] 레시피는 아지트 Lv.${recipe.requiredAzitLevel}부터 조리할 수 있습니다.`,
+                        400
+                    );
                 }
-                const busyRes = await pool.query(
-                    `SELECT slot_index FROM azit_kitchen_slots
-                     WHERE user_id = $1 AND chef_code = $2 AND status = 'cooking' AND is_deleted = 0`,
-                    [userId, chefDef.chefCode]
-                );
-                if (busyRes.rows.length > 0) {
-                    throw new AzitGameError(`[${chefDef.name}] 요리사는 다른 화구에서 조리 중입니다.`, 400);
-                }
-                validatedChefCode = chefDef.chefCode;
-                const chefLv = Number(ownedChefRes.rows[0].level ?? 1);
-                speedBonusPct = getChefEffectiveStats(chefDef.chefCode, chefLv).speedBonusPct;
-            }
 
-            // 재료 원자적 차감 (실패 시 이전 차감분 보상 복구)
-            const deducted: Array<{ kind: 'crop' | 'material'; id: string; qty: number }> = [];
-            let endsAtMs = 0;
-            try {
+                const slotRes = await pool.query(
+                    `SELECT status FROM azit_kitchen_slots WHERE user_id = $1 AND slot_index = $2 AND is_deleted = 0`,
+                    [userId, slotIndex]
+                );
+                if (slotRes.rows[0]?.status === 'cooking') {
+                    throw new AzitGameError('이미 조리가 진행 중인 화구입니다.', 400);
+                }
+
+                let resolvedChefCode: AzitChefCode | null = null;
+                let speedBonusPct = 0;
+                if (chefCode) {
+                    const chefDef = getChefDef(chefCode);
+                    if (!chefDef) {
+                        throw new AzitGameError('존재하지 않는 요리사입니다.', 400);
+                    }
+                    const ownedChefRes = await pool.query(
+                        `SELECT level FROM azit_chefs WHERE user_id = $1 AND chef_code = $2 AND is_deleted = 0`,
+                        [userId, chefDef.chefCode]
+                    );
+                    if (ownedChefRes.rows.length === 0) {
+                        throw new AzitGameError('고용한 요리사만 화구에 배치할 수 있습니다.', 400);
+                    }
+                    const busyRes = await pool.query(
+                        `SELECT slot_index FROM azit_kitchen_slots
+                         WHERE user_id = $1 AND chef_code = $2 AND status = 'cooking' AND is_deleted = 0`,
+                        [userId, chefDef.chefCode]
+                    );
+                    if (busyRes.rows.length > 0) {
+                        throw new AzitGameError(`[${chefDef.name}] 요리사는 다른 화구에서 조리 중입니다.`, 400);
+                    }
+                    resolvedChefCode = chefDef.chefCode;
+                    const chefLv = Number(ownedChefRes.rows[0].level ?? 1);
+                    speedBonusPct = getChefEffectiveStats(chefDef.chefCode, chefLv).speedBonusPct;
+                }
+
+                let endsAtMs = 0;
                 for (const ing of recipe.ingredients) {
                     if (ing.kind === 'crop') {
                         const res = await pool.query(
@@ -4079,7 +4124,6 @@ export class AzitGameService {
                                 400
                             );
                         }
-                        deducted.push(ing);
                     } else {
                         const res = await pool.query(
                             `UPDATE azit_material_inventory
@@ -4095,7 +4139,6 @@ export class AzitGameService {
                                 400
                             );
                         }
-                        deducted.push(ing);
                     }
                 }
 
@@ -4112,43 +4155,29 @@ export class AzitGameService {
                          ends_at_ms = $4,
                          updated_at = CURRENT_TIMESTAMP
                      WHERE user_id = $5 AND slot_index = $6 AND status = 'idle' AND is_deleted = 0`,
-                    [recipe.recipeId, validatedChefCode, nowMs, endsAtMs, userId, slotIndex]
+                    [recipe.recipeId, resolvedChefCode, nowMs, endsAtMs, userId, slotIndex]
                 );
                 if (updSlot.rowCount === 0) {
                     throw new AzitGameError('이미 조리가 시작된 화구입니다.', 409);
                 }
-            } catch (err) {
-                for (const item of deducted) {
-                    if (item.kind === 'crop') {
-                        await pool.query(
-                            `UPDATE azit_crop_inventory SET harvest_qty = harvest_qty + $1 WHERE user_id = $2 AND crop_id = $3`,
-                            [item.qty, userId, item.id]
-                        );
-                    } else {
-                        await pool.query(
-                            `UPDATE azit_material_inventory SET qty = qty + $1 WHERE user_id = $2 AND material_id = $3`,
-                            [item.qty, userId, item.id]
-                        );
-                    }
-                }
-                throw err;
-            }
 
-            await this.syncGardenSnapshotToMinihome(userId);
-            if (endsAtMs > 0) {
-                await this.scheduleAzitNotification({
-                    userId,
-                    category: 'azit.kitchen',
-                    dedupeKey: `azit:kitchen:slot:${slotIndex}`,
-                    title: '🍳 [아지트 주방] 요리가 완성되었어요!',
-                    body: `${slotIndex + 1}번 화구의 [${recipe.emoji} ${recipe.name}] 조리가 끝났습니다. 지금 수령해 보세요!`,
-                    url: '/mypage?section=dashboard&zone=kitchen',
-                    tag: 'azit-kitchen',
-                    scheduledAtMs: endsAtMs,
-                    data: { zone: 'kitchen', slotIndex, recipeId: recipe.recipeId },
-                });
-            }
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+                await this.syncGardenSnapshotToMinihome(userId);
+                if (endsAtMs > 0) {
+                    await this.scheduleAzitNotification({
+                        userId,
+                        category: 'azit.kitchen',
+                        dedupeKey: `azit:kitchen:slot:${slotIndex}`,
+                        title: '🍳 [아지트 주방] 요리가 완성되었어요!',
+                        body: `${slotIndex + 1}번 화구의 [${recipe.emoji} ${recipe.name}] 조리가 끝났습니다. 지금 수령해 보세요!`,
+                        url: '/mypage?section=dashboard&zone=kitchen',
+                        tag: 'azit-kitchen',
+                        scheduledAtMs: endsAtMs,
+                        data: { zone: 'kitchen', slotIndex, recipeId: recipe.recipeId },
+                    });
+                }
+                return resolvedChefCode;
+            });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `🍳 [${recipe.emoji} ${recipe.name}] 조리를 시작했습니다!${validatedChefCode ? '' : ' (요리사 없이 수습 조리 진행 중)'}`,
                 state,
@@ -4164,95 +4193,103 @@ export class AzitGameService {
                 throw new AzitGameError('올바른 화구 번호가 아닙니다.', 400);
             }
 
-            const slotRes = await pool.query(
-                `SELECT recipe_id, chef_code, status, ends_at_ms
-                 FROM azit_kitchen_slots
-                 WHERE user_id = $1 AND slot_index = $2 AND is_deleted = 0`,
-                [userId, slotIndex]
-            );
-            const slot = slotRes.rows[0];
-            if (!slot || slot.status !== 'cooking' || !slot.recipe_id) {
-                throw new AzitGameError('수령할 완료 요리가 없습니다.', 400);
-            }
-
-            const nowMs = Date.now();
-            const effectiveNowMs = nowMs + 1500;
-            if (Number(slot.ends_at_ms) > effectiveNowMs) {
-                const remainSec = Math.ceil((Number(slot.ends_at_ms) - nowMs) / 1000);
-                throw new AzitGameError(`아직 조리가 진행 중입니다. (${remainSec}초 남음)`, 400);
-            }
-
-            const recipe = getRecipeDef(String(slot.recipe_id));
-            if (!recipe) {
-                throw new AzitGameError('알 수 없는 레시피입니다.', 400);
-            }
-
-            // 원자적 상태 전이(중복 수령 차단)
-            const claimRes = await pool.query(
-                `UPDATE azit_kitchen_slots
-                 SET status = 'idle',
-                     recipe_id = NULL,
-                     chef_code = NULL,
-                     started_at_ms = NULL,
-                     ends_at_ms = NULL,
-                     updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = $1 AND slot_index = $2 AND status = 'cooking' AND ends_at_ms <= $3 AND is_deleted = 0`,
-                [userId, slotIndex, effectiveNowMs]
-            );
-            if (claimRes.rowCount === 0) {
-                throw new AzitGameError('이미 수령된 요리입니다.', 409);
-            }
-
-            let greatSuccess = false;
-            if (slot.chef_code) {
-                const cRes = await pool.query(
-                    `SELECT level FROM azit_chefs WHERE user_id = $1 AND chef_code = $2 AND is_deleted = 0`,
-                    [userId, slot.chef_code]
+            const { recipe, greatSuccess, dishQuality, producedQty } = await runSerializedTransaction(async () => {
+                const slotRes = await pool.query(
+                    `SELECT recipe_id, chef_code, status, ends_at_ms
+                     FROM azit_kitchen_slots
+                     WHERE user_id = $1 AND slot_index = $2 AND is_deleted = 0`,
+                    [userId, slotIndex]
                 );
-                const cLv = Number(cRes.rows[0]?.level ?? 1);
-                const { greatChancePct } = getChefEffectiveStats(String(slot.chef_code) as AzitChefCode, cLv);
-                if (crypto.randomInt(1, 101) <= greatChancePct) {
-                    greatSuccess = true;
+                const slot = slotRes.rows[0];
+                if (!slot || slot.status !== 'cooking' || !slot.recipe_id) {
+                    throw new AzitGameError('수령할 완료 요리가 없습니다.', 400);
                 }
-            }
 
-            const producedQty = 1;
-            const dishQuality: AzitDishQuality = greatSuccess ? 'special' : 'normal';
-            if (greatSuccess) {
-                await pool.query(
-                    `INSERT INTO azit_dish_inventory (user_id, recipe_id, qty, special_qty)
-                     VALUES ($1, $2, 0, $3)
-                     ON CONFLICT (user_id, recipe_id) DO UPDATE SET
-                        special_qty = azit_dish_inventory.special_qty + $4,
-                        is_deleted = 0,
-                        deleted_at = NULL,
-                        updated_at = CURRENT_TIMESTAMP`,
-                    [userId, recipe.recipeId, producedQty, producedQty]
+                const nowMs = Date.now();
+                const effectiveNowMs = nowMs + 1500;
+                if (Number(slot.ends_at_ms) > effectiveNowMs) {
+                    const remainSec = Math.ceil((Number(slot.ends_at_ms) - nowMs) / 1000);
+                    throw new AzitGameError(`아직 조리가 진행 중입니다. (${remainSec}초 남음)`, 400);
+                }
+
+                const recipeDef = getRecipeDef(String(slot.recipe_id));
+                if (!recipeDef) {
+                    throw new AzitGameError('알 수 없는 레시피입니다.', 400);
+                }
+
+                // 원자적 상태 전이(중복 수령 차단)
+                const claimRes = await pool.query(
+                    `UPDATE azit_kitchen_slots
+                     SET status = 'idle',
+                         recipe_id = NULL,
+                         chef_code = NULL,
+                         started_at_ms = NULL,
+                         ends_at_ms = NULL,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $1 AND slot_index = $2 AND status = 'cooking' AND ends_at_ms <= $3 AND is_deleted = 0`,
+                    [userId, slotIndex, effectiveNowMs]
                 );
-            } else {
+                if (claimRes.rowCount === 0) {
+                    throw new AzitGameError('이미 수령된 요리입니다.', 409);
+                }
+
+                let isGreatSuccess = false;
+                if (slot.chef_code) {
+                    const cRes = await pool.query(
+                        `SELECT level FROM azit_chefs WHERE user_id = $1 AND chef_code = $2 AND is_deleted = 0`,
+                        [userId, slot.chef_code]
+                    );
+                    const cLv = Number(cRes.rows[0]?.level ?? 1);
+                    const { greatChancePct } = getChefEffectiveStats(String(slot.chef_code) as AzitChefCode, cLv);
+                    if (crypto.randomInt(1, 101) <= greatChancePct) {
+                        isGreatSuccess = true;
+                    }
+                }
+
+                const qty = 1;
+                const quality: AzitDishQuality = isGreatSuccess ? 'special' : 'normal';
+                if (isGreatSuccess) {
+                    await pool.query(
+                        `INSERT INTO azit_dish_inventory (user_id, recipe_id, qty, special_qty)
+                         VALUES ($1, $2, 0, $3)
+                         ON CONFLICT (user_id, recipe_id) DO UPDATE SET
+                            special_qty = azit_dish_inventory.special_qty + $4,
+                            is_deleted = 0,
+                            deleted_at = NULL,
+                            updated_at = CURRENT_TIMESTAMP`,
+                        [userId, recipeDef.recipeId, qty, qty]
+                    );
+                } else {
+                    await pool.query(
+                        `INSERT INTO azit_dish_inventory (user_id, recipe_id, qty, special_qty)
+                         VALUES ($1, $2, $3, 0)
+                         ON CONFLICT (user_id, recipe_id) DO UPDATE SET
+                            qty = azit_dish_inventory.qty + $4,
+                            is_deleted = 0,
+                            deleted_at = NULL,
+                            updated_at = CURRENT_TIMESTAMP`,
+                        [userId, recipeDef.recipeId, qty, qty]
+                    );
+                }
+
                 await pool.query(
-                    `INSERT INTO azit_dish_inventory (user_id, recipe_id, qty, special_qty)
-                     VALUES ($1, $2, $3, 0)
-                     ON CONFLICT (user_id, recipe_id) DO UPDATE SET
-                        qty = azit_dish_inventory.qty + $4,
-                        is_deleted = 0,
-                        deleted_at = NULL,
-                        updated_at = CURRENT_TIMESTAMP`,
-                    [userId, recipe.recipeId, producedQty, producedQty]
+                    `UPDATE azit_profiles
+                     SET total_dishes_cooked = total_dishes_cooked + $1,
+                         updated_at = CURRENT_TIMESTAMP
+                     WHERE user_id = $2`,
+                    [qty, userId]
                 );
-            }
+                await this.addAzitXp(userId, recipeDef.azitXpReward);
+                await this.cancelAzitNotification(userId, `azit:kitchen:slot:${slotIndex}`);
+                return {
+                    recipe: recipeDef,
+                    greatSuccess: isGreatSuccess,
+                    dishQuality: quality,
+                    producedQty: qty,
+                };
+            });
 
-            await pool.query(
-                `UPDATE azit_profiles
-                 SET total_dishes_cooked = total_dishes_cooked + $1,
-                     updated_at = CURRENT_TIMESTAMP
-                 WHERE user_id = $2`,
-                [producedQty, userId]
-            );
-            await this.addAzitXp(userId, recipe.azitXpReward);
-            await this.cancelAzitNotification(userId, `azit:kitchen:slot:${slotIndex}`);
-
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: greatSuccess
                     ? `🌟 대성공! [★ 특제 ${recipe.emoji} ${recipe.name}] 요리를 완성했습니다! (용병 버프 +20% · 판매가 1.5배 · +${recipe.azitXpReward} 아지트 EXP)`
@@ -4311,7 +4348,7 @@ export class AzitGameService {
                 description: `${qualityLabel}${recipe.emoji} ${recipe.name} ×${qty} 판매`,
             });
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `💰 [${qualityLabel}${recipe.emoji} ${recipe.name}] ×${qty} 판매 완료! (+${revenue.toLocaleString()}P)`,
                 state,
@@ -4402,7 +4439,7 @@ export class AzitGameService {
                 throw err;
             }
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `⚔️ [${def.emoji} ${def.name}] (${def.role}) 용병을 영입했습니다! 도시락을 챙겨 몬스터 원정에 출정해 보세요.`,
                 state,
@@ -4483,7 +4520,7 @@ export class AzitGameService {
             });
 
             const newUpgradeLevel = currentUpgradeLevel + 1;
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `⚡ [${mDef.emoji} ${mDef.name}] 용병 본체가 +${newUpgradeLevel}(으)로 강화되었습니다!`,
                 mercCode: mDef.mercCode,
@@ -4614,7 +4651,7 @@ export class AzitGameService {
                 groupId = Number(insertRes.lastInsertRowid ?? 0);
             }
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             const savedGroup = state.groups.find((g) => g.id === groupId) ?? {
                 id: groupId,
                 name: trimmedName,
@@ -4668,7 +4705,7 @@ export class AzitGameService {
                 [groupId, userId]
             );
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `🗑️ 용병 그룹 [${String(existingRes.rows[0].name)}]을(를) 삭제했습니다.`,
                 state,
@@ -5043,7 +5080,7 @@ export class AzitGameService {
                 });
             }
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             const speedNote =
                 buffs.expeditionSpeedBonusPct > 0 ? ` · 시간 -${buffs.expeditionSpeedBonusPct}%` : '';
             return {
@@ -5619,7 +5656,7 @@ export class AzitGameService {
 
                 await this.cancelAzitNotification(userId, `azit:expedition:${expeditionId}`);
 
-                const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+                const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
                 return {
                     message: won
                         ? `🏆 [${zone.emoji} ${zone.name}] 토벌 승리! (+${rewardPoints.toLocaleString()}P)`
@@ -5734,7 +5771,7 @@ export class AzitGameService {
                 }
             });
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             const bonusText = bonusXp > 0 ? ` (보너스 전투 EXP +${bonusXp})` : '';
             return {
                 message: `✨ [${itemDef.emoji} ${itemDef.name}] 사용! [${mDef.emoji} ${mDef.name}] 용병이 부활했습니다!${bonusText}`,
@@ -5842,7 +5879,7 @@ export class AzitGameService {
                     : skillSlot === 'sub'
                       ? mDef.subSkill.name
                       : mDef.passiveSkill.name;
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `📘 [${mDef.name}]의 [${skillName}] 스킬이 Lv.${newLevel}(으)로 강화되었습니다!`,
                 mercCode: mDef.mercCode,
@@ -5894,7 +5931,7 @@ export class AzitGameService {
                 await this.creditItemInventory(userId, itemDef.itemId, qty);
             });
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `🛒 [${itemDef.emoji} ${itemDef.name}] ×${qty}개를 ${totalCost.toLocaleString()}P에 구매했습니다!`,
                 itemId: itemDef.itemId,
@@ -6090,7 +6127,7 @@ export class AzitGameService {
                 return { results: pullResults, pityAfter: pity };
             });
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             const kainHits = results.filter((r) => r.mercCode === 'merc-kain').length;
             const jupiterHits = results.filter((r) => r.mercCode === 'merc-jupiter').length;
             const starUps = results.filter((r) => r.outcome === 'star_up').length;
@@ -6207,7 +6244,7 @@ export class AzitGameService {
             });
 
             const resultDef = getItemDef(recipe.resultItemId);
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: `⚗️ [${resultDef?.emoji || recipe.emoji} ${resultDef?.name || recipe.name}] ×${craftedQty}개 제작 완료!`,
                 recipeId: recipe.recipeId,
@@ -6605,7 +6642,7 @@ export class AzitGameService {
                 );
             });
 
-            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true });
+            const state = await this.getStateInternal(userId, { skipFarmerAutomation: true, skipEnsureInit: true });
             return {
                 message: won
                     ? `🏰 베라의 탑 ${floor}층 ${isFirstClear ? '최초 정복' : '클리어'}! (+${rewards.veraPoints.toLocaleString()} AG · 용병 EXP +${rewards.mercXp})`

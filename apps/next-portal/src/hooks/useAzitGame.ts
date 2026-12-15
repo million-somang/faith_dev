@@ -72,6 +72,7 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
         enabled && cachedAzitGameState ? cachedClockOffsetMs : 0
     );
     const isActingRef = useRef<boolean>(false);
+    const inFlightRefreshRef = useRef<Promise<AzitFullGameState | null> | null>(null);
     const retryTimerRef = useRef<number | null>(null);
     const retryCountRef = useRef<number>(0);
     onSyncRef.current = onSyncState;
@@ -129,23 +130,44 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
     const fetchStateInternal = useCallback(
         async (isAutoRetry = false): Promise<AzitFullGameState | null> => {
             if (!enabled) return null;
+            if (!isAutoRetry && inFlightRefreshRef.current) {
+                return inFlightRefreshRef.current;
+            }
             if (!isAutoRetry) {
                 clearRetryTimer();
                 retryCountRef.current = 0;
             }
-            setIsLoading(true);
-            try {
-                const res = await fetch('/api/azit-game/state', { credentials: 'include' });
-                if (res.status === 401) {
+            let requestPromise: Promise<AzitFullGameState | null> | null = null;
+            requestPromise = (async (): Promise<AzitFullGameState | null> => {
+                setIsLoading(true);
+                try {
+                    const res = await fetch('/api/azit-game/state', { credentials: 'include' });
+                    if (res.status === 401) {
+                        clearRetryTimer();
+                        retryCountRef.current = 0;
+                        cachedAzitGameState = null;
+                        cachedClockOffsetMs = 0;
+                        onUnauthorizedRef.current?.();
+                        return null;
+                    }
+                    const json = (await res.json()) as AzitApiResponse<AzitFullGameState>;
+                    if (!res.ok || !json.success || !json.data) {
+                        if (retryCountRef.current < MAX_REFRESH_RETRIES && typeof window !== 'undefined') {
+                            const delayMs = REFRESH_RETRY_DELAYS_MS[retryCountRef.current] ?? 2500;
+                            retryCountRef.current += 1;
+                            clearRetryTimer();
+                            retryTimerRef.current = window.setTimeout(() => {
+                                void fetchStateInternal(true);
+                            }, delayMs);
+                        }
+                        return null;
+                    }
                     clearRetryTimer();
                     retryCountRef.current = 0;
-                    cachedAzitGameState = null;
-                    cachedClockOffsetMs = 0;
-                    onUnauthorizedRef.current?.();
-                    return null;
-                }
-                const json = (await res.json()) as AzitApiResponse<AzitFullGameState>;
-                if (!res.ok || !json.success || !json.data) {
+                    applyState(json.data);
+                    return json.data;
+                } catch (err) {
+                    console.error('[useAzitGame] refresh error:', err);
                     if (retryCountRef.current < MAX_REFRESH_RETRIES && typeof window !== 'undefined') {
                         const delayMs = REFRESH_RETRY_DELAYS_MS[retryCountRef.current] ?? 2500;
                         retryCountRef.current += 1;
@@ -155,25 +177,15 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
                         }, delayMs);
                     }
                     return null;
+                } finally {
+                    if (inFlightRefreshRef.current === requestPromise) {
+                        inFlightRefreshRef.current = null;
+                    }
+                    setIsLoading(false);
                 }
-                clearRetryTimer();
-                retryCountRef.current = 0;
-                applyState(json.data);
-                return json.data;
-            } catch (err) {
-                console.error('[useAzitGame] refresh error:', err);
-                if (retryCountRef.current < MAX_REFRESH_RETRIES && typeof window !== 'undefined') {
-                    const delayMs = REFRESH_RETRY_DELAYS_MS[retryCountRef.current] ?? 2500;
-                    retryCountRef.current += 1;
-                    clearRetryTimer();
-                    retryTimerRef.current = window.setTimeout(() => {
-                        void fetchStateInternal(true);
-                    }, delayMs);
-                }
-                return null;
-            } finally {
-                setIsLoading(false);
-            }
+            })();
+            inFlightRefreshRef.current = requestPromise;
+            return requestPromise;
         },
         [enabled, applyState, clearRetryTimer]
     );
@@ -185,6 +197,7 @@ export function useAzitGame(options: UseAzitGameOptions): UseAzitGameController 
     useEffect(() => {
         if (!enabled) {
             clearRetryTimer();
+            inFlightRefreshRef.current = null;
             retryCountRef.current = 0;
             clockOffsetRef.current = 0;
             cachedAzitGameState = null;
