@@ -10,9 +10,64 @@ interface GuideDetailViewProps {
   relatedArticles: GuideArticle[];
 }
 
+const ADSENSE_SLOT_TOP = process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOP?.trim() || '';
+const ADSENSE_SLOT_BOTTOM = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BOTTOM?.trim() || '';
+
+const CATEGORY_VISUAL_THEME: Record<
+  GuideArticle['category'],
+  { bg: string; border: string; primary: string; secondary: string; badge: string }
+> = {
+  finance: {
+    bg: 'from-emerald-50 via-teal-50/70 to-white',
+    border: 'border-emerald-200/80',
+    primary: '#059669',
+    secondary: '#0d9488',
+    badge: 'bg-emerald-100 text-emerald-800 border-emerald-200',
+  },
+  saju: {
+    bg: 'from-amber-50 via-orange-50/60 to-white',
+    border: 'border-amber-200/80',
+    primary: '#d97706',
+    secondary: '#b45309',
+    badge: 'bg-amber-100 text-amber-800 border-amber-200',
+  },
+  novel: {
+    bg: 'from-violet-50 via-fuchsia-50/60 to-white',
+    border: 'border-violet-200/80',
+    primary: '#7c3aed',
+    secondary: '#a855f7',
+    badge: 'bg-violet-100 text-violet-800 border-violet-200',
+  },
+  lifestyle: {
+    bg: 'from-sky-50 via-blue-50/60 to-white',
+    border: 'border-sky-200/80',
+    primary: '#0284c7',
+    secondary: '#2563eb',
+    badge: 'bg-sky-100 text-sky-800 border-sky-200',
+  },
+  game: {
+    bg: 'from-indigo-50 via-blue-50/60 to-white',
+    border: 'border-indigo-200/80',
+    primary: '#4f46e5',
+    secondary: '#6366f1',
+    badge: 'bg-indigo-100 text-indigo-800 border-indigo-200',
+  },
+  tech: {
+    bg: 'from-slate-100 via-cyan-50/60 to-white',
+    border: 'border-slate-200',
+    primary: '#0f172a',
+    secondary: '#0891b2',
+    badge: 'bg-slate-200 text-slate-800 border-slate-300',
+  },
+};
+
 export function GuideDetailView({ article, relatedArticles }: GuideDetailViewProps) {
   const [copied, setCopied] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('');
+  const officialSourceCount = new Set(
+    article.content.match(/https?:\/\/[^\s)]+/g) || []
+  ).size;
+  const visualTheme = CATEGORY_VISUAL_THEME[article.category] || CATEGORY_VISUAL_THEME.tech;
 
   useEffect(() => {
     const observer = new IntersectionObserver(
@@ -487,9 +542,9 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
       if (trimmed.startsWith('## ')) {
         sectionCount++;
 
-        if (sectionCount === 3) {
+        if (sectionCount === 3 && ADSENSE_SLOT_TOP) {
           elements.push(
-            <AdSlot key="guide-in-article-ad" format="horizontal" />
+            <AdSlot key="guide-in-article-ad" slotId={ADSENSE_SLOT_TOP} format="horizontal" />
           );
         }
 
@@ -650,6 +705,107 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
             </div>
           </div>
 
+          {/* Visual Summary Card (Category-tailored SVG) */}
+          <div className={`mb-8 rounded-2xl bg-gradient-to-br ${visualTheme.bg} border ${visualTheme.border} p-4 sm:p-5`}>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="space-y-2.5 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${visualTheme.badge}`}>
+                    {article.categoryLabel}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/90 text-slate-700 text-[11px] font-semibold border border-slate-200">
+                    읽기 {article.readTime}
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/90 text-slate-700 text-[11px] font-semibold border border-slate-200">
+                    검증 출처 {officialSourceCount}건
+                  </span>
+                </div>
+                <p className="text-xs sm:text-sm font-bold text-slate-800 line-clamp-2 leading-snug">
+                  {article.summary || article.description}
+                </p>
+                <div className="flex items-center gap-2 text-[11px] text-slate-600">
+                  <Link
+                    href="/editorial-policy"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-teal-200 text-teal-800 font-bold hover:bg-teal-50 transition-colors"
+                  >
+                    <i className="fas fa-shield-halved text-teal-600"></i>
+                    <span>VERA 편집·검수 정책 준수</span>
+                  </Link>
+                </div>
+              </div>
+
+              <div className="shrink-0 self-end sm:self-center">
+                <svg
+                  width="120"
+                  height="72"
+                  viewBox="0 0 120 72"
+                  fill="none"
+                  xmlns="http://www.w3.org/2000/svg"
+                  role="img"
+                  aria-label={`${article.categoryLabel} 가이드 요약 그래픽`}
+                  className="rounded-xl bg-white/80 border border-white shadow-sm"
+                >
+                  <rect x="0" y="0" width="120" height="72" rx="12" fill="white" fillOpacity="0.85" />
+                  <circle cx="96" cy="18" r="18" fill={visualTheme.primary} fillOpacity="0.10" />
+                  <circle cx="22" cy="58" r="14" fill={visualTheme.secondary} fillOpacity="0.10" />
+                  {article.category === 'finance' && (
+                    <>
+                      <polyline points="14,52 34,42 52,46 74,26 104,18" stroke={visualTheme.primary} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                      <circle cx="74" cy="26" r="3" fill={visualTheme.primary} />
+                      <circle cx="104" cy="18" r="3.5" fill={visualTheme.secondary} />
+                    </>
+                  )}
+                  {article.category === 'saju' && (
+                    <>
+                      <circle cx="60" cy="36" r="18" stroke={visualTheme.primary} strokeWidth="2" />
+                      <path d="M60 18 A9 9 0 0 1 60 36 A9 9 0 0 0 60 54 A18 18 0 0 1 60 18Z" fill={visualTheme.primary} fillOpacity="0.22" />
+                      <circle cx="60" cy="27" r="2.5" fill={visualTheme.secondary} />
+                      <circle cx="60" cy="45" r="2.5" fill={visualTheme.primary} />
+                    </>
+                  )}
+                  {article.category === 'novel' && (
+                    <>
+                      <rect x="26" y="16" width="32" height="40" rx="4" stroke={visualTheme.primary} strokeWidth="2" fill="white" />
+                      <rect x="62" y="16" width="32" height="40" rx="4" stroke={visualTheme.secondary} strokeWidth="2" fill="white" />
+                      <line x1="33" y1="26" x2="51" y2="26" stroke={visualTheme.primary} strokeWidth="2" strokeLinecap="round" />
+                      <line x1="33" y1="34" x2="49" y2="34" stroke={visualTheme.primary} strokeWidth="2" strokeLinecap="round" />
+                      <line x1="69" y1="26" x2="87" y2="26" stroke={visualTheme.secondary} strokeWidth="2" strokeLinecap="round" />
+                    </>
+                  )}
+                  {article.category === 'lifestyle' && (
+                    <>
+                      <rect x="34" y="14" width="52" height="44" rx="6" stroke={visualTheme.primary} strokeWidth="2" fill="white" />
+                      <rect x="41" y="21" width="38" height="10" rx="2" fill={visualTheme.primary} fillOpacity="0.16" />
+                      <circle cx="46" cy="41" r="3" fill={visualTheme.primary} />
+                      <circle cx="60" cy="41" r="3" fill={visualTheme.secondary} />
+                      <circle cx="74" cy="41" r="3" fill={visualTheme.primary} />
+                      <circle cx="46" cy="50" r="3" fill={visualTheme.secondary} />
+                      <circle cx="60" cy="50" r="3" fill={visualTheme.primary} />
+                      <circle cx="74" cy="50" r="3" fill={visualTheme.secondary} />
+                    </>
+                  )}
+                  {article.category === 'game' && (
+                    <>
+                      <rect x="28" y="16" width="18" height="18" rx="3" stroke={visualTheme.primary} strokeWidth="2" fill="white" />
+                      <rect x="51" y="16" width="18" height="18" rx="3" fill={visualTheme.primary} fillOpacity="0.18" stroke={visualTheme.primary} strokeWidth="2" />
+                      <rect x="74" y="16" width="18" height="18" rx="3" stroke={visualTheme.secondary} strokeWidth="2" fill="white" />
+                      <rect x="28" y="39" width="18" height="18" rx="3" fill={visualTheme.secondary} fillOpacity="0.18" stroke={visualTheme.secondary} strokeWidth="2" />
+                      <rect x="51" y="39" width="18" height="18" rx="3" stroke={visualTheme.primary} strokeWidth="2" fill="white" />
+                      <rect x="74" y="39" width="18" height="18" rx="3" stroke={visualTheme.secondary} strokeWidth="2" fill="white" />
+                    </>
+                  )}
+                  {article.category === 'tech' && (
+                    <>
+                      <polyline points="38,24 24,36 38,48" stroke={visualTheme.primary} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                      <polyline points="82,24 96,36 82,48" stroke={visualTheme.secondary} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                      <line x1="66" y1="20" x2="54" y2="52" stroke={visualTheme.primary} strokeWidth="2.5" strokeLinecap="round" />
+                    </>
+                  )}
+                </svg>
+              </div>
+            </div>
+          </div>
+
           {/* Article Content */}
           <div className="prose max-w-none text-slate-800">
             {renderFormattedContent(article.content)}
@@ -736,7 +892,9 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
           </div>
 
           {/* 기사 하단 배너 */}
-          <AdSlot format="rectangle" />
+          {ADSENSE_SLOT_BOTTOM && (
+            <AdSlot slotId={ADSENSE_SLOT_BOTTOM} format="rectangle" />
+          )}
 
           {/* Bottom Navigation */}
           <div className="mt-10 pt-6 border-t border-slate-100 flex items-center justify-between">

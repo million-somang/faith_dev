@@ -75,13 +75,19 @@ export default function GuideDetailPage({ params }: GuideDetailPageProps) {
       },
       publisher: {
         '@type': 'Organization',
-        name: 'VERA',
+        name: 'VERA (베라)',
         url: 'https://veranex.app',
         logo: {
           '@type': 'ImageObject',
           url: 'https://veranex.app/logo-512.png',
         },
       },
+      reviewedBy: {
+        '@type': 'Organization',
+        name: 'VERA 편집·검수위원회',
+        url: 'https://veranex.app/editorial-policy',
+      },
+      publishingPrinciples: 'https://veranex.app/editorial-policy',
       datePublished: article.publishedAt,
       dateModified: article.updatedAt || article.publishedAt,
       mainEntityOfPage: {

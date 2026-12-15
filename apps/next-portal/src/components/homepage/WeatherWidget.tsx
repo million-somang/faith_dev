@@ -177,9 +177,9 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ displayMode = 'bot
               <span className="text-[10px] text-gray-400 truncate max-w-[42px]">({data.location})</span>
             </>
           ) : (
-            <span className="text-[11px] text-gray-400 flex items-center gap-1">
+            <span className="text-[11px] text-gray-500 flex items-center gap-1">
               <i className="fas fa-cloud-sun text-blue-400"></i>
-              날씨 로딩
+              서울 기상 정보
             </span>
           )}
         </div>
@@ -256,8 +256,8 @@ export const WeatherWidget: React.FC<WeatherWidgetProps> = ({ displayMode = 'bot
               )}
             </>
           ) : (
-            <div className="py-6 flex items-center justify-center text-gray-300">
-              <i className="fas fa-circle-notch fa-spin text-xl"></i>
+            <div className="py-6 text-center text-xs font-medium text-gray-400">
+              서울 기상 정보
             </div>
           )}
         </div>

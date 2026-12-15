@@ -315,7 +315,7 @@ export const PortalFooter: React.FC = () => {
 
           <div className="text-left sm:text-right text-xs text-gray-400 space-y-0.5">
             <p>© 2026 VERA (베라). All rights reserved.</p>
-            <p>운영: VERA Team · 문의: contact@veranex.app</p>
+            <p>운영: VERA (베라) · 문의: contact@veranex.app</p>
             <p>고객지원: 평일 09:00 ~ 18:00 (주말·공휴일 휴무)</p>
           </div>
         </div>

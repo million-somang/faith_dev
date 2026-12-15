@@ -4,7 +4,7 @@ import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: '개인정보처리방침',
-  description: 'VERA 포털의 개인정보처리방침, 쿠키 및 Google AdSense 광고 식별자 수집 안내입니다.',
+  description: 'VERA (베라) 포털의 개인정보처리방침, 쿠키 및 Google AdSense 광고 식별자 수집 안내입니다.',
   alternates: {
     canonical: 'https://veranex.app/privacy',
   },
@@ -23,7 +23,7 @@ export default function PrivacyPolicyPage() {
           <section>
             <h2 className="text-xl font-bold text-slate-800 mb-3">1. 개인정보의 수집 및 이용 목적</h2>
             <p>
-              VERA(이하 &quot;회사&quot; 또는 &quot;포털&quot;)는 이용자의 개인정보를 중요시하며, 「개인정보 보호법」 및 관련 법령을 준수하고 있습니다. 본 방침은 포털이 수집하는 개인정보 항목과 수집 목적, 수집된 개인정보의 보유 및 이용 기간을 이용자에게 안내하기 위해 작성되었습니다.
+              VERA (베라)(이하 &quot;포털&quot;)는 이용자의 개인정보를 중요시하며, 「개인정보 보호법」 및 관련 법령을 준수하고 있습니다. 본 방침은 포털이 수집하는 개인정보 항목과 수집 목적, 수집된 개인정보의 보유 및 이용 기간을 이용자에게 안내하기 위해 작성되었습니다.
             </p>
           </section>
 
@@ -98,8 +98,8 @@ export default function PrivacyPolicyPage() {
               이용자의 개인정보 관련 문의 및 불만 처리를 위해 아래와 같이 담당 부서를 운영하고 있습니다.
             </p>
             <div className="bg-slate-100 rounded-xl p-4 mt-3 text-sm">
-              <p><strong>개인정보 보호 담당자</strong>: VERA 개인정보 관리팀</p>
-              <p><strong>이메일 문의</strong>: contact@veranex.app / sukman@naver.com</p>
+              <p><strong>개인정보 보호 담당자</strong>: VERA (베라) 개인정보 관리팀</p>
+              <p><strong>이메일 문의</strong>: contact@veranex.app</p>
             </div>
           </section>
         </div>

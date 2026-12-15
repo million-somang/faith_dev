@@ -205,10 +205,8 @@ export const GameArcadeShowcase: React.FC = () => {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 sm:grid-cols-5 gap-2" aria-busy="true">
-            {[1, 2, 3, 4, 5].map((n) => (
-              <div key={n} className="h-12 rounded-xl bg-white/10 animate-pulse"></div>
-            ))}
+          <div className="py-4 text-center text-xs text-slate-300" aria-live="polite">
+            실시간 랭킹 정보를 불러오는 중입니다.
           </div>
         ) : error ? (
           <div className="py-4 text-center">
