@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>베라 알람 (Vera Alarm) - 무설치 1초 웹 알람·타이머·뽀모도로·탁상시계 | VeraNex</title>
+  <meta name="description" content="로그인·설치 없이 1초 만에 켜는 업무·집중·기상 올인원 웹 알람. 암산/타자 해제 미션, 점진적 볼륨 페이드인, 한국어 TTS, 원클릭 타이머 프리셋, 뽀모도로 백색소음, 절전 탁상시계와 웹 푸시 알림을 무료로 이용하세요." />
+  <meta name="keywords" content="베라 알람, 웹 알람, PC 알람, 무설치 타이머, 뽀모도로 타이머, 파워냅 20분, 수면 사이클 계산기, 탁상시계, VeraNex" />
+  <link rel="canonical" href="https://veranex.app/apps/alarm" />
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable.min.css" />
+
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="VeraNex" />
+  <meta property="og:title" content="베라 알람 (Vera Alarm) - 올인원 무설치 웹 알람 & 뽀모도로" />
+  <meta property="og:description" content="업무 중 미니 팝업창으로 바로 띄우는 1초 프리셋 타이머, 강제 해제 미션 알람, 백색소음 뽀모도로, 절전 탁상시계." />
+  <meta property="og:url" content="https://veranex.app/apps/alarm" />
+  <meta property="og:image" content="https://veranex.app/logo-512.png" />
+  <meta property="og:locale" content="ko_KR" />
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "WebApplication",
+    "name": "베라 알람 (Vera Alarm)",
+    "applicationCategory": "UtilitiesApplication",
+    "operatingSystem": "Web",
+    "url": "https://veranex.app/apps/alarm",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "KRW"
+    },
+    "publisher": {
+      "@type": "Organization",
+      "name": "VeraNex"
+    },
+    "description": "로그인이나 앱 설치 없이 브라우저에서 즉시 실행되는 스마트 알람, 원클릭 멀티 타이머, 뽀모도로 집중 타이머, 절전 탁상시계 웹 애플리케이션"
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "브라우저 탭을 닫아도 베라 알람 알림을 받을 수 있나요?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "포그라운드 사운드 알람(Web Audio)은 탭이 열려 있을 때 동작하며, 상단의 웹 푸시 알림을 켜두면 브라우저나 화면을 닫은 상태에서도 예약된 시각에 백그라운드 알림(iOS는 홈 화면에 추가 PWA 권장)을 받을 수 있습니다."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "개인 음원(MP3/WAV)을 등록하면 서버로 전송되나요?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "전혀 전송되지 않습니다. 업로드한 음원은 사용자 기기의 브라우저 내부 IndexedDB에만 로컬 보관되며 외부 서버로 업로드되지 않습니다."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="bg-[#FAF8F5] text-[#2D2A26] antialiased">
+  <div id="root">
+    <article class="seo-crawler-content max-w-3xl mx-auto p-6 space-y-4 text-sm leading-relaxed">
+      <h1>베라 알람 (Vera Alarm) — 무설치·무가입 올인원 웹 알람 &amp; 뽀모도로 타이머</h1>
+      <p>베라 알람은 PC 듀얼모니터, 노트북, 스마트폰 브라우저에서 별도의 프로그램 설치나 회원가입 없이 1초 만에 실행할 수 있는 VeraNex의 올인원 시간 관리 웹 애플리케이션입니다. 스마트 알람, 원클릭 프리셋 멀티 타이머, 포커스 뽀모도로, 절전 탁상시계 기능을 하나의 깔끔한 화면에 통합했습니다.</p>
+      <h2>1. 스마트 알람과 강제 해제 미션·점진 볼륨</h2>
+      <p>요일 반복 알람과 다중 알람을 로컬에 안전하게 저장하며, 알람이 울릴 때 15초~60초 동안 소리가 부드럽게 커지는 Web Audio GainNode 점진적 페이드인을 지원합니다. 또한 한국어 음성 안내(TTS) 브리핑, 내 PC 음원 로컬 재생(IndexedDB 저장으로 서버 전송 없음), 암산 3문제·문장 따라쓰기·순서 기억 퍼즐 등 3종 해제 미션과 해제 3~5분 뒤 기상 재확인 체크(Wake Up Check)로 확실한 각성을 돕습니다.</p>
+      <h2>2. 수면·낮잠 사이클 역산기와 1초 프리셋 타이머</h2>
+      <p>사람의 수면 주기는 약 90분 단위로 얕은 수면과 깊은 수면을 반복합니다. 베라 알람은 20분 파워냅과 90분 수면 사이클 기준으로 지금 잠들었을 때 가장 개운하게 깰 수 있는 최적의 기상 시각을 즉시 추천합니다. 회의 5분 전, 거북목 스트레칭 50분, 컵라면 3분, 달걀 반숙 7분 등 자주 쓰는 타이머를 클릭 한 번으로 시작하고, 고유 URL 프리셋 링크로 복사해 북마크하거나 메신저로 바로 공유할 수 있습니다.</p>
+      <h2>3. 포커스 뽀모도로 &amp; 백색소음 믹서 &amp; 탁상시계</h2>
+      <p>25분 집중과 5분 휴식 사이클을 오늘의 할 일 체크리스트와 연동해 관리할 수 있으며, 별도 외부 음원 스트리밍 없이 브라우저 내장 Web Audio 노이즈 필터로 빗소리·카페 소음·화이트노이즈·브라운노이즈를 재생합니다. 집중 중 다른 탭으로 이동하면 탭 제목 경고와 이탈 횟수를 기록하고 일간·주간 집중 기록을 CSV 파일로 내려받을 수 있습니다. 데스크 탁상시계 탭에서는 원클릭 전체화면과 번인 방지 위치 이동, 선택적 OLED 절전 다크 모드를 지원합니다.</p>
+    </article>
+  </div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

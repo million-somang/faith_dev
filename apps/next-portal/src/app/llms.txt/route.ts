@@ -15,6 +15,8 @@ export async function GET() {
         '',
         '## 핵심 허브 페이지',
         `- [VERA 메인 포털](${BASE_URL}/): 스마트 생활·금융 도구, 미니게임, 심층 지식 가이드 통합 허브`,
+        `- [유용한 앱 허브](${BASE_URL}/apps): 로그인·설치 없이 1초 만에 켜는 팝업·PWA 특화 웹앱 모음`,
+        `- [베라 알람 (Vera Alarm)](${BASE_URL}/apps/alarm): 업무·공부·낮잠·기상 올인원 웹 알람 (암산/타자 해제 미션, 점진 볼륨, TTS, 원클릭 타이머, 뽀모도로 백색소음, 탁상시계)`,
         `- [지식 가이드 & 전문 칼럼](${BASE_URL}/guides): 금융·재테크, 명리학, 생활법령, IT·게임 전략 칼럼 (${GUIDES_DATA.length}편)`,
         `- [스마트 생활도구 & 계산기](${BASE_URL}/lifestyle): 퇴직금, 만나이, 평수, 관부가세, 이미지 리사이즈, 투두 플래너 등 (${TOOLS_DATA.length}종)`,
         `- [미국 배당세·DSR·퇴직금 계산기](${BASE_URL}/finance/util): 2026 스트레스 DSR·배당소득세 시뮬레이터`,

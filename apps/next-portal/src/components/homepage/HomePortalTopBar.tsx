@@ -20,6 +20,14 @@ interface ShortcutItem {
 
 const PORTAL_SHORTCUTS: ShortcutItem[] = [
   {
+    label: '유용한 앱',
+    href: '/apps',
+    icon: 'fa-bell',
+    iconBg: 'bg-indigo-50 border-indigo-100 group-hover:bg-indigo-100',
+    iconColor: 'text-indigo-600',
+    badge: 'NEW',
+  },
+  {
     label: '생활도구',
     href: '/lifestyle',
     icon: 'fa-toolbox',
@@ -375,7 +383,7 @@ export const HomePortalTopBar: React.FC = () => {
       {/* 1줄 퀵 바로가기 아이콘 바 */}
       <nav
         aria-label="주요 서비스 바로가기"
-        className="mt-4 flex lg:grid lg:grid-cols-5 gap-2 overflow-x-auto lg:overflow-visible snap-x hide-scrollbar pb-0.5"
+        className="mt-4 flex lg:grid lg:grid-cols-6 gap-2 overflow-x-auto lg:overflow-visible snap-x hide-scrollbar pb-0.5"
       >
         {PORTAL_SHORTCUTS.map((item) => (
           <Link

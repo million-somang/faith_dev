@@ -26,6 +26,9 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/',
+          '/apps',
+          '/apps/',
+          '/apps/alarm',
           '/guides',
           '/guides/',
           '/about',
@@ -35,6 +38,7 @@ export default function robots(): MetadataRoute.Robots {
           '/terms',
         ],
         disallow: [
+          '/apps/alarm/popup',
           '/tools',
           '/game',
           '/lifestyle',
@@ -79,6 +83,7 @@ export default function robots(): MetadataRoute.Robots {
           '/b2b/',
           '/game/comboy',
           '/game/sfc',
+          '/apps/alarm/popup',
         ],
       },
       {
@@ -94,6 +99,7 @@ export default function robots(): MetadataRoute.Robots {
           '/b2b/',
           '/game/comboy',
           '/game/sfc',
+          '/apps/alarm/popup',
         ],
       },
     ],

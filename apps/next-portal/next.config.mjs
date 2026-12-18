@@ -4,6 +4,7 @@ const backendUrl = process.env.API_SERVER_URL || 'http://127.0.0.1:4200';
 const nextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  transpilePackages: ['@faithportal/alarm-core'],
   async headers() {
     const noindexHeader = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
     const noindexSources = [
@@ -32,6 +33,7 @@ const nextConfig = {
       '/finance/banking',
       '/game/comboy',
       '/game/sfc',
+      '/apps/alarm/popup',
     ];
 
     return [
@@ -64,6 +66,10 @@ const nextConfig = {
   },
   async rewrites() {
     return [
+      {
+        source: '/apps/alarm/popup',
+        destination: `${backendUrl}/app/alarm/`,
+      },
       {
         source: '/api/:path*',
         destination: `${backendUrl}/api/:path*`,
@@ -120,6 +126,11 @@ const nextConfig = {
       {
         source: '/entertainment',
         destination: '/entertainment/saju',
+        permanent: true,
+      },
+      {
+        source: '/apps/calculator',
+        destination: '/tools/calculator',
         permanent: true,
       },
     ];

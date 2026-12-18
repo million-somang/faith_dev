@@ -9,6 +9,7 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@faithportal/alarm-core": "*",
     "@faithportal/core-utils": "*",
     "@faithportal/ui": "*",
     "axios": "^1.7.2",

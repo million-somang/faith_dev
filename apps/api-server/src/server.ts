@@ -228,11 +228,14 @@ app.route('/', shoppingAdminUi);
 import { travelRoutes } from './routes/travel.routes.js';
 app.route('/', travelRoutes);
 
+import { alarmRoutes } from './routes/alarm.routes.js';
+app.route('/api/alarm', alarmRoutes);
+
 
 const miniApps = [
     'calculator', 'text-checker', 'sudoku', 'pyeong-calc',
     '2048', 'minesweeper', 'freecell', 'age-calc', 'dday-calc', 'json-formatter',
-    'base64-converter', 'svg-converter', 'webp-converter', 'news', 'saju', 'novel', 'severance-calc', 'interest-calc', 'vera-pop', 'customs-calc', 'omok', 'ocr', 'janggi', 'baseball', 'vacation-planner', 'flight', 'image-resizer', 'billiards', 'submarine', 'shuttle', 'qr-generator', 'todo-list'
+    'base64-converter', 'svg-converter', 'webp-converter', 'news', 'saju', 'novel', 'severance-calc', 'interest-calc', 'vera-pop', 'customs-calc', 'omok', 'ocr', 'janggi', 'baseball', 'vacation-planner', 'flight', 'image-resizer', 'billiards', 'submarine', 'shuttle', 'qr-generator', 'todo-list', 'alarm'
 ];
 
 // SEO 격리: 미니앱/온라인게임 정적 서빙은 색인 제외 (Next.js /tools/*, /game/*만 색인)
@@ -431,4 +434,8 @@ startWatchdogScheduler();
 // 아지트 농부 자동화 스케줄러 시작 (기동 12초 후 첫 실행 · 30초 주기)
 import { startAzitFarmerScheduler } from './services/azit-farmer-scheduler.js';
 startAzitFarmerScheduler();
+
+// 베라 알람 백그라운드 Web Push 스케줄러 시작 (기동 10초 후 첫 실행 · 10초 주기)
+import { startAlarmPushScheduler } from './services/alarmPushScheduler.js';
+startAlarmPushScheduler();
 

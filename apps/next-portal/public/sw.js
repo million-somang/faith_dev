@@ -1,4 +1,4 @@
-const CACHE_NAME = 'faithportal-v11';
+const CACHE_NAME = 'faithportal-v12';
 const urlsToCache = [
   '/',
   '/manifest.json',
@@ -45,6 +45,35 @@ self.addEventListener('fetch', (event) => {
   ) {
     return;
   }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(req.url);
+  } catch (e) {
+    return;
+  }
+
+  // 베라 알람 오프라인 정적 에셋 전용 캐싱 (stale-while-revalidate)
+  if (
+    parsedUrl.origin === self.location.origin &&
+    (parsedUrl.pathname.startsWith('/app/alarm/') || parsedUrl.pathname === '/apps/alarm/popup')
+  ) {
+    event.respondWith(
+      caches.open(CACHE_NAME).then((cache) =>
+        cache.match(req).then((cached) => {
+          const networkPromise = fetch(req)
+            .then((networkRes) => {
+              if (networkRes && networkRes.status === 200) {
+                cache.put(req, networkRes.clone());
+              }
+              return networkRes;
+            })
+            .catch(() => cached);
+          return cached || networkPromise;
+        })
+      )
+    );
+  }
 });
 
 // ===== Web Push Notifications =====
@@ -74,7 +103,8 @@ self.addEventListener('push', (event) => {
     tag: data.tag || undefined,
     renotify: Boolean(data.renotify),
     requireInteraction: Boolean(data.requireInteraction),
-    vibrate: [200, 100, 200],
+    vibrate: Array.isArray(data.vibrate) ? data.vibrate : [200, 100, 200],
+    actions: Array.isArray(data.actions) ? data.actions : undefined,
     data: {
       url: data.url || '/mypage',
       notificationId: data.notificationId || null,
@@ -97,6 +127,10 @@ self.addEventListener('notificationclick', (event) => {
     targetUrl = new URL(rawUrl, self.location.origin);
   } catch (e) {
     targetUrl = new URL('/mypage', self.location.origin);
+  }
+
+  if (event.action === 'snooze' || event.action === 'dismiss') {
+    targetUrl.searchParams.set('action', event.action);
   }
 
   const targetRelativeUrl = targetUrl.pathname + targetUrl.search + targetUrl.hash;

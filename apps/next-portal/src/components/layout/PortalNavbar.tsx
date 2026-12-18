@@ -8,6 +8,7 @@ import { useAuth } from '@/context/AuthContext';
 export const FULL_MENU_ITEMS = [
   { label: '홈', icon: 'fa-home', bg: 'bg-blue-50', color: 'text-blue-600', path: '/' },
   { label: '마이페이지', icon: 'fa-user', bg: 'bg-indigo-50', color: 'text-indigo-600', path: '/mypage' },
+  { label: '유용한 앱', icon: 'fa-bell', bg: 'bg-indigo-50', color: 'text-indigo-600', path: '/apps' },
   { label: '생활도구', icon: 'fa-screwdriver-wrench', bg: 'bg-green-50', color: 'text-green-600', path: '/lifestyle' },
   { label: '금융도구', icon: 'fa-won-sign', bg: 'bg-orange-50', color: 'text-orange-600', path: '/finance/util' },
   { label: '게임', icon: 'fa-gamepad', bg: 'bg-purple-50', color: 'text-purple-600', path: '/game' },
@@ -44,6 +45,19 @@ export const PortalNavbar: React.FC = () => {
 
           {/* 데스크탑 네비게이션 메뉴 (MobileTabBar와 1:1 통일) */}
           <nav className="hidden md:flex items-center gap-1 lg:gap-2 min-w-0 overflow-x-auto hide-scrollbar text-[13px] lg:text-sm font-bold text-gray-600">
+            <Link
+              href="/apps"
+              className={`px-2.5 lg:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors flex items-center gap-1 ${
+                isRouteActive('/apps')
+                  ? 'bg-indigo-50 text-indigo-700'
+                  : 'hover:bg-indigo-50 hover:text-indigo-700'
+              }`}
+            >
+              <span>유용한 앱</span>
+              <span className="text-[9px] font-black px-1 py-0.5 rounded bg-indigo-600 text-white leading-none">
+                NEW
+              </span>
+            </Link>
             <Link
               href="/lifestyle"
               className={`px-2.5 lg:px-3 py-1.5 rounded-lg whitespace-nowrap transition-colors ${
