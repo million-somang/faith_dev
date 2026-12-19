@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import {
   AlarmClock,
   Bell,
@@ -51,6 +51,10 @@ export default function App() {
     blockEscape: Boolean(app.activeRing),
   });
 
+  const handleSplashFinish = useCallback(() => {
+    setShowSplash(false);
+  }, []);
+
   const handleChangeSection = (section: HeaderSectionTab) => {
     setMainSection(section);
     if (section === 'howto' || section === 'faq') {
@@ -94,7 +98,7 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
+      {showSplash && <SplashScreen onFinish={handleSplashFinish} />}
 
       <div
         className={`w-full min-h-screen bg-[#FAF8F5] text-[#2D2A26] flex flex-col justify-between ${

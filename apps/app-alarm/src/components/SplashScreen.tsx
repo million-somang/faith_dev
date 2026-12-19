@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AlarmClock, ArrowUpRight } from 'lucide-react';
 import { SvgProgressBar } from './SvgProgressBar';
 
@@ -9,6 +9,8 @@ interface SplashScreenProps {
 export default function SplashScreen({ onFinish }: SplashScreenProps) {
   const [progress, setProgress] = useState<number>(1);
   const [logoError, setLogoError] = useState<boolean>(false);
+  const onFinishRef = useRef<() => void>(onFinish);
+  onFinishRef.current = onFinish;
 
   useEffect(() => {
     const startTime = Date.now();
@@ -23,7 +25,7 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
       if (elapsed >= duration) {
         clearInterval(timer);
         finishTimer = setTimeout(() => {
-          onFinish();
+          onFinishRef.current();
         }, 100);
       }
     }, 40);
@@ -32,7 +34,7 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
       clearInterval(timer);
       if (finishTimer) clearTimeout(finishTimer);
     };
-  }, [onFinish]);
+  }, []);
 
   return (
     <div
