@@ -1,4 +1,4 @@
-const CACHE_NAME = 'faithportal-v12';
+const CACHE_NAME = 'faithportal-v13';
 const urlsToCache = [
   '/',
   '/manifest.json',
@@ -53,11 +53,34 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 베라 알람 오프라인 정적 에셋 전용 캐싱 (stale-while-revalidate)
+  // 베라 알람 캐싱: HTML 문서는 항상 네트워크 우선(구버전 번들 고착 차단), 해시 정적 에셋은 캐시 우선
   if (
     parsedUrl.origin === self.location.origin &&
-    (parsedUrl.pathname.startsWith('/app/alarm/') || parsedUrl.pathname === '/apps/alarm/popup')
+    (parsedUrl.pathname.startsWith('/app/alarm') || parsedUrl.pathname === '/apps/alarm/popup')
   ) {
+    const isAlarmHtml =
+      req.mode === 'navigate' ||
+      parsedUrl.pathname === '/app/alarm' ||
+      parsedUrl.pathname === '/app/alarm/' ||
+      parsedUrl.pathname === '/app/alarm/index.html' ||
+      parsedUrl.pathname === '/apps/alarm/popup';
+
+    if (isAlarmHtml) {
+      event.respondWith(
+        caches.open(CACHE_NAME).then((cache) =>
+          fetch(req, { cache: 'no-store' })
+            .then((networkRes) => {
+              if (networkRes && networkRes.status === 200) {
+                cache.put(req, networkRes.clone());
+              }
+              return networkRes;
+            })
+            .catch(() => cache.match(req))
+        )
+      );
+      return;
+    }
+
     event.respondWith(
       caches.open(CACHE_NAME).then((cache) =>
         cache.match(req).then((cached) => {

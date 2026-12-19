@@ -94,54 +94,6 @@ export default function VeraAlarmPage() {
       </div>
 
       <AlarmGuideSection />
-
-      {/* 관련 유용한 앱 내부 링크 */}
-      <section
-        aria-label="함께 쓰면 좋은 유용한 앱"
-        className="bg-white rounded-3xl border border-[#EBE6DD] p-5 sm:p-6 shadow-sm space-y-3"
-      >
-        <div className="flex items-center justify-between">
-          <h2 className="text-base font-black text-[#2D2A26]">
-            함께 쓰면 좋은 무설치 유용한 앱
-          </h2>
-          <Link href="/apps" className="text-xs font-bold text-indigo-700 hover:underline">
-            유용한 앱 허브 →
-          </Link>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {[
-            {
-              href: '/tools/todo-list',
-              name: '스마트 투두(TO-DO)',
-              desc: '반복 루틴·집중 타이머 연동 할 일 관리',
-            },
-            {
-              href: '/tools/calculator',
-              name: '스마트 다기능 계산기',
-              desc: '일반·공학·수식 히스토리 450px 팝업',
-            },
-            {
-              href: '/tools/text-checker',
-              name: '글자수 · 바이트 세기',
-              desc: '원고·자기소개서 공백 포함/제외 검증',
-            },
-            {
-              href: '/tools/qr-generator',
-              name: 'QR 코드 생성기',
-              desc: 'URL·와이파이·명함 고해상도 PNG/SVG 제작',
-            },
-          ].map((rel) => (
-            <Link
-              key={rel.href}
-              href={rel.href}
-              className="p-3.5 rounded-2xl bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] hover:border-indigo-300 transition-colors"
-            >
-              <div className="text-xs sm:text-sm font-black text-[#2D2A26]">{rel.name}</div>
-              <p className="text-[11px] text-[#6C655B] mt-1">{rel.desc}</p>
-            </Link>
-          ))}
-        </div>
-      </section>
     </main>
   );
 }

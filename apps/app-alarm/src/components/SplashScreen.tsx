@@ -16,6 +16,20 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
     const startTime = Date.now();
     const duration = 4000;
     let finishTimer: ReturnType<typeof setTimeout> | null = null;
+    let finished = false;
+
+    const complete = () => {
+      if (finished) return;
+      finished = true;
+      clearInterval(timer);
+      if (finishTimer) {
+        clearTimeout(finishTimer);
+        finishTimer = null;
+      }
+      clearTimeout(failsafeTimer);
+      setProgress(100);
+      onFinishRef.current();
+    };
 
     const timer = setInterval(() => {
       const elapsed = Date.now() - startTime;
@@ -24,15 +38,17 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
 
       if (elapsed >= duration) {
         clearInterval(timer);
-        finishTimer = setTimeout(() => {
-          onFinishRef.current();
-        }, 100);
+        finishTimer = setTimeout(complete, 100);
       }
     }, 40);
 
+    const failsafeTimer = setTimeout(complete, 4300);
+
     return () => {
+      finished = true;
       clearInterval(timer);
       if (finishTimer) clearTimeout(finishTimer);
+      clearTimeout(failsafeTimer);
     };
   }, []);
 

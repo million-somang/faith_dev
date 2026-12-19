@@ -35,28 +35,28 @@ const QUICK_MODE_LAUNCHERS: ReadonlyArray<{
   {
     key: 'alarm',
     label: '스마트 알람 설정 팝업',
-    url: '/app/alarm/?mode=alarm',
+    url: '/app/alarm/?mode=alarm&v=20261219',
     icon: AlarmClock,
     badge: '미션·TTS',
   },
   {
     key: 'powernap',
     label: '20분 파워냅 타이머',
-    url: '/app/alarm/?mode=timer&preset=powernap_20&sec=1200&label=%ED%8C%8C%EC%9B%8C%EB%83%85%2020%EB%B6%84&autoStart=1',
+    url: '/app/alarm/?mode=timer&preset=powernap_20&sec=1200&label=%ED%8C%8C%EC%9B%8C%EB%83%85%2020%EB%B6%84&autoStart=1&v=20261219',
     icon: Timer,
     badge: '20:00',
   },
   {
     key: 'focus',
     label: '25분 뽀모도로 집중 팝업',
-    url: '/app/alarm/?mode=focus',
+    url: '/app/alarm/?mode=focus&v=20261219',
     icon: Flame,
     badge: '백색소음',
   },
   {
     key: 'clock',
     label: '웜 라이트 탁상시계',
-    url: '/app/alarm/?mode=clock',
+    url: '/app/alarm/?mode=clock&v=20261219',
     icon: Monitor,
     badge: '아날로그+디지털',
   },
@@ -74,15 +74,18 @@ export default function AlarmLauncherCard() {
         forwarded.set(key, value);
       }
     }
-    const qs = forwarded.toString();
+    const targetParams = new URLSearchParams(forwarded);
+    targetParams.set('v', '20261219');
+    const qs = targetParams.toString();
 
     const fullParams = new URLSearchParams(forwarded);
     fullParams.set('view', 'fullscreen');
     fullParams.set('quick', '1');
+    fullParams.set('v', '20261219');
     const fullQs = fullParams.toString();
 
     return {
-      targetUrl: qs ? `/app/alarm/?${qs}` : '/app/alarm/',
+      targetUrl: `/app/alarm/?${qs}`,
       fullscreenUrl: `/app/alarm/?${fullQs}`,
       ringId: searchParams.get('ring'),
       presetLabel: searchParams.get('label'),

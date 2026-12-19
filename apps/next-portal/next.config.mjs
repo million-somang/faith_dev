@@ -7,6 +7,13 @@ const nextConfig = {
   transpilePackages: ['@faithportal/alarm-core'],
   async headers() {
     const noindexHeader = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }];
+    const noStoreHeader = [{ key: 'Cache-Control', value: 'no-cache, no-store, must-revalidate' }];
+    const alarmNoStoreSources = [
+      '/app/alarm',
+      '/app/alarm/',
+      '/app/alarm/index.html',
+      '/apps/alarm/popup',
+    ];
     const noindexSources = [
       '/news',
       '/news/:path*',
@@ -49,6 +56,10 @@ const nextConfig = {
       ...noindexSources.map((source) => ({
         source,
         headers: noindexHeader,
+      })),
+      ...alarmNoStoreSources.map((source) => ({
+        source,
+        headers: noStoreHeader,
       })),
     ];
   },

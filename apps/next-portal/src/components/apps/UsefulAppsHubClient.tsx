@@ -43,6 +43,16 @@ export default function UsefulAppsHubClient() {
     return counts;
   }, []);
 
+  const showToolbar = USEFUL_APPS_CATALOG.length > 1;
+
+  const visibleCategories = useMemo(
+    () =>
+      USEFUL_APP_CATEGORIES.filter(
+        (cat) => cat.key === 'all' || categoryCounts[cat.key] > 0
+      ),
+    [categoryCounts]
+  );
+
   const filteredApps = useMemo(() => {
     const normalized = query.trim().toLowerCase();
     return USEFUL_APPS_CATALOG.filter((item) => {
@@ -79,66 +89,75 @@ export default function UsefulAppsHubClient() {
       aria-label="유용한 앱 디렉토리"
       className="bg-white rounded-2xl border border-[#E5DDD0] shadow-[0_1px_2px_rgba(36,33,29,0.04),0_6px_18px_rgba(36,33,29,0.04)] overflow-hidden"
     >
-      {/* 상단 Astryx 컨트롤 바: 카테고리 SegmentedControl + 슬림 검색창 */}
-      <div className="px-4 sm:px-6 py-3.5 border-b border-[#F1ECE3] bg-[#FCFBF9] flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div
-          role="tablist"
-          aria-label="유용한 앱 카테고리 필터"
-          className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EFEAE1] border border-[#E4DCCE] overflow-x-auto hide-scrollbar max-w-full"
-        >
-          {USEFUL_APP_CATEGORIES.map((cat) => {
-            const active = selectedCategory === cat.key;
-            return (
-              <button
-                key={cat.key}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => setSelectedCategory(cat.key)}
-                className={`h-8 px-3 rounded-lg text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
-                  active
-                    ? 'bg-white text-[#24211D] shadow-xs border border-[#E5DDD0]'
-                    : 'text-[#6C655B] hover:text-[#24211D] border border-transparent'
-                }`}
-              >
-                <span>{cat.label}</span>
-                <span
-                  className={`text-[11px] font-semibold tabular-nums ${
-                    active ? 'text-[#4338CA]' : 'text-[#8E8579]'
+      {/* 상단 Astryx 컨트롤 바 (앱이 2개 이상일 때만 카테고리 필터·검색 노출) */}
+      {showToolbar ? (
+        <div className="px-4 sm:px-6 py-3.5 border-b border-[#F1ECE3] bg-[#FCFBF9] flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="유용한 앱 카테고리 필터"
+            className="inline-flex items-center gap-1 p-1 rounded-xl bg-[#EFEAE1] border border-[#E4DCCE] overflow-x-auto hide-scrollbar max-w-full"
+          >
+            {visibleCategories.map((cat) => {
+              const active = selectedCategory === cat.key;
+              return (
+                <button
+                  key={cat.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  onClick={() => setSelectedCategory(cat.key)}
+                  className={`h-8 px-3 rounded-lg text-xs font-bold whitespace-nowrap inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 ${
+                    active
+                      ? 'bg-white text-[#24211D] shadow-xs border border-[#E5DDD0]'
+                      : 'text-[#6C655B] hover:text-[#24211D] border border-transparent'
                   }`}
                 >
-                  {categoryCounts[cat.key]}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span>{cat.label}</span>
+                  <span
+                    className={`text-[11px] font-semibold tabular-nums ${
+                      active ? 'text-[#4338CA]' : 'text-[#8E8579]'
+                    }`}
+                  >
+                    {categoryCounts[cat.key]}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
 
-        <div className="relative w-full md:w-64 shrink-0">
-          <Search
-            className="w-3.5 h-3.5 text-[#8E8579] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="앱 이름 · 기능 검색"
-            aria-label="유용한 앱 검색"
-            className="w-full h-9 pl-8 pr-8 rounded-xl bg-white border border-[#E5DDD0] text-xs font-medium text-[#24211D] placeholder:text-[#8E8579] focus:outline-none focus:border-[#4338CA] focus:ring-2 focus:ring-[#4338CA]/15 transition-colors"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="검색어 지우기"
-              className="w-6 h-6 rounded-md text-[#8E8579] hover:text-[#24211D] hover:bg-[#F2EDE4] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
-          )}
+          <div className="relative w-full md:w-64 shrink-0">
+            <Search
+              className="w-3.5 h-3.5 text-[#8E8579] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="앱 이름 · 기능 검색"
+              aria-label="유용한 앱 검색"
+              className="w-full h-9 pl-8 pr-8 rounded-xl bg-white border border-[#E5DDD0] text-xs font-medium text-[#24211D] placeholder:text-[#8E8579] focus:outline-none focus:border-[#4338CA] focus:ring-2 focus:ring-[#4338CA]/15 transition-colors"
+            />
+            {query && (
+              <button
+                type="button"
+                onClick={() => setQuery('')}
+                aria-label="검색어 지우기"
+                className="w-6 h-6 rounded-md text-[#8E8579] hover:text-[#24211D] hover:bg-[#F2EDE4] flex items-center justify-center absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="px-4 sm:px-6 py-3 border-b border-[#F1ECE3] bg-[#FCFBF9] flex items-center justify-between gap-2 text-xs text-[#6C655B]">
+          <span>
+            등록된 유용한 앱 <strong className="font-bold text-[#24211D] tabular-nums">{USEFUL_APPS_CATALOG.length}</strong>개
+          </span>
+          <span className="font-medium">클릭 시 450×850 팝업 실행</span>
+        </div>
+      )}
 
       {/* 단일 화이트 시트 행 목록 */}
       {filteredApps.length > 0 ? (
@@ -235,12 +254,6 @@ export default function UsefulAppsHubClient() {
         <span className="truncate">
           표시 중 <strong className="font-bold text-[#24211D] tabular-nums">{filteredApps.length}</strong>개 · 항목을 누르면 450×850 팝업으로 즉시 실행됩니다
         </span>
-        <Link
-          href="/lifestyle"
-          className="font-semibold text-[#4338CA] hover:underline shrink-0 whitespace-nowrap"
-        >
-          생활도구 전체보기 →
-        </Link>
       </div>
     </section>
   );
