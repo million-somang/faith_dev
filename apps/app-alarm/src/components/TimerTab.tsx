@@ -11,11 +11,20 @@ import { SvgCircleProgress, SvgProgressBar } from './SvgProgressBar';
 interface TimerTabProps {
   readonly timers: readonly TimerItem[];
   readonly onStartPreset: (preset: AlarmPresetDefinition) => Promise<void>;
-  readonly onAddCustomTimer: (label: string, minutes: number, seconds: number, autoStart?: boolean) => Promise<void>;
+  readonly onAddCustomTimer: (
+    label: string,
+    minutes: number,
+    seconds: number,
+    autoStart?: boolean
+  ) => Promise<void>;
   readonly onToggleTimer: (id: string) => void;
   readonly onResetTimer: (id: string) => void;
   readonly onDeleteTimer: (id: string) => void;
-  readonly onCopyPresetLink: (target?: { label?: string; durationMs?: number; presetKey?: string | null }) => Promise<string>;
+  readonly onCopyPresetLink: (target?: {
+    label?: string;
+    durationMs?: number;
+    presetKey?: string | null;
+  }) => Promise<string>;
 }
 
 export default function TimerTab({
@@ -43,7 +52,7 @@ export default function TimerTab({
   return (
     <div className="flex flex-col md:grid md:grid-cols-2 md:gap-5 md:items-start space-y-3 md:space-y-0">
       {/* 좌측: 원클릭 프리셋 & 맞춤 타이머 생성 */}
-      <section className="bg-white rounded-3xl p-4 border border-[#EBE6DD] shadow-2xs space-y-3.5">
+      <section className="vera-card rounded-3xl p-4 space-y-3">
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black text-[#2D2A26] flex items-center gap-1.5">
@@ -61,7 +70,7 @@ export default function TimerTab({
                   key={preset.key}
                   type="button"
                   onClick={() => void onStartPreset(preset)}
-                  className="px-2.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] hover:border-indigo-300 flex items-center justify-between gap-1.5 transition-colors cursor-pointer touch-manipulation"
+                  className="px-2.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] hover:border-indigo-300 flex items-center justify-between gap-1.5 transition-all cursor-pointer touch-manipulation active:scale-95"
                 >
                   <span className="text-[11px] font-bold text-[#2D2A26] truncate">
                     {preset.shortLabel}
@@ -82,7 +91,7 @@ export default function TimerTab({
                   key={preset.key}
                   type="button"
                   onClick={() => void onStartPreset(preset)}
-                  className="px-2.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] hover:border-indigo-300 flex items-center justify-between gap-1.5 transition-colors cursor-pointer touch-manipulation"
+                  className="px-2.5 py-2 rounded-xl bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] hover:border-indigo-300 flex items-center justify-between gap-1.5 transition-all cursor-pointer touch-manipulation active:scale-95"
                 >
                   <span className="text-[11px] font-bold text-[#2D2A26] truncate">
                     {preset.shortLabel}
@@ -133,7 +142,7 @@ export default function TimerTab({
           <div className="flex gap-2">
             <button
               type="submit"
-              className="flex-1 h-9.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center justify-center gap-1 cursor-pointer touch-manipulation"
+              className="flex-1 h-9.5 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center justify-center gap-1 cursor-pointer touch-manipulation active:scale-95 transition-all"
             >
               <Plus className="w-4 h-4" />
               <span>타이머 시작</span>
@@ -155,8 +164,8 @@ export default function TimerTab({
         </form>
       </section>
 
-      {/* 우측: 동시 멀티 타이머 & 진행률 바 */}
-      <section className="bg-white rounded-3xl p-4 border border-[#EBE6DD] shadow-2xs space-y-3">
+      {/* 우측: 동시 멀티 타이머 & 원형 진행 링 */}
+      <section className="vera-card rounded-3xl p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="text-xs font-black text-[#2D2A26] flex items-center gap-1.5">
             <Timer className="w-4 h-4 text-indigo-600" />
@@ -192,21 +201,32 @@ export default function TimerTab({
               return (
                 <div
                   key={t.id}
-                  className={`p-3 rounded-2xl border space-y-2 ${
-                    isRunning
-                      ? 'bg-[#FAF8F5] border-indigo-300'
-                      : 'bg-white border-[#EBE6DD]'
+                  className={`p-3 rounded-2xl border space-y-2 transition-colors ${
+                    isRunning ? 'bg-[#FAF8F5] border-indigo-300' : 'bg-white border-[#EBE6DD]'
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <SvgCircleProgress
-                        percent={pct}
-                        sizeClass="w-11 h-11"
-                        strokeColor={t.status === 'completed' ? '#10B981' : '#4F46E5'}
-                      />
+                      <div className="relative flex items-center justify-center shrink-0">
+                        <SvgCircleProgress
+                          percent={pct}
+                          sizeClass="w-13 h-13"
+                          strokeColor={t.status === 'completed' ? '#10B981' : '#4F46E5'}
+                        />
+                        <span className="absolute text-[10px] font-black text-[#2D2A26] tabular-nums">
+                          {Math.round(pct)}%
+                        </span>
+                      </div>
                       <div className="min-w-0">
-                        <p className="text-xs font-black text-[#2D2A26] truncate">{t.label}</p>
+                        <div className="flex items-center gap-1.5">
+                          {isRunning && (
+                            <span
+                              aria-hidden="true"
+                              className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse shrink-0"
+                            />
+                          )}
+                          <p className="text-xs font-black text-[#2D2A26] truncate">{t.label}</p>
+                        </div>
                         <p className="text-xl font-black text-indigo-700 tabular-nums leading-tight">
                           {formatRemainingMs(t.remainingMs)}
                         </p>
@@ -218,7 +238,7 @@ export default function TimerTab({
                         type="button"
                         onClick={() => onToggleTimer(t.id)}
                         aria-label={isRunning ? '일시정지' : '시작'}
-                        className="w-8 h-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center cursor-pointer touch-manipulation"
+                        className="w-8 h-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white flex items-center justify-center cursor-pointer touch-manipulation active:scale-95"
                       >
                         {isRunning ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
                       </button>

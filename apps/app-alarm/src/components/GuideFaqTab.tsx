@@ -30,7 +30,7 @@ export default function GuideFaqTab({ mode }: GuideFaqTabProps) {
         <div className="space-y-2">
           <h3 className="text-xs font-black text-[#2D2A26]">3. URL 북마크 공유 &amp; 미니 팝업창 멀티태스킹</h3>
           <p>
-            타이머 탭에서 <strong>[링크 복사]</strong>를 누르면 현재 설정(예: 20분 낮잠, 3분 컵라면)이 담긴 고유 URL이 복사됩니다. 북마크나 메신저에 저장해 두면 클릭 즉시 타이머가 자동 시작됩니다.
+            타이머 탭에서 <strong>[링크 복사]</strong>를 누르면 현재 설정(예: 20분 낮잠, 3분 컵라면)이 담긴 고유 URL이 복사됩니다. 북마크나 메신저에 저장해 두면 450×850 미니 팝업 창에서 클릭 즉시 타이머가 자동 시작됩니다.
           </p>
         </div>
       </article>

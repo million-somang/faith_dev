@@ -136,16 +136,22 @@ export default function AlarmRingModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 bg-[#2D2A26]/45 backdrop-blur-xs flex items-center justify-center p-4"
       role="dialog"
       aria-modal="true"
       aria-label="알람 울림 및 해제"
     >
       {/* 광고 배치 절대 금지 안전 구역 */}
-      <div className="w-full max-w-md bg-white rounded-3xl border border-[#EBE6DD] shadow-2xl p-5 space-y-4">
+      <div className="w-full max-w-md bg-white rounded-3xl border border-[#EBE6DD] shadow-2xl p-5 space-y-4 animate-fade-in">
         <div className="flex items-center gap-3">
-          <div className="w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shrink-0 animate-bounce">
-            <BellRing className="w-6 h-6" />
+          <div className="relative flex items-center justify-center shrink-0">
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 rounded-2xl bg-indigo-400/35 animate-ripple pointer-events-none"
+            />
+            <div className="relative w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+              <BellRing className="w-6 h-6 animate-bell-shake" />
+            </div>
           </div>
           <div className="min-w-0">
             <span className="inline-block text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 mb-0.5">

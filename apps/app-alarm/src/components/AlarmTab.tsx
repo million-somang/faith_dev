@@ -2,8 +2,10 @@ import { useRef, useState } from 'react';
 import {
   Bell,
   CalendarPlus,
+  ChevronDown,
   Moon,
   Plus,
+  SlidersHorizontal,
   Trash2,
   Upload,
   Volume2,
@@ -19,9 +21,23 @@ import {
   type SleepCycleSuggestion,
 } from '@faithportal/alarm-core';
 import type { NewAlarmDraft } from '../hooks/useVeraAlarmApp';
-import { SvgProgressBar } from './SvgProgressBar';
+import { SvgAnalogClockDial, SvgProgressBar } from './SvgProgressBar';
 
 const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+
+const SOUND_LABELS: Record<BuiltinSoundId, string> = {
+  chime_bright: '시안 차임벨',
+  digital_high: '고음량 비프',
+  soft_bell: '소프트 벨',
+  local_audio: '내 PC 음원',
+};
+
+const MISSION_LABELS: Record<AlarmMissionType, string> = {
+  NONE: '즉시 끄기',
+  MATH: '암산 3문제',
+  TYPE: '문장 따라쓰기',
+  MEMORY: '순서 기억',
+};
 
 interface AlarmTabProps {
   readonly clockDigital: {
@@ -75,6 +91,7 @@ export default function AlarmTab({
   const [snoozeMinutes, setSnoozeMinutes] = useState<1 | 3 | 5 | 10>(5);
   const [maxSnoozeCount, setMaxSnoozeCount] = useState<0 | 1 | 2 | 3 | 5>(3);
   const [wakeCheckMinutes, setWakeCheckMinutes] = useState<0 | 3 | 5>(0);
+  const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -90,6 +107,14 @@ export default function AlarmTab({
     setHour(target.getHours());
     setMinute(target.getMinutes());
     setRepeatDays([]);
+    if (!label.trim()) {
+      setLabel(presetLabel);
+    }
+  };
+
+  const applyFixedTime = (targetHour: number, targetMinute: number, presetLabel: string) => {
+    setHour(targetHour);
+    setMinute(targetMinute);
     if (!label.trim()) {
       setLabel(presetLabel);
     }
@@ -138,46 +163,71 @@ export default function AlarmTab({
 
   return (
     <div className="flex flex-col md:grid md:grid-cols-2 md:gap-5 md:items-start space-y-3 md:space-y-0">
-      {/* 좌측: 시계 전광판 + 알람 생성 폼 */}
-      <section className="bg-white rounded-3xl p-4 border border-[#EBE6DD] shadow-2xs space-y-3">
-        <div className="bg-[#FAF8F5] rounded-2xl p-3.5 border border-[#EBE6DD] text-center space-y-1.5">
-          <div className="text-[11px] font-bold text-[#6C655B]">{clockDigital.dateLabel}</div>
-          <div className="flex items-baseline justify-center gap-1.5">
-            <span className="text-3xl sm:text-4xl font-black tracking-tight text-[#2D2A26] tabular-nums">
-              {clockDigital.time12}
-            </span>
-            <span className="text-xs font-extrabold text-indigo-600">{clockDigital.ampm}</span>
-          </div>
-          {nextScheduledAlarm ? (
-            <div className="pt-1 space-y-1">
-              <div className="flex items-center justify-between text-[11px] font-bold">
-                <span className="text-indigo-700 truncate">
-                  다음 알람: {nextScheduledAlarm.alarm.label}
-                </span>
-                <span className="text-[#2D2A26] tabular-nums shrink-0">
-                  남은 시간 {formatRemainingMs(nextRemainingMs)}
-                </span>
+      {/* 좌측: 컴팩트 하이브리드 시계 전광판 + 680px 내 완결되는 알람 생성 폼 */}
+      <section className="vera-card rounded-3xl p-3.5 sm:p-4 space-y-2.5">
+        <div className="vera-inset rounded-2xl p-3 space-y-2">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <SvgAnalogClockDial nowMs={nowMs} sizeClass="w-13 h-13" />
+              <div className="min-w-0">
+                <div className="text-[10px] font-bold text-[#6C655B] truncate">
+                  {clockDigital.dateLabel}
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-2xl sm:text-3xl font-black tracking-tight text-[#2D2A26] tabular-nums leading-none">
+                    {clockDigital.time12}
+                  </span>
+                  <span className="text-[11px] font-extrabold text-indigo-600">
+                    {clockDigital.ampm}
+                  </span>
+                </div>
               </div>
-              <SvgProgressBar percent={nextProgressPct} label="다음 알람 카운트다운" />
             </div>
-          ) : (
-            <p className="text-[11px] text-[#8E867B] font-medium">
-              활성화된 알람이 없습니다. 아래에서 새 알람을 등록해 보세요.
-            </p>
+
+            {nextScheduledAlarm ? (
+              <div className="text-right shrink-0">
+                <div className="text-[10px] font-extrabold text-indigo-700 max-w-[115px] truncate">
+                  {nextScheduledAlarm.alarm.label}
+                </div>
+                <div className="text-xs font-black text-[#2D2A26] tabular-nums">
+                  {formatRemainingMs(nextRemainingMs)}
+                </div>
+              </div>
+            ) : (
+              <span className="text-[10px] font-bold px-2 py-1 rounded-lg bg-white border border-[#EBE6DD] text-[#8E867B] shrink-0">
+                대기 알람 없음
+              </span>
+            )}
+          </div>
+
+          {nextScheduledAlarm && (
+            <SvgProgressBar
+              percent={nextProgressPct}
+              heightClass="h-1.5"
+              label="다음 알람 카운트다운"
+            />
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-black text-[#2D2A26]">새 알람 설정</span>
-            <div className="flex items-center gap-1">
+        <form onSubmit={handleSubmit} className="space-y-2">
+          {/* 1행 퀵 프리셋 칩 */}
+          <div className="flex items-center justify-between gap-1 overflow-x-auto hide-scrollbar pb-0.5">
+            <span className="text-[11px] font-black text-[#2D2A26] shrink-0 mr-1">새 알람</span>
+            <div className="flex items-center gap-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => applyMinutesOffset(10, '10분 후 알림')}
+                className="px-2 py-1 rounded-lg bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] text-[10px] font-bold text-[#2D2A26] cursor-pointer touch-manipulation"
+              >
+                +10분
+              </button>
               <button
                 type="button"
                 data-screenshot-click="action"
                 onClick={() => applyMinutesOffset(20, '20분 파워냅')}
-                className="px-2 py-1 rounded-lg bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] text-[10px] font-bold text-indigo-700 cursor-pointer touch-manipulation"
+                className="px-2 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 text-[10px] font-black text-indigo-700 cursor-pointer touch-manipulation"
               >
-                +20분 뒤
+                +20분 파워냅
               </button>
               <button
                 type="button"
@@ -186,11 +236,18 @@ export default function AlarmTab({
               >
                 +1시간
               </button>
+              <button
+                type="button"
+                onClick={() => applyFixedTime(7, 0, '아침 기상')}
+                className="px-2 py-1 rounded-lg bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] text-[10px] font-bold text-[#2D2A26] cursor-pointer touch-manipulation"
+              >
+                07:00 기상
+              </button>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1">
+            <label className="flex flex-col gap-0.5">
               <span className="text-[10px] font-bold text-[#6C655B]">시 (0~23)</span>
               <input
                 type="number"
@@ -201,7 +258,7 @@ export default function AlarmTab({
                 className="h-9 px-3 rounded-xl bg-[#FAF8F5] border border-[#EBE6DD] text-sm font-black text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </label>
-            <label className="flex flex-col gap-1">
+            <label className="flex flex-col gap-0.5">
               <span className="text-[10px] font-bold text-[#6C655B]">분 (0~59)</span>
               <input
                 type="number"
@@ -246,205 +303,229 @@ export default function AlarmTab({
             })}
           </div>
 
-          {/* 알람음 · 페이드인 · 미션 */}
-          <div className="grid grid-cols-2 gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#6C655B]">알람음</span>
-              <select
-                value={soundId}
-                onChange={(e) => setSoundId(e.target.value as BuiltinSoundId)}
-                className="h-9 px-2.5 rounded-xl bg-[#FAF8F5] border border-[#EBE6DD] text-xs font-bold text-[#2D2A26]"
-              >
-                <option value="chime_bright">시안 차임벨</option>
-                <option value="digital_high">고음량 디지털 비프</option>
-                <option value="soft_bell">소프트 벨</option>
-                <option value="local_audio">내 PC 음원 (로컬)</option>
-              </select>
-            </label>
+          {/* 1줄 요약 세부 옵션 토글 (첫 화면 680px 이내 CTA 노출 보장) */}
+          <button
+            type="button"
+            onClick={() => setShowAdvanced((prev) => !prev)}
+            aria-expanded={showAdvanced}
+            className="w-full h-8 px-2.5 rounded-xl bg-[#FAF8F5] hover:bg-[#F2EDE4] border border-[#EBE6DD] flex items-center justify-between gap-2 text-[10px] font-bold text-[#4B463F] cursor-pointer transition-colors"
+          >
+            <span className="flex items-center gap-1.5 min-w-0 truncate">
+              <SlidersHorizontal className="w-3 h-3 text-indigo-600 shrink-0" />
+              <span className="truncate">
+                {SOUND_LABELS[soundId]} · {MISSION_LABELS[missionType]} ·{' '}
+                {fadeInSeconds === 0 ? '즉시볼륨' : `페이드${fadeInSeconds}초`}
+                {ttsEnabled ? ' · TTS' : ''}
+              </span>
+            </span>
+            <span className="flex items-center gap-0.5 text-indigo-700 font-black shrink-0">
+              <span>{showAdvanced ? '접기' : '세부설정'}</span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform ${showAdvanced ? 'rotate-180' : ''}`}
+              />
+            </span>
+          </button>
 
-            <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#6C655B]">해제 미션</span>
-              <select
-                value={missionType}
-                onChange={(e) => setMissionType(e.target.value as AlarmMissionType)}
-                className="h-9 px-2.5 rounded-xl bg-[#FAF8F5] border border-[#EBE6DD] text-xs font-bold text-[#2D2A26]"
-              >
-                <option value="NONE">즉시 끄기</option>
-                <option value="MATH">암산 3문제</option>
-                <option value="TYPE">문장 따라쓰기</option>
-                <option value="MEMORY">순서 기억 퍼즐</option>
-              </select>
-            </label>
-          </div>
+          {showAdvanced && (
+            <div className="p-2.5 rounded-2xl bg-[#FAF8F5] border border-[#EBE6DD] space-y-2 animate-fade-in">
+              <div className="grid grid-cols-2 gap-2">
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] font-bold text-[#6C655B]">알람음</span>
+                  <select
+                    value={soundId}
+                    onChange={(e) => setSoundId(e.target.value as BuiltinSoundId)}
+                    className="h-8 px-2 rounded-xl bg-white border border-[#EBE6DD] text-[11px] font-bold text-[#2D2A26]"
+                  >
+                    <option value="chime_bright">시안 차임벨</option>
+                    <option value="digital_high">고음량 디지털 비프</option>
+                    <option value="soft_bell">소프트 벨</option>
+                    <option value="local_audio">내 PC 음원 (로컬)</option>
+                  </select>
+                </label>
 
-          <div className="grid grid-cols-3 gap-2">
-            <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#6C655B]">점진 볼륨</span>
-              <select
-                value={fadeInSeconds}
-                onChange={(e) => setFadeInSeconds(Number(e.target.value) as 0 | 15 | 30 | 60)}
-                className="h-8 px-2 rounded-xl bg-[#FAF8F5] border border-[#EBE6DD] text-[11px] font-bold"
-              >
-                <option value={0}>즉시</option>
-                <option value={15}>15초</option>
-                <option value={30}>30초</option>
-                <option value={60}>60초</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#6C655B]">스누즈</span>
-              <select
-                value={snoozeMinutes}
-                onChange={(e) => setSnoozeMinutes(Number(e.target.value) as 1 | 3 | 5 | 10)}
-                className="h-8 px-2 rounded-xl bg-[#FAF8F5] border border-[#EBE6DD] text-[11px] font-bold"
-              >
-                <option value={1}>1분</option>
-                <option value={3}>3분</option>
-                <option value={5}>5분</option>
-                <option value={10}>10분</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-[10px] font-bold text-[#6C655B]">재확인 체크</span>
-              <select
-                value={wakeCheckMinutes}
-                onChange={(e) => setWakeCheckMinutes(Number(e.target.value) as 0 | 3 | 5)}
-                className="h-8 px-2 rounded-xl bg-[#FAF8F5] border border-[#EBE6DD] text-[11px] font-bold"
-              >
-                <option value={0}>미사용</option>
-                <option value={3}>3분 뒤</option>
-                <option value={5}>5분 뒤</option>
-              </select>
-            </label>
-          </div>
-
-          {/* 내 PC 음원 로컬 업로드 */}
-          {soundId === 'local_audio' && (
-            <div className="p-2.5 rounded-2xl bg-[#FAF8F5] border border-[#EBE6DD] space-y-2">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-[#2D2A26]">
-                  로컬 음원 보관함 (서버 전송 0%)
-                </span>
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-2.5 py-1 rounded-lg bg-white border border-[#DFD9CE] text-[11px] font-bold text-indigo-700 flex items-center gap-1 cursor-pointer"
-                >
-                  <Upload className="w-3 h-3" />
-                  <span>MP3/WAV 추가</span>
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="audio/*"
-                  onChange={handleFileChange}
-                  className="hidden"
-                />
+                <label className="flex flex-col gap-1">
+                  <span className="text-[10px] font-bold text-[#6C655B]">해제 미션</span>
+                  <select
+                    value={missionType}
+                    onChange={(e) => setMissionType(e.target.value as AlarmMissionType)}
+                    className="h-8 px-2 rounded-xl bg-white border border-[#EBE6DD] text-[11px] font-bold text-[#2D2A26]"
+                  >
+                    <option value="NONE">즉시 끄기</option>
+                    <option value="MATH">암산 3문제</option>
+                    <option value="TYPE">문장 따라쓰기</option>
+                    <option value="MEMORY">순서 기억 퍼즐</option>
+                  </select>
+                </label>
               </div>
-              {uploadErr && <p className="text-[10px] font-bold text-rose-600">{uploadErr}</p>}
-              {localTracks.length === 0 ? (
-                <p className="text-[10px] text-[#8E867B]">
-                  업로드된 개인 음원이 없습니다. 파일을 추가하면 브라우저 IndexedDB에만 저장됩니다.
-                </p>
-              ) : (
-                <div className="space-y-1">
-                  {localTracks.map((tr) => (
-                    <div
-                      key={tr.id}
-                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white border border-[#EBE6DD]"
+
+              <div className="grid grid-cols-3 gap-1.5">
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold text-[#6C655B]">점진 볼륨</span>
+                  <select
+                    value={fadeInSeconds}
+                    onChange={(e) => setFadeInSeconds(Number(e.target.value) as 0 | 15 | 30 | 60)}
+                    className="h-8 px-1.5 rounded-xl bg-white border border-[#EBE6DD] text-[10px] font-bold"
+                  >
+                    <option value={0}>즉시</option>
+                    <option value={15}>15초</option>
+                    <option value={30}>30초</option>
+                    <option value={60}>60초</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold text-[#6C655B]">스누즈</span>
+                  <select
+                    value={snoozeMinutes}
+                    onChange={(e) => setSnoozeMinutes(Number(e.target.value) as 1 | 3 | 5 | 10)}
+                    className="h-8 px-1.5 rounded-xl bg-white border border-[#EBE6DD] text-[10px] font-bold"
+                  >
+                    <option value={1}>1분</option>
+                    <option value={3}>3분</option>
+                    <option value={5}>5분</option>
+                    <option value={10}>10분</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-0.5">
+                  <span className="text-[10px] font-bold text-[#6C655B]">재확인 체크</span>
+                  <select
+                    value={wakeCheckMinutes}
+                    onChange={(e) => setWakeCheckMinutes(Number(e.target.value) as 0 | 3 | 5)}
+                    className="h-8 px-1.5 rounded-xl bg-white border border-[#EBE6DD] text-[10px] font-bold"
+                  >
+                    <option value={0}>미사용</option>
+                    <option value={3}>3분 뒤</option>
+                    <option value={5}>5분 뒤</option>
+                  </select>
+                </label>
+              </div>
+
+              {soundId === 'local_audio' && (
+                <div className="p-2 rounded-xl bg-white border border-[#EBE6DD] space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-bold text-[#2D2A26]">
+                      로컬 음원 보관함 (서버 전송 0%)
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-2 py-1 rounded-lg bg-[#FAF8F5] border border-[#DFD9CE] text-[10px] font-bold text-indigo-700 flex items-center gap-1 cursor-pointer"
                     >
-                      <button
-                        type="button"
-                        onClick={() => setLocalAudioId(tr.id)}
-                        className={`text-[11px] font-bold truncate text-left flex-1 cursor-pointer ${
-                          localAudioId === tr.id ? 'text-indigo-700' : 'text-[#2D2A26]'
-                        }`}
-                      >
-                        {localAudioId === tr.id ? '✓ ' : ''}
-                        {tr.name}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onRemoveLocalAudio(tr.id)}
-                        aria-label="음원 삭제"
-                        className="text-[#8E867B] hover:text-rose-600 cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <Upload className="w-3 h-3" />
+                      <span>MP3/WAV 추가</span>
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="audio/*"
+                      onChange={handleFileChange}
+                      className="hidden"
+                    />
+                  </div>
+                  {uploadErr && <p className="text-[10px] font-bold text-rose-600">{uploadErr}</p>}
+                  {localTracks.length === 0 ? (
+                    <p className="text-[10px] text-[#8E867B]">
+                      업로드된 개인 음원이 없습니다. 브라우저 IndexedDB에만 저장됩니다.
+                    </p>
+                  ) : (
+                    <div className="space-y-1">
+                      {localTracks.map((tr) => (
+                        <div
+                          key={tr.id}
+                          className="flex items-center justify-between gap-2 px-2 py-1 rounded-lg bg-[#FAF8F5] border border-[#EBE6DD]"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setLocalAudioId(tr.id)}
+                            className={`text-[10px] font-bold truncate text-left flex-1 cursor-pointer ${
+                              localAudioId === tr.id ? 'text-indigo-700' : 'text-[#2D2A26]'
+                            }`}
+                          >
+                            {localAudioId === tr.id ? '✓ ' : ''}
+                            {tr.name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onRemoveLocalAudio(tr.id)}
+                            aria-label="음원 삭제"
+                            className="text-[#8E867B] hover:text-rose-600 cursor-pointer"
+                          >
+                            <Trash2 className="w-3 h-3" />
+                          </button>
+                        </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
                 </div>
               )}
-            </div>
-          )}
 
-          {/* 한국어 TTS 음성 브리핑 */}
-          <div className="p-2.5 rounded-2xl bg-[#FAF8F5] border border-[#EBE6DD] space-y-1.5">
-            <div className="flex items-center justify-between">
-              <label className="flex items-center gap-2 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={ttsEnabled}
-                  onChange={(e) => setTtsEnabled(e.target.checked)}
-                  className="rounded border-[#DFD9CE] text-indigo-600"
-                />
-                <span className="text-[11px] font-bold text-[#2D2A26]">
-                  한국어 음성 안내(TTS) 브리핑
-                </span>
-              </label>
-              <div className="flex items-center gap-2">
-                <span className="text-[10px] font-bold text-[#6C655B]">
-                  최대 스누즈 {maxSnoozeCount}회
-                </span>
-                <select
-                  aria-label="최대 스누즈 횟수"
-                  value={maxSnoozeCount}
-                  onChange={(e) => setMaxSnoozeCount(Number(e.target.value) as 0 | 1 | 2 | 3 | 5)}
-                  className="h-6 px-1.5 rounded-lg bg-white border border-[#EBE6DD] text-[10px] font-bold"
-                >
-                  <option value={0}>0회</option>
-                  <option value={1}>1회</option>
-                  <option value={2}>2회</option>
-                  <option value={3}>3회</option>
-                  <option value={5}>5회</option>
-                </select>
+              <div className="space-y-1.5 pt-1 border-t border-[#EBE6DD]">
+                <div className="flex items-center justify-between">
+                  <label className="flex items-center gap-1.5 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={ttsEnabled}
+                      onChange={(e) => setTtsEnabled(e.target.checked)}
+                      className="rounded border-[#DFD9CE] text-indigo-600"
+                    />
+                    <span className="text-[10px] font-bold text-[#2D2A26]">
+                      한국어 음성 안내(TTS)
+                    </span>
+                  </label>
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-[#6C655B]">최대 스누즈</span>
+                    <select
+                      aria-label="최대 스누즈 횟수"
+                      value={maxSnoozeCount}
+                      onChange={(e) => setMaxSnoozeCount(Number(e.target.value) as 0 | 1 | 2 | 3 | 5)}
+                      className="h-6 px-1.5 rounded-lg bg-white border border-[#EBE6DD] text-[10px] font-bold"
+                    >
+                      <option value={0}>0회</option>
+                      <option value={1}>1회</option>
+                      <option value={2}>2회</option>
+                      <option value={3}>3회</option>
+                      <option value={5}>5회</option>
+                    </select>
+                  </div>
+                </div>
+
+                {ttsEnabled && (
+                  <input
+                    type="text"
+                    maxLength={140}
+                    value={ttsMessage}
+                    onChange={(e) => setTtsMessage(e.target.value)}
+                    placeholder="예: 오후 3시 팀 회의 준비할 시간입니다."
+                    className="w-full h-8 px-2.5 rounded-xl bg-white border border-[#EBE6DD] text-xs"
+                  />
+                )}
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] font-bold text-[#6C655B] shrink-0">볼륨</span>
+                  <input
+                    type="range"
+                    min={10}
+                    max={100}
+                    value={Math.round(volume * 100)}
+                    onChange={(e) => setVolume(Number(e.target.value) / 100)}
+                    className="flex-1 accent-indigo-600"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void onPreviewSound(soundId)}
+                    className="text-[10px] font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer shrink-0"
+                  >
+                    <Volume2 className="w-3 h-3" />
+                    <span>미리듣기</span>
+                  </button>
+                </div>
               </div>
             </div>
-            {ttsEnabled && (
-              <input
-                type="text"
-                maxLength={140}
-                value={ttsMessage}
-                onChange={(e) => setTtsMessage(e.target.value)}
-                placeholder="예: 오후 3시 팀 회의 준비할 시간입니다."
-                className="w-full h-8 px-2.5 rounded-xl bg-white border border-[#EBE6DD] text-xs"
-              />
-            )}
-            <div className="flex items-center gap-2 pt-0.5">
-              <span className="text-[10px] font-bold text-[#6C655B] shrink-0">볼륨</span>
-              <input
-                type="range"
-                min={10}
-                max={100}
-                value={Math.round(volume * 100)}
-                onChange={(e) => setVolume(Number(e.target.value) / 100)}
-                className="flex-1 accent-indigo-600"
-              />
-              <button
-                type="button"
-                onClick={() => void onPreviewSound(soundId)}
-                className="text-[10px] font-bold text-indigo-700 hover:underline flex items-center gap-1 cursor-pointer shrink-0"
-              >
-                <Volume2 className="w-3 h-3" />
-                <span>미리듣기</span>
-              </button>
-            </div>
-          </div>
+          )}
 
           <button
             type="submit"
             data-screenshot-click="result"
-            className="w-full h-10 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black shadow-sm flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation"
+            className="w-full h-10 rounded-2xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-xs font-black shadow-sm flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation active:scale-[0.98] transition-all"
           >
             <Plus className="w-4 h-4" />
             <span>알람 추가하기</span>
@@ -454,7 +535,7 @@ export default function AlarmTab({
 
       {/* 우측: 내 알람 목록 + 수면/낮잠 사이클 역산기 */}
       <section className="space-y-3" data-screenshot-point="result">
-        <div className="bg-white rounded-3xl p-4 border border-[#EBE6DD] shadow-2xs space-y-2.5">
+        <div className="vera-card rounded-3xl p-4 space-y-2.5">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black text-[#2D2A26] flex items-center gap-1.5">
               <Bell className="w-4 h-4 text-indigo-600" />
@@ -463,7 +544,7 @@ export default function AlarmTab({
           </div>
 
           {alarms.length === 0 ? (
-            <div className="py-8 px-4 text-center bg-[#FAF8F5] rounded-2xl border border-dashed border-[#DFD9CE] space-y-1.5">
+            <div className="py-7 px-4 text-center bg-[#FAF8F5] rounded-2xl border border-dashed border-[#DFD9CE] space-y-1.5">
               <Bell className="w-7 h-7 text-[#A39C90] mx-auto" />
               <p className="text-xs font-bold text-[#6C655B]">아직 등록된 알람이 없습니다.</p>
               <p className="text-[11px] text-[#8E867B]">
@@ -550,7 +631,7 @@ export default function AlarmTab({
         </div>
 
         {/* 수면 · 낮잠 사이클 역산기 */}
-        <div className="bg-white rounded-3xl p-4 border border-[#EBE6DD] shadow-2xs space-y-2.5">
+        <div className="vera-card rounded-3xl p-4 space-y-2.5">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black text-[#2D2A26] flex items-center gap-1.5">
               <Moon className="w-4 h-4 text-indigo-600" />
@@ -564,7 +645,7 @@ export default function AlarmTab({
                 key={item.label}
                 type="button"
                 onClick={() => void onAddSleepAlarm(item)}
-                className="p-2.5 rounded-2xl bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] hover:border-indigo-300 text-left transition-colors cursor-pointer touch-manipulation"
+                className="p-2.5 rounded-2xl bg-[#FAF8F5] hover:bg-indigo-50 border border-[#EBE6DD] hover:border-indigo-300 text-left transition-all cursor-pointer touch-manipulation active:scale-95"
               >
                 <div className="text-sm font-black text-indigo-700 tabular-nums">
                   {item.targetTimeLabel}

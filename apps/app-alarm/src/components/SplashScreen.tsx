@@ -36,7 +36,7 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
 
   return (
     <div
-      className="loading-screen fixed inset-0 z-50 bg-[#FAF8F5] text-[#2D2A26] flex flex-col justify-between items-center py-5 px-4 select-none overflow-hidden"
+      className="loading-screen fixed inset-0 z-50 bg-[#FAF8F5] text-[#2D2A26] flex flex-col justify-between items-center py-4 px-4 select-none overflow-hidden"
       aria-label="로딩 중"
       data-screenshot-target="splash"
     >
@@ -57,9 +57,13 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
         </span>
       </div>
 
-      <div className="w-full max-w-sm flex flex-col items-center text-center my-auto py-3 shrink-0">
-        <div className="relative mb-4">
-          <div className="w-20 h-20 rounded-3xl bg-white border border-[#EBE6DD] shadow-sm flex items-center justify-center p-3 animate-float-slow">
+      <div className="w-full max-w-sm flex flex-col items-center text-center my-auto py-2 shrink-0">
+        <div className="relative mb-4 flex items-center justify-center">
+          <span
+            aria-hidden="true"
+            className="absolute w-24 h-24 rounded-3xl border-2 border-indigo-200/80 animate-ripple pointer-events-none"
+          />
+          <div className="relative w-20 h-20 rounded-3xl bg-white border border-[#EBE6DD] shadow-sm flex items-center justify-center p-3 animate-float-slow">
             {!logoError ? (
               <img
                 src="https://veranex.app/logo-192.png"
@@ -88,7 +92,7 @@ export default function SplashScreen({ onFinish }: SplashScreenProps) {
         <h2 className="text-base font-black text-[#2D2A26] mb-1 tracking-tight">
           베라 알람 (Vera Alarm)
         </h2>
-        <p className="text-xs text-[#6C655B] mb-5 font-medium leading-relaxed">
+        <p className="text-xs text-[#6C655B] mb-4 font-medium leading-relaxed">
           무설치·무가입 올인원 웹 알람 · 멀티 타이머 · 뽀모도로 · 탁상시계
         </p>
 

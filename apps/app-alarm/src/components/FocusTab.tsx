@@ -20,7 +20,7 @@ import {
   type PomodoroTodoItem,
   type WhiteNoiseType,
 } from '@faithportal/alarm-core';
-import { SvgProgressBar } from './SvgProgressBar';
+import { SvgCircleProgress, SvgEqualizerWaves, SvgProgressBar } from './SvgProgressBar';
 
 interface FocusTabProps {
   readonly config: PomodoroConfig;
@@ -82,6 +82,9 @@ export default function FocusTab({
         ? '짧은 휴식'
         : '장기 휴식';
 
+  const isNoiseActive =
+    config.whiteNoise !== 'none' && runtime.status === 'running' && runtime.phase === 'focus';
+
   const handleAddTodo = (e: React.FormEvent) => {
     e.preventDefault();
     if (!todoInput.trim()) return;
@@ -91,8 +94,8 @@ export default function FocusTab({
 
   return (
     <div className="flex flex-col md:grid md:grid-cols-2 md:gap-5 md:items-start space-y-3 md:space-y-0">
-      {/* 좌측: 뽀모도로 타이머 + 백색소음 믹서 + 집중 가드 */}
-      <section className="bg-white rounded-3xl p-4 border border-[#EBE6DD] shadow-2xs space-y-3">
+      {/* 좌측: 뽀모도로 원형 게이지 타이머 + 백색소음 믹서 */}
+      <section className="vera-card rounded-3xl p-4 space-y-3">
         <div className="flex items-center justify-between gap-1.5">
           {(['focus', 'short_break', 'long_break'] as const).map((ph) => {
             const active = runtime.phase === ph;
@@ -114,11 +117,13 @@ export default function FocusTab({
           })}
         </div>
 
-        <div className="bg-[#FAF8F5] rounded-2xl p-4 border border-[#EBE6DD] text-center space-y-2">
+        <div className="vera-inset rounded-2xl p-3.5 text-center space-y-2.5">
           <div className="flex items-center justify-between text-[11px] font-bold">
             <span className="text-indigo-700 flex items-center gap-1">
               <Flame className="w-3.5 h-3.5" />
-              <span>{phaseLabel} · 완료 {runtime.completedFocusCycles}회</span>
+              <span>
+                {phaseLabel} · 완료 {runtime.completedFocusCycles}회
+              </span>
             </span>
             {runtime.tabLeaveCount > 0 && (
               <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-black flex items-center gap-1">
@@ -128,21 +133,34 @@ export default function FocusTab({
             )}
           </div>
 
-          <div className="text-4xl font-black text-[#2D2A26] tabular-nums tracking-tight">
-            {formatRemainingMs(runtime.remainingMs)}
+          <div className="relative mx-auto w-36 h-36 flex items-center justify-center">
+            <SvgCircleProgress
+              percent={pct}
+              sizeClass="w-36 h-36"
+              strokeColor={runtime.phase === 'focus' ? '#4F46E5' : '#10B981'}
+            />
+            <div className="absolute inset-0 flex flex-col items-center justify-center">
+              <span className="text-2xl font-black text-[#2D2A26] tabular-nums tracking-tight">
+                {formatRemainingMs(runtime.remainingMs)}
+              </span>
+              <span className="text-[10px] font-bold text-[#6C655B] mt-0.5">
+                {Math.round(pct)}% 진행
+              </span>
+            </div>
           </div>
 
           <SvgProgressBar
             percent={pct}
+            heightClass="h-1.5"
             fillColor={runtime.phase === 'focus' ? '#4F46E5' : '#10B981'}
             label="뽀모도로 진행률"
           />
 
-          <div className="flex gap-2 pt-1">
+          <div className="flex gap-2 pt-0.5">
             <button
               type="button"
               onClick={() => void onToggleRun()}
-              className="flex-1 h-10 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation"
+              className="flex-1 h-10 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation active:scale-[0.98] transition-all"
             >
               {runtime.status === 'running' ? (
                 <>
@@ -176,7 +194,9 @@ export default function FocusTab({
               min={1}
               max={120}
               value={config.focusMinutes}
-              onChange={(e) => onUpdateConfig({ focusMinutes: Math.max(1, Math.min(120, Number(e.target.value) || 25)) })}
+              onChange={(e) =>
+                onUpdateConfig({ focusMinutes: Math.max(1, Math.min(120, Number(e.target.value) || 25)) })
+              }
               className="h-8 px-2 rounded-xl bg-[#FAF8F5] border border-[#EBE6DD] text-xs font-black text-center tabular-nums"
             />
           </label>
@@ -187,7 +207,9 @@ export default function FocusTab({
               min={1}
               max={60}
               value={config.shortBreakMinutes}
-              onChange={(e) => onUpdateConfig({ shortBreakMinutes: Math.max(1, Math.min(60, Number(e.target.value) || 5)) })}
+              onChange={(e) =>
+                onUpdateConfig({ shortBreakMinutes: Math.max(1, Math.min(60, Number(e.target.value) || 5)) })
+              }
               className="h-8 px-2 rounded-xl bg-[#FAF8F5] border border-[#EBE6DD] text-xs font-black text-center tabular-nums"
             />
           </label>
@@ -198,7 +220,9 @@ export default function FocusTab({
               min={5}
               max={90}
               value={config.longBreakMinutes}
-              onChange={(e) => onUpdateConfig({ longBreakMinutes: Math.max(5, Math.min(90, Number(e.target.value) || 15)) })}
+              onChange={(e) =>
+                onUpdateConfig({ longBreakMinutes: Math.max(5, Math.min(90, Number(e.target.value) || 15)) })
+              }
               className="h-8 px-2 rounded-xl bg-[#FAF8F5] border border-[#EBE6DD] text-xs font-black text-center tabular-nums"
             />
           </label>
@@ -216,14 +240,17 @@ export default function FocusTab({
           />
         </label>
 
-        {/* Web Audio 내장 백색소음 믹서 */}
+        {/* Web Audio 내장 백색소음 믹서 + SVG 이퀄라이저 */}
         <div className="p-3 rounded-2xl bg-[#FAF8F5] border border-[#EBE6DD] space-y-2">
           <div className="flex items-center justify-between">
             <span className="text-xs font-black text-[#2D2A26] flex items-center gap-1.5">
               <Headphones className="w-4 h-4 text-indigo-600" />
               <span>내장 백색소음 믹서</span>
             </span>
-            <span className="text-[10px] font-bold text-[#8E867B]">종료 시 페이드아웃</span>
+            <div className="flex items-center gap-1.5">
+              <SvgEqualizerWaves active={isNoiseActive} />
+              <span className="text-[10px] font-bold text-[#8E867B]">종료 시 페이드아웃</span>
+            </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {NOISE_OPTIONS.map((opt) => (
@@ -257,7 +284,7 @@ export default function FocusTab({
 
       {/* 우측: 오늘 할 일 연결 + 일간/주간 집중 통계 & CSV */}
       <section className="space-y-3">
-        <div className="bg-white rounded-3xl p-4 border border-[#EBE6DD] shadow-2xs space-y-2.5">
+        <div className="vera-card rounded-3xl p-4 space-y-2.5">
           <h2 className="text-xs font-black text-[#2D2A26]">집중 세션 연결 할 일 (To-Do)</h2>
           <form onSubmit={handleAddTodo} className="flex gap-1.5">
             <input
@@ -333,7 +360,7 @@ export default function FocusTab({
         </div>
 
         {/* 일간·주간 통계 & CSV 내보내기 */}
-        <div className="bg-white rounded-3xl p-4 border border-[#EBE6DD] shadow-2xs space-y-3">
+        <div className="vera-card rounded-3xl p-4 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-xs font-black text-[#2D2A26]">집중 통계 리포트</h2>
             <button

@@ -2,8 +2,12 @@
 
 import { useCallback } from 'react';
 
+export interface AppLaunchOptions {
+    readonly resizable?: boolean;
+}
+
 export function useAppLauncher() {
-    const launchApp = useCallback((url: string, appId: string) => {
+    const launchApp = useCallback((url: string, appId: string, options?: AppLaunchOptions) => {
         if (typeof window === 'undefined') return;
 
         const isMobile = window.innerWidth <= 768 || /Mobi|Android/i.test(navigator.userAgent);
@@ -18,11 +22,12 @@ export function useAppLauncher() {
                 const height = 850;
                 const left = (window.screen.width / 2) - (width / 2);
                 const top = (window.screen.height / 2) - (height / 2);
+                const resizableFlag = options?.resizable ? 'yes' : 'no';
 
                 popup = window.open(
                     url,
                     appId,
-                    `width=${width},height=${height},top=${top},left=${left},resizable=no,scrollbars=yes,status=no,toolbar=no,menubar=no,location=no`
+                    `width=${width},height=${height},top=${top},left=${left},resizable=${resizableFlag},scrollbars=yes,status=no,toolbar=no,menubar=no,location=no`
                 );
             }
 

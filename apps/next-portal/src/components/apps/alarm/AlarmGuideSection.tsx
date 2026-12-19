@@ -19,10 +19,10 @@ export default function AlarmGuideSection() {
             1. 4가지 핵심 탭 &amp; 미니 팝업 멀티태스킹
           </h3>
           <p>
-            베라 알람은 <strong>스마트 알람</strong>, <strong>원클릭 타이머</strong>, <strong>포커스 뽀모도로</strong>, <strong>데스크 탁상시계</strong>를 4개 탭으로 단순화했습니다. 상단의 <strong>[미니 팝업 열기]</strong> 버튼을 누르면 가로 450px 규격의 독립 창이 열려 엑셀·문서·화상회의 창 옆에 고정해 두고 동시에 작업할 수 있습니다.
+            베라 알람은 <strong>스마트 알람</strong>, <strong>원클릭 타이머</strong>, <strong>포커스 뽀모도로</strong>, <strong>웜 라이트 탁상시계</strong>를 4개 탭으로 단순화했습니다. 상단의 <strong>[지금 바로 베라 알람 실행 (새 창 팝업)]</strong> 버튼을 누르면 가로 450px × 세로 850px 규격의 독립 창이 열려 엑셀·문서·화상회의 창 옆에 고정해 두고 동시에 작업할 수 있습니다.
           </p>
           <p>
-            메인 페이지와 팝업 창은 브라우저 내부 <code>BroadcastChannel</code>로 실시간 동기화되며, 팝업 창에 알람 울림 우선권(Ring Lock)이 부여되어 두 창에서 동시에 소리가 겹치는 현상을 방지합니다.
+            다른 탭이나 팝업 창을 여러 개 띄워도 브라우저 내부 <code>BroadcastChannel</code>로 알람·타이머·뽀모도로 상태가 실시간 동기화되며, 팝업 창에 알람 울림 우선권(Ring Lock)이 부여되어 두 창에서 동시에 소리가 겹치는 현상을 방지합니다.
           </p>
         </article>
 

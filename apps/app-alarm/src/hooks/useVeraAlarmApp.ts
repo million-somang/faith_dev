@@ -24,7 +24,6 @@ import {
   isWebPushSupported,
   listLocalAudioTracks,
   loadAlarms,
-  loadClockDarkMode,
   loadFocusHistory,
   loadPomodoroConfig,
   loadPomodoroTodos,
@@ -33,7 +32,6 @@ import {
   parseAlarmQuery,
   sanitizeText,
   saveAlarms,
-  saveClockDarkMode,
   saveFocusHistory,
   saveLocalAudioTrack,
   savePomodoroConfig,
@@ -68,6 +66,29 @@ import {
 } from '@faithportal/alarm-core';
 
 const BASE_DOCUMENT_TITLE = '베라 알람 (Vera Alarm) | VeraNex';
+const CLOCK_THEME_KEY = 'vera_alarm_clock_theme_v1';
+
+export type ClockTheme = 'beige' | 'white' | 'oled';
+
+function loadClockTheme(): ClockTheme {
+  if (typeof window === 'undefined') return 'beige';
+  try {
+    const raw = window.localStorage.getItem(CLOCK_THEME_KEY);
+    if (raw === 'white' || raw === 'oled' || raw === 'beige') return raw;
+    return 'beige';
+  } catch {
+    return 'beige';
+  }
+}
+
+function saveClockTheme(theme: ClockTheme): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(CLOCK_THEME_KEY, theme);
+  } catch {
+    // ignore storage quota/private mode errors
+  }
+}
 
 export interface NewAlarmDraft {
   label: string;
@@ -103,7 +124,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
   const [pomoTodos, setPomoTodos] = useState<PomodoroTodoItem[]>(() => loadPomodoroTodos());
   const [focusHistory, setFocusHistory] = useState<FocusSessionRecord[]>(() => loadFocusHistory());
   const [localTracks, setLocalTracks] = useState<LocalAudioTrackMeta[]>([]);
-  const [isClockDark, setIsClockDark] = useState<boolean>(() => loadClockDarkMode());
+  const [clockTheme, setClockTheme] = useState<ClockTheme>(() => loadClockTheme());
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
   const [burnInIndex, setBurnInIndex] = useState<number>(0);
 
@@ -1124,11 +1145,16 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
     showToast('집중 통계 CSV 파일을 다운로드했습니다.');
   }, [focusHistory, showToast, timezone]);
 
-  // Desk Clock actions
-  const toggleClockDarkMode = useCallback(() => {
-    setIsClockDark((prev) => {
-      const next = !prev;
-      saveClockDarkMode(next);
+  // Desk Clock actions (warm beige / crisp white / OLED dark)
+  const setClockThemeDirect = useCallback((theme: ClockTheme) => {
+    setClockTheme(theme);
+    saveClockTheme(theme);
+  }, []);
+
+  const toggleClockTheme = useCallback(() => {
+    setClockTheme((prev) => {
+      const next: ClockTheme = prev === 'beige' ? 'white' : prev === 'white' ? 'oled' : 'beige';
+      saveClockTheme(next);
       return next;
     });
   }, []);
@@ -1275,7 +1301,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
     focusHistory,
     focusStats,
     localTracks,
-    isClockDark,
+    clockTheme,
     isFullscreen,
     burnInIndex,
     activeRing,
@@ -1312,7 +1338,8 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
     selectActivePomoTodo,
     deletePomoTodo,
     exportFocusCsv,
-    toggleClockDarkMode,
+    toggleClockTheme,
+    setClockThemeDirect,
     toggleClockFullscreen,
     enableWebPush,
     disableWebPush,
