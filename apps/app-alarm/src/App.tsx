@@ -1,15 +1,5 @@
-import { useCallback, useState } from 'react';
-import {
-  AlarmClock,
-  Bell,
-  BellOff,
-  ChevronDown,
-  Flame,
-  Info,
-  Monitor,
-  Timer,
-  Volume2,
-} from 'lucide-react';
+import { useState } from 'react';
+import { Bell, ChevronDown } from 'lucide-react';
 import type { AlarmTabKey } from '@faithportal/alarm-core';
 import { useViewMode } from './hooks/useViewMode';
 import { useFullscreen } from './hooks/useFullscreen';
@@ -29,12 +19,11 @@ import TimerTab from './components/TimerTab';
 const WORKSPACE_MODES: ReadonlyArray<{
   readonly key: Extract<AlarmTabKey, 'alarm' | 'timer' | 'focus' | 'clock'>;
   readonly label: string;
-  readonly icon: typeof AlarmClock;
 }> = [
-  { key: 'alarm', label: '알람', icon: AlarmClock },
-  { key: 'timer', label: '타이머', icon: Timer },
-  { key: 'focus', label: '뽀모도로', icon: Flame },
-  { key: 'clock', label: '탁상시계', icon: Monitor },
+  { key: 'alarm', label: '알람' },
+  { key: 'timer', label: '타이머' },
+  { key: 'focus', label: '뽀모도로' },
+  { key: 'clock', label: '탁상시계' },
 ];
 
 export default function App() {
@@ -50,10 +39,6 @@ export default function App() {
     initialExpanded: initialFullscreen,
     blockEscape: Boolean(app.activeRing),
   });
-
-  const handleSplashFinish = useCallback(() => {
-    setShowSplash(false);
-  }, []);
 
   const handleChangeSection = (section: HeaderSectionTab) => {
     setMainSection(section);
@@ -98,14 +83,14 @@ export default function App() {
 
   return (
     <ErrorBoundary>
-      {showSplash && <SplashScreen onFinish={handleSplashFinish} />}
+      {showSplash && <SplashScreen onFinish={() => setShowSplash(false)} />}
 
       <div
         className={`w-full min-h-screen bg-[#FAF8F5] text-[#2D2A26] flex flex-col justify-between ${
-          isStandalone ? 'py-3 sm:py-6 px-3 sm:px-6' : 'py-2 px-2.5 sm:px-4'
+          isStandalone ? 'py-2 sm:py-5 px-2.5 sm:px-6' : 'py-1.5 px-2.5 sm:px-4'
         }`}
       >
-        <div className="w-full max-w-[450px] md:max-w-4xl lg:max-w-6xl mx-auto flex-1 flex flex-col overflow-clip">
+        <div className="w-full max-w-[450px] md:max-w-3xl lg:max-w-5xl mx-auto flex-1 flex flex-col overflow-clip">
           <AppHeader
             activeSection={mainSection}
             isFullscreen={fullscreen.isActive}
@@ -116,14 +101,13 @@ export default function App() {
 
           {mainSection === 'app' && (
             <>
-              {/* 4모드 균등 세그먼트 바 (가로 스크롤 없이 한눈에 4개 모두 노출) */}
+              {/* 4모드 균등 세그먼트 바 (스위스 계측기 분할 보더) */}
               <div
                 role="tablist"
                 aria-label="베라 알람 기능 모드"
-                className="grid grid-cols-4 gap-1.5 mb-2 shrink-0"
+                className="grid grid-cols-4 border border-[#EBE6DD] rounded-lg bg-white overflow-hidden divide-x divide-[#EBE6DD] mb-2 shrink-0"
               >
                 {WORKSPACE_MODES.map((mode) => {
-                  const Icon = mode.icon;
                   const active = currentWorkspaceMode === mode.key;
                   return (
                     <button
@@ -132,85 +116,95 @@ export default function App() {
                       role="tab"
                       aria-selected={active}
                       onClick={() => handleSelectWorkspaceMode(mode.key)}
-                      className={`h-9 px-1.5 rounded-xl border text-[11px] font-black flex items-center justify-center gap-1 transition-all cursor-pointer touch-manipulation active:scale-95 ${
+                      className={`py-1.5 text-[12px] transition-colors cursor-pointer touch-manipulation ${
                         active
-                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
-                          : 'bg-white text-[#6C655B] border-[#EBE6DD] hover:text-[#2D2A26] hover:bg-[#F5F2EB]'
+                          ? 'bg-indigo-50 font-bold text-indigo-600'
+                          : 'font-medium text-[#6C655B] hover:bg-[#FAF8F5] hover:text-[#2D2A26]'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{mode.label}</span>
+                      {mode.label}
                     </button>
                   );
                 })}
               </div>
 
-              {/* 초슬림 1행 유틸 툴바: 소리 테스트 + 웹 푸시 + 백그라운드 안내 토글 */}
-              <div className="flex flex-wrap items-center justify-between gap-1.5 mb-2 shrink-0">
-                <div className="flex flex-wrap items-center gap-1.5">
+              {/* 초슬림 유틸 칩 바 (3열 균등, 상태 도트) */}
+              <div className="flex flex-wrap items-center gap-1.5 mb-2 shrink-0">
+                <div className="grid grid-cols-3 gap-1.5 flex-1 min-w-0">
                   <button
                     type="button"
                     onClick={() => void app.testAudioAndUnlock('chime_bright')}
-                    className={`h-8 px-2.5 rounded-xl border text-[11px] font-black flex items-center gap-1 cursor-pointer touch-manipulation active:scale-95 transition-all ${
+                    className={`py-1 px-1.5 rounded-md border text-[10.5px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer touch-manipulation transition-colors ${
                       app.audioUnlocked
                         ? 'bg-emerald-50 border-emerald-200 text-emerald-700'
-                        : 'bg-white border-[#EBE6DD] text-indigo-700 hover:bg-indigo-50'
+                        : 'bg-white border-[#EBE6DD] text-[#6C655B] hover:border-indigo-600 hover:text-[#2D2A26]'
                     }`}
                   >
-                    <Volume2 className="w-3.5 h-3.5" />
-                    <span>{app.audioUnlocked ? '소리 활성됨' : '소리·알림 테스트'}</span>
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        app.audioUnlocked ? 'bg-emerald-500' : 'bg-indigo-600'
+                      }`}
+                    />
+                    <span className="truncate">
+                      {app.audioUnlocked ? '소리 활성됨' : '소리·알림 테스트'}
+                    </span>
                   </button>
 
-                  {app.pushCapable && (
+                  {app.pushCapable ? (
                     <button
                       type="button"
                       disabled={app.pushBusy}
                       onClick={() =>
                         void (app.pushMeta ? app.disableWebPush() : app.enableWebPush())
                       }
-                      className={`h-8 px-2.5 rounded-xl border text-[11px] font-black flex items-center gap-1 cursor-pointer touch-manipulation active:scale-95 transition-all ${
+                      className={`py-1 px-1.5 rounded-md border text-[10.5px] font-semibold flex items-center justify-center gap-1 whitespace-nowrap cursor-pointer touch-manipulation transition-colors ${
                         app.pushMeta
                           ? 'bg-indigo-600 border-indigo-600 text-white'
-                          : 'bg-white border-[#EBE6DD] text-[#2D2A26] hover:bg-indigo-50'
+                          : 'bg-white border-[#EBE6DD] text-[#6C655B] hover:border-emerald-500 hover:text-[#2D2A26]'
                       }`}
                     >
                       {app.pushMeta ? (
-                        <Bell className="w-3.5 h-3.5" />
+                        <Bell className="w-3 h-3 shrink-0" />
                       ) : (
-                        <BellOff className="w-3.5 h-3.5 text-[#6C655B]" />
+                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                       )}
-                      <span>{app.pushMeta ? '푸시 켜짐' : '웹 푸시 켜기'}</span>
+                      <span className="truncate">
+                        {app.pushMeta ? '푸시 켜짐' : '웹 푸시 켜기'}
+                      </span>
                     </button>
+                  ) : (
+                    <span className="py-1 px-1.5 rounded-md border border-[#EBE6DD] bg-[#FAF8F5] text-[10px] font-medium text-[#6C655B] flex items-center justify-center truncate">
+                      푸시 미지원
+                    </span>
                   )}
 
-                  {app.pushMeta && (
-                    <button
-                      type="button"
-                      disabled={app.pushBusy}
-                      onClick={() => void app.triggerTestPush()}
-                      className="h-8 px-2 rounded-xl bg-white border border-[#EBE6DD] text-[10px] font-bold text-[#6C655B] hover:text-indigo-700 cursor-pointer"
-                    >
-                      푸시 테스트
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowBgTip((prev) => !prev)}
+                    aria-expanded={showBgTip}
+                    className="py-1 px-1.5 rounded-md border border-[#EBE6DD] bg-white text-[10.5px] font-semibold text-[#6C655B] hover:text-[#2D2A26] flex items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer"
+                  >
+                    <span className="truncate">백그라운드 안내</span>
+                    <ChevronDown
+                      className={`w-3 h-3 shrink-0 transition-transform ${showBgTip ? 'rotate-180' : ''}`}
+                    />
+                  </button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => setShowBgTip((prev) => !prev)}
-                  aria-expanded={showBgTip}
-                  className="h-8 px-2 rounded-xl bg-white border border-[#EBE6DD] text-[10px] font-bold text-[#6C655B] hover:text-[#2D2A26] flex items-center gap-1 cursor-pointer shrink-0"
-                >
-                  <Info className="w-3 h-3 text-indigo-600" />
-                  <span>백그라운드 안내</span>
-                  <ChevronDown
-                    className={`w-3 h-3 transition-transform ${showBgTip ? 'rotate-180' : ''}`}
-                  />
-                </button>
+                {app.pushMeta && (
+                  <button
+                    type="button"
+                    disabled={app.pushBusy}
+                    onClick={() => void app.triggerTestPush()}
+                    className="py-1 px-2 rounded-md border border-[#EBE6DD] bg-white text-[10px] font-bold text-[#6C655B] hover:border-indigo-600 hover:text-indigo-600 cursor-pointer shrink-0"
+                  >
+                    푸시 테스트
+                  </button>
+                )}
               </div>
 
               {showBgTip && (
-                <div className="mb-2 px-3 py-2 rounded-xl bg-white border border-[#EBE6DD] text-[11px] text-[#6C655B] leading-relaxed animate-fade-in shrink-0">
+                <div className="mb-2 px-3 py-2 rounded-lg bg-white border border-[#EBE6DD] text-[11px] text-[#6C655B] leading-relaxed animate-fade-in shrink-0">
                   탭이나 팝업 창을 닫으면 포그라운드 알람음은 울리지 않습니다. 창을 닫아도 알림을 받으려면{' '}
                   <strong className="text-[#2D2A26]">웹 푸시 켜기</strong> 또는{' '}
                   <strong className="text-[#2D2A26]">.ics 캘린더 저장</strong>을 이용해 주세요.
@@ -218,7 +212,7 @@ export default function App() {
               )}
 
               {app.showIosPwaBanner && (
-                <div className="mb-2 px-3 py-1.5 rounded-xl bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800 shrink-0">
+                <div className="mb-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800 shrink-0">
                   iPhone/iPad: 하단 공유 버튼 → &lsquo;홈 화면에 추가&rsquo; 후 열면 잠금화면 알람을 받을 수 있어요.
                 </div>
               )}
@@ -228,9 +222,10 @@ export default function App() {
           {app.toastMsg && (
             <div
               role="status"
-              className="mb-2 px-3 py-2 rounded-xl bg-[#2D2A26] text-white text-xs font-bold shadow-sm shrink-0 animate-fade-in"
+              className="mb-2 px-3 py-2 rounded-lg bg-white border border-indigo-200 text-[#2D2A26] text-xs font-bold shadow-sm shrink-0 animate-fade-in flex items-center gap-2"
             >
-              {app.toastMsg}
+              <span className="w-1.5 h-1.5 rounded-full bg-indigo-600 shrink-0" />
+              <span>{app.toastMsg}</span>
             </div>
           )}
 
@@ -310,9 +305,9 @@ export default function App() {
           </main>
 
           {/* 하단 도킹 푸터 & E-E-A-T 법적 링크 */}
-          <footer className="mt-4 pt-3 border-t border-[#EBE6DD] flex flex-col sm:flex-row items-center justify-between gap-2 text-[10px] text-[#8E867B] shrink-0">
+          <footer className="mt-4 pt-3 border-t border-[#EBE6DD] flex flex-col sm:flex-row items-center justify-between gap-2 text-[10.5px] font-medium text-[#6C655B] shrink-0">
             <p>© 2026 VeraNex. All rights reserved. · Vera Alarm</p>
-            <div className="flex items-center gap-3 font-bold">
+            <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setLegalDoc('about')}

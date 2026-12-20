@@ -142,139 +142,161 @@ export default function AlarmRingModal({
       aria-label="알람 울림 및 해제"
     >
       {/* 광고 배치 절대 금지 안전 구역 */}
-      <div className="w-full max-w-md bg-white rounded-3xl border border-[#EBE6DD] shadow-2xl p-5 space-y-4 animate-fade-in">
-        <div className="flex items-center gap-3">
-          <div className="relative flex items-center justify-center shrink-0">
-            <span
-              aria-hidden="true"
-              className="absolute inset-0 rounded-2xl bg-indigo-400/35 animate-ripple pointer-events-none"
-            />
-            <div className="relative w-12 h-12 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
-              <BellRing className="w-6 h-6 animate-bell-shake" />
-            </div>
-          </div>
-          <div className="min-w-0">
-            <span className="inline-block text-[10px] font-black px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 mb-0.5">
-              {ring.kind === 'wake_check' ? '기상 재확인 체크' : ring.kind === 'timer' ? '타이머 완료' : '알람 울림 중'}
+      <div className="w-full max-w-[410px] chrono-card rounded-xl overflow-hidden shadow-xl animate-fade-in">
+        <div className="px-4 py-2.5 bg-[#FAF8F5] border-b border-[#EBE6DD] flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-indigo-600 animate-pulse" />
+            <span className="text-[10.5px] font-bold tracking-widest text-indigo-600 uppercase">
+              {ring.kind === 'wake_check'
+                ? 'WAKE UP CHECK'
+                : ring.kind === 'timer'
+                  ? 'TIMER COMPLETE'
+                  : 'ALARM RINGING'}
             </span>
-            <h3 className="text-base font-black text-[#2D2A26] truncate">{ring.label}</h3>
           </div>
+          <span className="px-2 py-0.5 rounded-md border border-[#EBE6DD] bg-white text-[10px] font-bold text-[#6C655B]">
+            {ring.kind === 'wake_check' ? '재확인 체크' : ring.kind === 'timer' ? '타이머 완료' : '알람 울림 중'}
+          </span>
         </div>
 
-        {challenge?.kind === 'MATH' && (
-          <div className="bg-[#FAF8F5] rounded-2xl p-3.5 border border-[#EBE6DD] space-y-2.5">
-            <p className="text-xs font-black text-[#2D2A26] flex items-center gap-1.5">
-              <ShieldAlert className="w-4 h-4 text-indigo-600" />
-              <span>해제 미션: 암산 3문제 풀기</span>
-            </p>
-            <div className="space-y-2">
-              {challenge.questions.map((q, idx) => (
-                <div key={q.prompt} className="flex items-center justify-between gap-2">
-                  <span className="text-sm font-black text-[#2D2A26] tabular-nums">{q.prompt}</span>
-                  <input
-                    type="number"
-                    inputMode="numeric"
-                    value={mathInputs[idx] || ''}
-                    onChange={(e) => {
-                      const next = [...mathInputs];
-                      next[idx] = e.target.value;
-                      setMathInputs(next);
-                    }}
-                    placeholder="정답"
-                    className="w-24 px-3 py-1.5 rounded-xl bg-white border border-[#DFD9CE] text-sm font-bold text-center tabular-nums focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                  />
-                </div>
-              ))}
+        <div className="p-4 space-y-3.5 chrono-grid-bg">
+          {/* 워치메이킹 리플 벨 히어로 */}
+          <div className="bg-white border border-[#EBE6DD] rounded-xl p-4 flex flex-col items-center text-center gap-2.5">
+            <div className="relative w-24 h-24 flex items-center justify-center">
+              <svg viewBox="0 0 120 120" className="absolute inset-0 w-full h-full" aria-hidden="true">
+                <circle cx="60" cy="60" r="56" fill="#FAF8F5" stroke="#EBE6DD" strokeWidth="1" />
+                <circle cx="60" cy="60" r="44" fill="none" stroke="#C7D2FE" strokeWidth="1.2" />
+              </svg>
+              <span
+                aria-hidden="true"
+                className="absolute inset-2 rounded-full border border-indigo-400/50 animate-ripple pointer-events-none"
+              />
+              <div className="relative w-12 h-12 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                <BellRing className="w-6 h-6 animate-bell-shake" />
+              </div>
             </div>
+            <h3 className="text-[17px] font-extrabold text-[#2D2A26] tracking-tight">
+              {ring.label}
+            </h3>
           </div>
-        )}
 
-        {challenge?.kind === 'TYPE' && (
-          <div className="bg-[#FAF8F5] rounded-2xl p-3.5 border border-[#EBE6DD] space-y-2.5">
-            <p className="text-xs font-black text-[#2D2A26]">
-              해제 미션: 아래 문장을 정확히 따라 쓰세요
-            </p>
-            <div className="p-2.5 rounded-xl bg-white border border-indigo-200 text-xs font-extrabold text-indigo-700 select-none">
-              {challenge.targetPhrase}
+          {challenge?.kind === 'MATH' && (
+            <div className="bg-white rounded-xl border border-[#EBE6DD] overflow-hidden">
+              <div className="px-3.5 py-2 bg-[#FAF8F5] border-b border-[#EBE6DD] flex items-center gap-1.5 text-[11.5px] font-bold text-[#2D2A26]">
+                <ShieldAlert className="w-3.5 h-3.5 text-indigo-600" />
+                <span>해제 미션: 암산 3문제 풀기</span>
+              </div>
+              <div className="divide-y divide-[#EBE6DD]">
+                {challenge.questions.map((q, idx) => (
+                  <div key={q.prompt} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                    <span className="text-sm font-extrabold text-[#2D2A26] tabular-nums">
+                      {q.prompt}
+                    </span>
+                    <input
+                      type="number"
+                      inputMode="numeric"
+                      value={mathInputs[idx] || ''}
+                      onChange={(e) => {
+                        const next = [...mathInputs];
+                        next[idx] = e.target.value;
+                        setMathInputs(next);
+                      }}
+                      placeholder="정답"
+                      className="w-24 h-8 px-2.5 rounded-md bg-[#FAF8F5] border border-[#EBE6DD] text-sm font-bold text-center tabular-nums focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                    />
+                  </div>
+                ))}
+              </div>
             </div>
-            <input
-              type="text"
-              value={typedPhrase}
-              onPaste={(e) => e.preventDefault()}
-              onChange={(e) => setTypedPhrase(e.target.value)}
-              placeholder="위 문장을 직접 입력하세요"
-              className="w-full px-3 py-2 rounded-xl bg-white border border-[#DFD9CE] text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
-        )}
+          )}
 
-        {challenge?.kind === 'MEMORY' && (
-          <div className="bg-[#FAF8F5] rounded-2xl p-3.5 border border-[#EBE6DD] space-y-2.5">
-            <div className="flex items-center justify-between">
-              <p className="text-xs font-black text-[#2D2A26]">
-                {isShowingSequence
-                  ? '반짝이는 순서를 기억하세요...'
-                  : `기억한 순서대로 터치 (${memoryStep}/${challenge.sequence.length})`}
+          {challenge?.kind === 'TYPE' && (
+            <div className="bg-white rounded-xl p-3.5 border border-[#EBE6DD] space-y-2.5">
+              <p className="text-xs font-bold text-[#2D2A26]">
+                해제 미션: 아래 문장을 정확히 따라 쓰세요
               </p>
+              <div className="p-2.5 rounded-md bg-[#FAF8F5] border border-indigo-200 text-xs font-bold text-indigo-700 select-none">
+                {challenge.targetPhrase}
+              </div>
+              <input
+                type="text"
+                value={typedPhrase}
+                onPaste={(e) => e.preventDefault()}
+                onChange={(e) => setTypedPhrase(e.target.value)}
+                placeholder="위 문장을 직접 입력하세요"
+                className="w-full h-9 px-3 rounded-md bg-[#FAF8F5] border border-[#EBE6DD] text-xs font-semibold focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              />
+            </div>
+          )}
+
+          {challenge?.kind === 'MEMORY' && (
+            <div className="bg-white rounded-xl p-3.5 border border-[#EBE6DD] space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-[#2D2A26]">
+                  {isShowingSequence
+                    ? '반짝이는 순서를 기억하세요...'
+                    : `기억한 순서대로 터치 (${memoryStep}/${challenge.sequence.length})`}
+                </p>
+                <button
+                  type="button"
+                  onClick={replayMemorySequence}
+                  disabled={isShowingSequence}
+                  className="text-[11px] font-bold text-indigo-600 hover:underline disabled:opacity-40 cursor-pointer"
+                >
+                  다시 보기
+                </button>
+              </div>
+              <div className="grid grid-cols-3 border border-[#EBE6DD] rounded-lg overflow-hidden bg-[#EBE6DD] gap-px">
+                {Array.from({ length: 9 }, (_, cellIdx) => {
+                  const isLit = previewIdx === cellIdx;
+                  return (
+                    <button
+                      key={cellIdx}
+                      type="button"
+                      disabled={isShowingSequence}
+                      onClick={() => handleMemoryCellClick(cellIdx)}
+                      className={`h-12 font-extrabold text-sm transition-all cursor-pointer touch-manipulation ${
+                        isLit
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-white text-[#2D2A26] hover:bg-indigo-50'
+                      }`}
+                    >
+                      {cellIdx + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {errorMsg && (
+            <p className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-md px-3 py-2">
+              {errorMsg}
+            </p>
+          )}
+
+          <div className="flex gap-2">
+            {canSnooze && (
               <button
                 type="button"
-                onClick={replayMemorySequence}
-                disabled={isShowingSequence}
-                className="text-[11px] font-bold text-indigo-600 hover:underline disabled:opacity-40 cursor-pointer"
+                onClick={onSnooze}
+                className="flex-1 h-11 px-3 rounded-lg bg-white hover:bg-[#FAF8F5] border border-[#EBE6DD] text-xs font-bold text-[#2D2A26] flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation"
               >
-                다시 보기
+                <Clock3 className="w-4 h-4 text-amber-600" />
+                <span>{ring.snoozeMinutes}분 스누즈</span>
               </button>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              {Array.from({ length: 9 }, (_, cellIdx) => {
-                const isLit = previewIdx === cellIdx;
-                return (
-                  <button
-                    key={cellIdx}
-                    type="button"
-                    disabled={isShowingSequence}
-                    onClick={() => handleMemoryCellClick(cellIdx)}
-                    className={`h-12 rounded-xl font-black text-sm border transition-all cursor-pointer touch-manipulation ${
-                      isLit
-                        ? 'bg-indigo-600 text-white border-indigo-700 scale-95 shadow-md'
-                        : 'bg-white text-[#2D2A26] border-[#EBE6DD] hover:bg-indigo-50 active:scale-95'
-                    }`}
-                  >
-                    {cellIdx + 1}
-                  </button>
-                );
-              })}
-            </div>
+            )}
+            {challenge?.kind !== 'MEMORY' && (
+              <button
+                type="button"
+                onClick={handleSubmitDismiss}
+                className="flex-[1.5] h-11 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[13px] font-bold flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation"
+              >
+                <CheckCircle2 className="w-4 h-4" />
+                <span>{challenge ? '미션 완료 · 알람 끄기' : '알람 해제하기'}</span>
+              </button>
+            )}
           </div>
-        )}
-
-        {errorMsg && (
-          <p className="text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
-            {errorMsg}
-          </p>
-        )}
-
-        <div className="flex gap-2 pt-1">
-          {canSnooze && (
-            <button
-              type="button"
-              onClick={onSnooze}
-              className="flex-1 py-3 px-3 rounded-2xl bg-[#FAF8F5] hover:bg-[#F2EDE4] border border-[#EBE6DD] text-xs font-black text-[#2D2A26] flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation"
-            >
-              <Clock3 className="w-4 h-4 text-amber-600" />
-              <span>{ring.snoozeMinutes}분 스누즈</span>
-            </button>
-          )}
-          {challenge?.kind !== 'MEMORY' && (
-            <button
-              type="button"
-              onClick={handleSubmitDismiss}
-              className="flex-[1.5] py-3 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-black shadow-sm flex items-center justify-center gap-1.5 cursor-pointer touch-manipulation"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>{challenge ? '미션 완료 · 알람 끄기' : '알람 해제하기'}</span>
-            </button>
-          )}
         </div>
       </div>
     </div>

@@ -1,3 +1,12 @@
+const SIXTY_TICKS = Array.from({ length: 60 }, (_, idx) => {
+  const isHour = idx % 5 === 0;
+  const isCardinal = idx % 15 === 0;
+  const deg = idx * 6;
+  const r1 = isHour ? 44 : 47.5;
+  const r2 = 51;
+  return { idx, deg, r1, r2, isHour, isCardinal };
+});
+
 interface SvgProgressBarProps {
   readonly percent: number;
   readonly trackColor?: string;
@@ -8,9 +17,9 @@ interface SvgProgressBarProps {
 
 export function SvgProgressBar({
   percent,
-  trackColor = '#EBE6DD',
+  trackColor = '#FAF8F5',
   fillColor = '#4F46E5',
-  heightClass = 'h-2.5',
+  heightClass = 'h-2',
   label,
 }: SvgProgressBarProps) {
   const safePct = Math.max(0, Math.min(100, Math.round(percent)));
@@ -19,20 +28,29 @@ export function SvgProgressBar({
     <svg
       viewBox="0 0 100 8"
       preserveAspectRatio="none"
-      className={`w-full ${heightClass} rounded-full overflow-hidden block`}
+      className={`w-full ${heightClass} rounded-sm overflow-hidden block`}
       role="progressbar"
       aria-label={label || '진행률'}
       aria-valuenow={safePct}
       aria-valuemin={0}
       aria-valuemax={100}
     >
-      <rect x="0" y="0" width="100" height="8" rx="4" fill={trackColor} />
       <rect
-        x="0"
-        y="0"
-        width={safePct}
-        height="8"
-        rx="4"
+        x="0.5"
+        y="0.5"
+        width="99"
+        height="7"
+        rx="1.5"
+        fill={trackColor}
+        stroke="#EBE6DD"
+        strokeWidth="1"
+      />
+      <rect
+        x="1"
+        y="1"
+        width={Math.max(0, (safePct / 100) * 98)}
+        height="6"
+        rx="1"
         fill={fillColor}
         className="transition-all duration-300 ease-out"
       />
@@ -45,6 +63,7 @@ interface SvgCircleProgressProps {
   readonly sizeClass?: string;
   readonly strokeColor?: string;
   readonly trackColor?: string;
+  readonly showTicks?: boolean;
 }
 
 export function SvgCircleProgress({
@@ -52,34 +71,74 @@ export function SvgCircleProgress({
   sizeClass = 'w-14 h-14',
   strokeColor = '#4F46E5',
   trackColor = '#EBE6DD',
+  showTicks = false,
 }: SvgCircleProgressProps) {
-  const radius = 24;
+  const radius = showTicks ? 42 : 24;
+  const viewBox = showTicks ? '0 0 120 120' : '0 0 60 60';
+  const center = showTicks ? 60 : 30;
+  const strokeWidth = showTicks ? 5.5 : 5;
   const circumference = 2 * Math.PI * radius;
   const safePct = Math.max(0, Math.min(100, percent));
   const offset = circumference - (safePct / 100) * circumference;
 
   return (
-    <svg viewBox="0 0 60 60" className={`${sizeClass} -rotate-90 shrink-0`} aria-hidden="true">
-      <circle
-        cx="30"
-        cy="30"
-        r={radius}
-        fill="none"
-        stroke={trackColor}
-        strokeWidth="5"
-      />
-      <circle
-        cx="30"
-        cy="30"
-        r={radius}
-        fill="none"
-        stroke={strokeColor}
-        strokeWidth="5"
-        strokeLinecap="round"
-        strokeDasharray={circumference}
-        strokeDashoffset={offset}
-        className="transition-all duration-300 ease-out"
-      />
+    <svg viewBox={viewBox} className={`${sizeClass} shrink-0`} aria-hidden="true">
+      {showTicks && (
+        <>
+          <circle
+            cx="60"
+            cy="60"
+            r="57"
+            fill="#FAF8F5"
+            stroke="#EBE6DD"
+            strokeWidth="1.2"
+          />
+          <circle
+            cx="60"
+            cy="60"
+            r="52"
+            fill="#FFFFFF"
+            stroke="#EBE6DD"
+            strokeWidth="0.8"
+          />
+          {SIXTY_TICKS.map((tick) => (
+            <line
+              key={tick.idx}
+              x1="60"
+              y1={tick.isHour ? 11.5 : 13.5}
+              x2="60"
+              y2={15.5}
+              stroke={tick.isHour ? '#2D2A26' : '#6C655B'}
+              strokeWidth={tick.isCardinal ? '1.8' : tick.isHour ? '1.2' : '0.6'}
+              opacity={tick.isHour ? 1 : 0.45}
+              transform={`rotate(${tick.deg} 60 60)`}
+            />
+          ))}
+        </>
+      )}
+
+      <g transform={`rotate(-90 ${center} ${center})`}>
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
+          stroke={trackColor}
+          strokeWidth={strokeWidth}
+        />
+        <circle
+          cx={center}
+          cy={center}
+          r={radius}
+          fill="none"
+          stroke={strokeColor}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={offset}
+          className="transition-all duration-300 ease-out"
+        />
+      </g>
     </svg>
   );
 }
@@ -88,16 +147,12 @@ interface SvgAnalogClockDialProps {
   readonly nowMs: number;
   readonly sizeClass?: string;
   readonly accentColor?: string;
-  readonly isDark?: boolean;
 }
-
-const DIAL_TICKS = [0, 30, 60, 90, 120, 150, 180, 210, 240, 270, 300, 330] as const;
 
 export function SvgAnalogClockDial({
   nowMs,
-  sizeClass = 'w-16 h-16',
+  sizeClass = 'w-[88px] h-[88px]',
   accentColor = '#4F46E5',
-  isDark = false,
 }: SvgAnalogClockDialProps) {
   const d = new Date(nowMs);
   const seconds = d.getSeconds();
@@ -107,98 +162,79 @@ export function SvgAnalogClockDial({
   const secondAngle = seconds * 6;
   const minuteAngle = minutes * 6;
   const hourAngle = hours * 30;
-
-  const secRadius = 45;
-  const secCircumference = 2 * Math.PI * secRadius;
-  const secDashOffset = secCircumference - (seconds / 60) * secCircumference;
-
-  const faceFill = isDark ? '#111318' : '#FFFFFF';
-  const faceStroke = isDark ? '#272A33' : '#EBE6DD';
-  const trackStroke = isDark ? '#1F2430' : '#EEF2FF';
-  const tickCardinal = isDark ? '#F1F5F9' : '#2D2A26';
-  const tickMinor = isDark ? '#64748B' : '#C6BEB2';
-  const hourStroke = isDark ? '#F8FAFC' : '#2D2A26';
-  const minuteStroke = isDark ? '#CBD5E1' : '#4B463F';
+  const subDialAngle = (seconds % 60) * 6;
 
   return (
-    <svg viewBox="0 0 100 100" className={`${sizeClass} shrink-0`} aria-hidden="true">
-      <circle cx="50" cy="50" r="47" fill={faceFill} stroke={faceStroke} strokeWidth="2.5" />
-      <circle
-        cx="50"
-        cy="50"
-        r={secRadius}
-        fill="none"
-        stroke={trackStroke}
-        strokeWidth="2.5"
-      />
-      <circle
-        cx="50"
-        cy="50"
-        r={secRadius}
-        fill="none"
+    <svg viewBox="0 0 120 120" className={`${sizeClass} shrink-0`} aria-hidden="true">
+      {/* 외곽 워치메이킹 베젤 */}
+      <circle cx="60" cy="60" r="57" fill="#FAF8F5" stroke="#EBE6DD" strokeWidth="1.2" />
+      <circle cx="60" cy="60" r="52" fill="#FFFFFF" stroke="#EBE6DD" strokeWidth="0.8" />
+
+      {/* 60정밀 눈금 (12/3/6/9 주눈금 2.0, 시 눈금 1.4, 분 눈금 0.7) */}
+      {SIXTY_TICKS.map((tick) => (
+        <line
+          key={tick.idx}
+          x1="60"
+          y1={60 - tick.r2}
+          x2="60"
+          y2={60 - tick.r1}
+          stroke={tick.isHour ? '#2D2A26' : '#6C655B'}
+          strokeWidth={tick.isCardinal ? '2' : tick.isHour ? '1.4' : '0.7'}
+          strokeLinecap="butt"
+          opacity={tick.isHour ? 1 : 0.55}
+          transform={`rotate(${tick.deg} 60 60)`}
+        />
+      ))}
+
+      {/* 6시 방향 크로노그래프 서브 다이얼 */}
+      <circle cx="60" cy="80" r="10" fill="#FAF8F5" stroke="#EBE6DD" strokeWidth="0.8" />
+      <line x1="60" y1="71.5" x2="60" y2="73.5" stroke="#6C655B" strokeWidth="0.8" />
+      <line x1="60" y1="86.5" x2="60" y2="88.5" stroke="#6C655B" strokeWidth="0.8" />
+      <line x1="51.5" y1="80" x2="53.5" y2="80" stroke="#6C655B" strokeWidth="0.8" />
+      <line x1="66.5" y1="80" x2="68.5" y2="80" stroke="#6C655B" strokeWidth="0.8" />
+      <line
+        x1="60"
+        y1="80"
+        x2="60"
+        y2="72.5"
         stroke={accentColor}
-        strokeWidth="2.5"
+        strokeWidth="1.1"
         strokeLinecap="round"
-        strokeDasharray={secCircumference}
-        strokeDashoffset={secDashOffset}
-        transform="rotate(-90 50 50)"
+        transform={`rotate(${subDialAngle} 60 80)`}
+      />
+      <circle cx="60" cy="80" r="1.2" fill="#2D2A26" />
+
+      {/* 도피네(Dauphine) 시침 */}
+      <polygon
+        points="58.2,64 58.6,34 60,30 61.4,34 61.8,64"
+        fill="#2D2A26"
+        transform={`rotate(${hourAngle} 60 60)`}
       />
 
-      {DIAL_TICKS.map((deg) => {
-        const isCardinal = deg % 90 === 0;
-        return (
-          <line
-            key={deg}
-            x1="50"
-            y1={isCardinal ? 9 : 11}
-            x2="50"
-            y2={isCardinal ? 15 : 14}
-            stroke={isCardinal ? tickCardinal : tickMinor}
-            strokeWidth={isCardinal ? '2.2' : '1.4'}
-            strokeLinecap="round"
-            transform={`rotate(${deg} 50 50)`}
-          />
-        );
-      })}
-
-      {/* 시침 */}
-      <line
-        x1="50"
-        y1="52"
-        x2="50"
-        y2="27"
-        stroke={hourStroke}
-        strokeWidth="3.2"
-        strokeLinecap="round"
-        transform={`rotate(${hourAngle} 50 50)`}
+      {/* 도피네 분침 */}
+      <polygon
+        points="58.8,66 59.2,20 60,16 60.8,20 61.2,66"
+        fill="#2D2A26"
+        transform={`rotate(${minuteAngle} 60 60)`}
       />
 
-      {/* 분침 */}
-      <line
-        x1="50"
-        y1="53"
-        x2="50"
-        y2="19"
-        stroke={minuteStroke}
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        transform={`rotate(${minuteAngle} 50 50)`}
-      />
+      {/* 인디고 초침 (카운터웨이트 포함) */}
+      <g transform={`rotate(${secondAngle} 60 60)`}>
+        <line
+          x1="60"
+          y1="74"
+          x2="60"
+          y2="14"
+          stroke={accentColor}
+          strokeWidth="1.3"
+          strokeLinecap="round"
+        />
+        <circle cx="60" cy="68" r="2.2" fill={accentColor} />
+      </g>
 
-      {/* 초침 */}
-      <line
-        x1="50"
-        y1="56"
-        x2="50"
-        y2="16"
-        stroke={accentColor}
-        strokeWidth="1.4"
-        strokeLinecap="round"
-        transform={`rotate(${secondAngle} 50 50)`}
-      />
-
-      <circle cx="50" cy="50" r="3.4" fill={accentColor} />
-      <circle cx="50" cy="50" r="1.4" fill="#FFFFFF" />
+      {/* 중심 피벗 캡 */}
+      <circle cx="60" cy="60" r="3" fill="#2D2A26" />
+      <circle cx="60" cy="60" r="1.3" fill="#FFFFFF" />
     </svg>
   );
 }
@@ -219,7 +255,7 @@ export function SvgEqualizerWaves({
         y="4"
         width="3.5"
         height="12"
-        rx="1.5"
+        rx="1"
         fill={barColor}
         className={active ? 'animate-eq-1' : 'opacity-40'}
       />
@@ -228,7 +264,7 @@ export function SvgEqualizerWaves({
         y="2"
         width="3.5"
         height="14"
-        rx="1.5"
+        rx="1"
         fill={barColor}
         className={active ? 'animate-eq-2' : 'opacity-40'}
       />
@@ -237,7 +273,7 @@ export function SvgEqualizerWaves({
         y="5"
         width="3.5"
         height="11"
-        rx="1.5"
+        rx="1"
         fill={barColor}
         className={active ? 'animate-eq-3' : 'opacity-40'}
       />
@@ -246,7 +282,7 @@ export function SvgEqualizerWaves({
         y="3"
         width="3.5"
         height="13"
-        rx="1.5"
+        rx="1"
         fill={barColor}
         className={active ? 'animate-eq-1' : 'opacity-40'}
       />
