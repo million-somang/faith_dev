@@ -66,6 +66,9 @@ export const DriveVideoPlayerSection: React.FC = () => {
         isFullscreen,
         isAudioOnlyMode,
         isPipActive,
+        useDrivePreviewFallback,
+        previewFallbackReason,
+        toggleDrivePreviewFallback,
         isFullStageMounted,
         mountFullStage,
         unmountFullStage,
@@ -433,6 +436,16 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                     </span>
                                 )
                             )}
+                            {currentTrack && !isEffectiveAudioMode && currentTrack.sourceType === 'google-drive' && (
+                                <button
+                                    type="button"
+                                    onClick={toggleDrivePreviewFallback}
+                                    className="px-2.5 py-0.5 rounded-full bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/40 text-indigo-200 text-[10px] font-black flex items-center gap-1 cursor-pointer transition-colors"
+                                >
+                                    <i className={`fas ${useDrivePreviewFallback ? 'fa-film' : 'fa-sync-alt'} text-[9px]`}></i>
+                                    <span>{useDrivePreviewFallback ? '네이티브로 보기' : '화면 안보임? 호환 재생'}</span>
+                                </button>
+                            )}
                             {isShuffle && (
                                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-black flex items-center gap-1">
                                     <i className="fas fa-random text-[9px]"></i>
@@ -514,37 +527,82 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                         )}
                                     </div>
                                 ) : isFullStageMounted ? (
-                                    <video
-                                        ref={videoRef}
-                                        src={currentTrack.streamUrl}
-                                        className="w-full h-full max-h-full object-contain cursor-pointer"
-                                        playsInline
-                                        preload={isPlaying ? 'auto' : 'metadata'}
-                                        onClick={togglePlayPause}
-                                        onDoubleClick={toggleFullscreen}
-                                        onPlay={handleMediaPlay}
-                                        onPause={handleMediaPause}
-                                        onWaiting={() => setIsBuffering(true)}
-                                        onPlaying={handleMediaPlaying}
-                                        onCanPlay={handleMediaCanPlay}
-                                        onCanPlayThrough={handleMediaCanPlay}
-                                        onLoadedData={handleMediaCanPlay}
-                                        onLoadedMetadata={handleLoadedMetadata}
-                                        onDurationChange={handleDurationChange}
-                                        onSeeking={handleMediaSeeking}
-                                        onSeeked={handleMediaSeeked}
-                                        onProgress={handleMediaProgress}
-                                        onTimeUpdate={handleTimeUpdate}
-                                        onStalled={handleMediaStalled}
-                                        onEnded={handleVideoEnded}
-                                        onError={handleMediaError}
-                                    />
+                                    useDrivePreviewFallback && currentTrack.sourceType === 'google-drive' ? (
+                                        <div className="w-full h-full flex flex-col bg-black">
+                                            <div className="bg-slate-900/95 border-b border-slate-800 px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                                                <span className="text-slate-200 font-bold truncate">
+                                                    {previewFallbackReason || '구글 드라이브 호환 플레이어로 재생 중입니다.'}
+                                                </span>
+                                                <div className="flex items-center gap-1.5 shrink-0">
+                                                    <button
+                                                        type="button"
+                                                        onClick={toggleDrivePreviewFallback}
+                                                        className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold cursor-pointer transition-colors"
+                                                    >
+                                                        네이티브 전환
+                                                    </button>
+                                                    <a
+                                                        href={`https://drive.google.com/file/d/${encodeURIComponent(currentTrack.id)}/view`}
+                                                        target="_blank"
+                                                        rel="noopener noreferrer"
+                                                        className="px-2.5 py-1 rounded-lg bg-indigo-600/90 hover:bg-indigo-500 text-white font-bold transition-colors"
+                                                    >
+                                                        드라이브 새 창
+                                                    </a>
+                                                    {playlist.length > 1 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={playNext}
+                                                            className="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 font-bold cursor-pointer transition-colors"
+                                                        >
+                                                            다음 영상 →
+                                                        </button>
+                                                    )}
+                                                </div>
+                                            </div>
+                                            <iframe
+                                                key={currentTrack.id}
+                                                src={`https://drive.google.com/file/d/${encodeURIComponent(currentTrack.id)}/preview`}
+                                                title={currentTrack.name}
+                                                className="w-full flex-1 border-0 bg-black"
+                                                allow="autoplay; fullscreen"
+                                                allowFullScreen
+                                            />
+                                        </div>
+                                    ) : (
+                                        <video
+                                            ref={videoRef}
+                                            src={currentTrack.streamUrl}
+                                            poster={currentTrack.thumbnailUrl || undefined}
+                                            className="w-full h-full max-h-full object-contain cursor-pointer"
+                                            playsInline
+                                            preload={isPlaying ? 'auto' : 'metadata'}
+                                            onClick={togglePlayPause}
+                                            onDoubleClick={toggleFullscreen}
+                                            onPlay={handleMediaPlay}
+                                            onPause={handleMediaPause}
+                                            onWaiting={() => setIsBuffering(true)}
+                                            onPlaying={handleMediaPlaying}
+                                            onCanPlay={handleMediaCanPlay}
+                                            onCanPlayThrough={handleMediaCanPlay}
+                                            onLoadedData={handleMediaCanPlay}
+                                            onLoadedMetadata={handleLoadedMetadata}
+                                            onDurationChange={handleDurationChange}
+                                            onSeeking={handleMediaSeeking}
+                                            onSeeked={handleMediaSeeked}
+                                            onProgress={handleMediaProgress}
+                                            onTimeUpdate={handleTimeUpdate}
+                                            onStalled={handleMediaStalled}
+                                            onEnded={handleVideoEnded}
+                                            onError={handleMediaError}
+                                        />
+                                    )
                                 ) : (
                                     <div className="w-full h-full bg-black" />
                                 )}
 
                                 {/* 버퍼링 로딩 스피너 */}
-                                {isBuffering && (
+                                {isBuffering && !useDrivePreviewFallback && (
                                     <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center gap-2 pointer-events-none">
                                         <div className="w-11 h-11 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
                                         <span className="text-xs font-bold text-white/90">
@@ -554,7 +612,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                 )}
 
                                 {/* 일시정지 시 중앙 대형 재생 버튼 오버레이 (비디오 모드일 때만) */}
-                                {!isEffectiveAudioMode && !isPlaying && !isBuffering && !playerError && (
+                                {!isEffectiveAudioMode && !useDrivePreviewFallback && !isPlaying && !isBuffering && !playerError && (
                                     <button
                                         type="button"
                                         onClick={togglePlayPause}
@@ -574,7 +632,7 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                         <p className="text-xs sm:text-sm font-bold text-slate-200 max-w-md">
                                             {playerError}
                                         </p>
-                                        <div className="flex items-center gap-2 pt-1">
+                                        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
                                             <button
                                                 type="button"
                                                 onClick={forceReconnectDrive}
@@ -582,6 +640,15 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                             >
                                                 구글 드라이브 다시 연결
                                             </button>
+                                            {!isEffectiveAudioMode && currentTrack.sourceType === 'google-drive' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={toggleDrivePreviewFallback}
+                                                    className="px-4 py-2 rounded-xl bg-emerald-600/90 hover:bg-emerald-500 text-white text-xs font-extrabold cursor-pointer"
+                                                >
+                                                    호환 플레이어로 보기
+                                                </button>
+                                            )}
                                             {playlist.length > 1 && (
                                                 <button
                                                     type="button"

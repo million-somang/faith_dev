@@ -220,6 +220,18 @@ export default function MyPage() {
     // ─── activeSection 디폴트를 dashboard(내 아지트)로 개편 ───
     const [activeSection, setActiveSection] = useState<'dashboard' | 'schedule' | 'video' | 'apps'>('dashboard');
 
+    const handleSelectSection = useCallback((nextSection: 'dashboard' | 'schedule' | 'video' | 'apps') => {
+        setActiveSection(nextSection);
+        if (typeof window !== 'undefined') {
+            const url = new URL(window.location.href);
+            url.searchParams.set('section', nextSection);
+            if (nextSection !== 'dashboard') {
+                url.searchParams.delete('zone');
+            }
+            window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+        }
+    }, []);
+
     const applyNotificationUrl = useCallback((rawUrl: string) => {
         if (typeof window === 'undefined') return;
         try {
@@ -341,7 +353,7 @@ export default function MyPage() {
     );
 
     const azitGame = useAzitGame({
-        enabled: Boolean(user),
+        enabled: Boolean(user) && activeSection === 'dashboard',
         onSyncState: handleSyncAzitToMypage,
         onToast: showMinihomeToast,
         onUnauthorized: () => {
@@ -753,7 +765,7 @@ export default function MyPage() {
                 <div className="bg-white rounded-2xl shadow-sm p-2 border border-slate-200/80 mb-6 block">
                     <nav className="flex items-center gap-1.5 overflow-x-auto hide-scrollbar p-1">
                         <button
-                            onClick={() => setActiveSection('dashboard')}
+                            onClick={() => handleSelectSection('dashboard')}
                             className={`flex-1 min-w-[130px] py-3 px-4 rounded-xl font-black text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
                                 activeSection === 'dashboard'
                                     ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md'
@@ -764,7 +776,7 @@ export default function MyPage() {
                             <span>{t('내 아지트')}</span>
                         </button>
                         <button
-                            onClick={() => setActiveSection('schedule')}
+                            onClick={() => handleSelectSection('schedule')}
                             className={`flex-1 min-w-[120px] py-3 px-4 rounded-xl font-black text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
                                 activeSection === 'schedule'
                                     ? 'bg-emerald-600 text-white shadow-md'
@@ -775,7 +787,7 @@ export default function MyPage() {
                             <span>{t('My Life')}</span>
                         </button>
                         <button
-                            onClick={() => setActiveSection('video')}
+                            onClick={() => handleSelectSection('video')}
                             className={`flex-1 min-w-[140px] py-3 px-4 rounded-xl font-black text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
                                 activeSection === 'video'
                                     ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md'
@@ -786,7 +798,7 @@ export default function MyPage() {
                             <span>{t('비디오 플레이어')}</span>
                         </button>
                         <button
-                            onClick={() => setActiveSection('apps')}
+                            onClick={() => handleSelectSection('apps')}
                             className={`flex-1 min-w-[130px] py-3 px-4 rounded-xl font-black text-xs sm:text-sm transition-all flex items-center justify-center gap-2 cursor-pointer ${
                                 activeSection === 'apps'
                                     ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md'
