@@ -148,7 +148,7 @@ mkdir -p "$ROOT"
 
 # Remove stale source trees while preserving node_modules, .deps-hash, and apps/next-portal/.next cache
 rm -rf "$ROOT/apps/next-portal/src" "$ROOT/apps/next-portal/public" "$ROOT/packages"
-tar -xf /transfer/src.tar -C "$ROOT"
+tar --warning=no-unknown-keyword -xf /transfer/src.tar -C "$ROOT"
 
 NEW_HASH=$(cat /transfer/deps.hash)
 OLD_HASH=$(cat "$ROOT/.deps-hash" 2>/dev/null || true)
@@ -268,7 +268,7 @@ fi
 curl -fsS http://127.0.0.1:4200/health
 echo ""
 
-for route in "/" "/mypage" "/apps" "/news"; do
+for route in "/" "/mypage" "/apps" "/lifestyle"; do
   RCODE=$(curl -s -o /dev/null -w '%{http_code}' "https://veranex.app${route}")
   echo "PUBLIC ${route} => HTTP ${RCODE}"
   if [ "$RCODE" != "200" ]; then
@@ -291,7 +291,7 @@ if [ "$CHUNK_CODE" != "200" ]; then
 fi
 
 pm2 status
-df -h /
+df -h / /mnt/veranexadd
 '@
         $remoteScriptNormalized = $remoteScript.Replace('__REMOTE_REAL_DIR__', $RemoteRealDir)
         $remoteScriptNormalized | ssh -o BatchMode=yes -T $SshHost "tr -d '\r' | bash -s"
