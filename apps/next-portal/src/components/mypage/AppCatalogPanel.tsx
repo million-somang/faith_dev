@@ -196,7 +196,7 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
                     )}
 
                     {isLoading ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-1 gap-2.5">
                             {[1, 2, 3, 4, 5, 6].map((n) => (
                                 <div
                                     key={n}
@@ -211,32 +211,35 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
                             </p>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[500px] overflow-y-auto pr-1">
+                        <div className="grid grid-cols-1 gap-2.5 max-h-[540px] overflow-y-auto pr-1">
                             {filteredItems.map((item) => {
                                 const isAdded = registeredCatalogKeys.has(item.catalogKey);
                                 return (
                                     <div
                                         key={item.catalogKey}
-                                        className="p-3 rounded-2xl bg-white/85 hover:bg-white border border-white/90 shadow-[3px_3px_8px_rgba(163,177,198,0.28),-3px_-3px_8px_rgba(255,255,255,0.85)] flex items-center gap-3 transition-all"
+                                        className="p-3.5 rounded-2xl bg-white/85 hover:bg-white border border-white/90 shadow-[3px_3px_8px_rgba(163,177,198,0.28),-3px_-3px_8px_rgba(255,255,255,0.85)] flex items-center gap-3.5 transition-all"
                                     >
                                         <LauncherAppIconGraphic app={item} size="sm" />
                                         <div className="flex-1 min-w-0">
-                                            <div className="flex items-center gap-1.5">
-                                                <span className="text-xs font-black text-[#1e293b] truncate">
+                                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                <span className="text-[13px] sm:text-sm font-black text-[#1e293b] leading-snug break-keep">
                                                     {item.name}
                                                 </span>
                                                 <span className="px-1.5 py-0.5 rounded-md bg-slate-100 text-[10px] font-bold text-slate-500 shrink-0">
                                                     {item.categoryLabel}
                                                 </span>
                                             </div>
-                                            <p className="text-[11px] font-medium text-[#64748b] truncate mt-0.5">
+                                            <p
+                                                className="text-xs font-medium text-[#64748b] leading-relaxed line-clamp-2 break-keep mt-1"
+                                                title={item.description}
+                                            >
                                                 {item.description}
                                             </p>
                                         </div>
                                         <button
                                             type="button"
                                             onClick={() => onAddCatalogApp(item)}
-                                            className={`px-2.5 py-1.5 rounded-xl text-[11px] font-black shrink-0 transition-all cursor-pointer active:scale-95 ${
+                                            className={`px-3 py-2 rounded-xl text-xs font-black shrink-0 whitespace-nowrap transition-all cursor-pointer active:scale-95 ${
                                                 isAdded
                                                     ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200'
                                                     : 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs'

@@ -388,7 +388,7 @@ export const PhoneHomeScreen: React.FC<PhoneHomeScreenProps> = ({
                             </div>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-4 gap-x-2.5 gap-y-4 content-start">
+                        <div className="grid grid-cols-4 gap-x-2.5 gap-y-3 content-start">
                             {currentPage.items.map((entry) => {
                                 const isPreviewTarget = dropPreview?.targetId === entry.id;
                                 const isMergeTarget = isPreviewTarget && dropPreview?.mode === 'merge';
@@ -459,6 +459,7 @@ export const PhoneHomeScreen: React.FC<PhoneHomeScreenProps> = ({
 
                                         <button
                                             type="button"
+                                            title={entry.name}
                                             onClick={() => {
                                                 if (isEditMode) {
                                                     setActionSheetTarget({
@@ -486,7 +487,7 @@ export const PhoneHomeScreen: React.FC<PhoneHomeScreenProps> = ({
                                             )}
 
                                             <span
-                                                className={`text-[11px] font-bold leading-tight text-center line-clamp-1 w-full px-0.5 ${wallpaper.labelTextClass}`}
+                                                className={`text-[11px] font-bold leading-snug text-center line-clamp-2 break-keep w-full px-0.5 min-h-[28px] ${wallpaper.labelTextClass}`}
                                             >
                                                 {entry.name}
                                             </span>

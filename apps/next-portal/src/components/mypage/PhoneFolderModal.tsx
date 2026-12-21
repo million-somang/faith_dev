@@ -160,6 +160,7 @@ export const PhoneFolderModal: React.FC<PhoneFolderModalProps> = ({
 
                                 <button
                                     type="button"
+                                    title={app.name}
                                     draggable
                                     onDragStart={(e) => {
                                         e.dataTransfer.setData(
@@ -183,7 +184,7 @@ export const PhoneFolderModal: React.FC<PhoneFolderModalProps> = ({
                                     className="flex flex-col items-center gap-1.5 group cursor-pointer active:scale-95 transition-transform w-full"
                                 >
                                     <LauncherAppIconGraphic app={app} size="md" />
-                                    <span className="text-[11px] font-bold text-slate-700 leading-tight text-center line-clamp-1 w-full px-0.5">
+                                    <span className="text-[11px] font-bold text-slate-700 leading-snug text-center line-clamp-2 break-keep w-full px-0.5 min-h-[28px]">
                                         {app.name}
                                     </span>
                                 </button>
