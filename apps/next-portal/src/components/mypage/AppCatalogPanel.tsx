@@ -23,6 +23,8 @@ interface AppCatalogPanelProps {
     isLoading: boolean;
     catalogError: string | null;
     currentWallpaper: LauncherWallpaperId;
+    isModal?: boolean;
+    onClose?: () => void;
     onRetryCatalog: () => void;
     onAddCatalogApp: (item: LauncherCatalogItem) => void;
     onAddCustomUrlApp: (input: {
@@ -49,6 +51,8 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
     isLoading,
     catalogError,
     currentWallpaper,
+    isModal = false,
+    onClose,
     onRetryCatalog,
     onAddCatalogApp,
     onAddCustomUrlApp,
@@ -94,13 +98,19 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
     };
 
     return (
-        <div className="bg-[#f0f4f8] rounded-3xl border border-white/80 shadow-[6px_6px_12px_rgba(163,177,198,0.45),-6px_-6px_12px_rgba(255,255,255,0.85)] p-4 sm:p-6 space-y-4">
+        <div
+            className={
+                isModal
+                    ? 'h-full flex flex-col overflow-hidden bg-[#f0f4f8] rounded-3xl border border-white/80 shadow-2xl p-4 sm:p-5 gap-3.5'
+                    : 'bg-[#f0f4f8] rounded-3xl border border-white/80 shadow-[6px_6px_12px_rgba(163,177,198,0.45),-6px_-6px_12px_rgba(255,255,255,0.85)] p-4 sm:p-6 space-y-4'
+            }
+        >
             {/* 상단 조작부 그룹 */}
-            <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className={isModal ? 'space-y-3 shrink-0' : 'space-y-3'}>
+                <div className="flex items-start justify-between gap-2">
                     <div>
                         <h2 className="text-base sm:text-lg font-black text-[#1e293b] flex items-center gap-2">
-                            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center text-xs shadow-sm">
+                            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-indigo-600 to-violet-600 text-white flex items-center justify-center text-xs shadow-sm shrink-0">
                                 <i className="fas fa-shapes"></i>
                             </span>
                             <span>자주 쓰는 앱 추가 · 꾸미기</span>
@@ -109,6 +119,16 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
                             원하는 앱을 선택해 내 스마트폰 홈 화면에 바로 배치하세요.
                         </p>
                     </div>
+                    {onClose && (
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="px-3 py-1.5 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200/80 text-xs font-black shrink-0 shadow-xs cursor-pointer transition-colors"
+                            aria-label="앱 카탈로그 닫기"
+                        >
+                            닫기 ✕
+                        </button>
+                    )}
                 </div>
 
                 {/* 3개 세그먼트 탭 */}
@@ -151,8 +171,8 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
 
             {/* 탭 1: 포털 앱 카탈로그 */}
             {activeTab === 'catalog' && (
-                <div className="space-y-3">
-                    <div className="flex flex-col sm:flex-row gap-2">
+                <div className={isModal ? 'flex-1 min-h-0 flex flex-col gap-3' : 'space-y-3'}>
+                    <div className={isModal ? 'flex flex-col sm:flex-row gap-2 shrink-0' : 'flex flex-col sm:flex-row gap-2'}>
                         <div className="relative flex-1">
                             <i className="fas fa-search text-xs text-[#94a3b8] absolute left-3.5 top-1/2 -translate-y-1/2"></i>
                             <input
@@ -165,7 +185,7 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
                         </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className={isModal ? 'flex flex-wrap items-center gap-1.5 shrink-0' : 'flex flex-wrap items-center gap-1.5'}>
                         {FILTER_OPTIONS.map((opt) => (
                             <button
                                 key={opt.id}
@@ -183,7 +203,7 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
                     </div>
 
                     {catalogError && (
-                        <div className="p-3 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3 text-xs font-bold text-amber-800">
+                        <div className={isModal ? 'p-3 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3 text-xs font-bold text-amber-800 shrink-0' : 'p-3 rounded-2xl bg-amber-50 border border-amber-200 flex items-center justify-between gap-3 text-xs font-bold text-amber-800'}>
                             <span>{catalogError}</span>
                             <button
                                 type="button"
@@ -196,7 +216,13 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
                     )}
 
                     {isLoading ? (
-                        <div className="grid grid-cols-1 gap-2.5">
+                        <div
+                            className={
+                                isModal
+                                    ? 'grid grid-cols-1 gap-2.5 flex-1 min-h-0 overflow-y-auto pr-1 pb-2'
+                                    : 'grid grid-cols-1 gap-2.5'
+                            }
+                        >
                             {[1, 2, 3, 4, 5, 6].map((n) => (
                                 <div
                                     key={n}
@@ -211,7 +237,13 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
                             </p>
                         </div>
                     ) : (
-                        <div className="grid grid-cols-1 gap-2.5 max-h-[540px] overflow-y-auto pr-1">
+                        <div
+                            className={
+                                isModal
+                                    ? 'grid grid-cols-1 gap-2.5 flex-1 min-h-0 overflow-y-auto pr-1 pb-2'
+                                    : 'grid grid-cols-1 gap-2.5 max-h-[540px] overflow-y-auto pr-1'
+                            }
+                        >
                             {filteredItems.map((item) => {
                                 const isAdded = registeredCatalogKeys.has(item.catalogKey);
                                 return (
@@ -257,7 +289,14 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
 
             {/* 탭 2: 사용자 직접 URL 추가 */}
             {activeTab === 'custom' && (
-                <form onSubmit={handleCustomSubmit} className="space-y-4">
+                <form
+                    onSubmit={handleCustomSubmit}
+                    className={
+                        isModal
+                            ? 'space-y-4 flex-1 min-h-0 overflow-y-auto pr-1 pb-2'
+                            : 'space-y-4'
+                    }
+                >
                     {/* 실시간 아이콘 미리보기 */}
                     <div className="p-4 rounded-2xl bg-[#e8edf2]/80 shadow-[inset_3px_3px_6px_rgba(163,177,198,0.35),inset_-3px_-3px_6px_rgba(255,255,255,0.75)] flex items-center gap-4">
                         <div className="flex flex-col items-center gap-1.5 shrink-0">
@@ -370,7 +409,13 @@ export const AppCatalogPanel: React.FC<AppCatalogPanelProps> = ({
 
             {/* 탭 3: 스마트폰 배경화면 설정 */}
             {activeTab === 'wallpaper' && (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div
+                    className={
+                        isModal
+                            ? 'grid grid-cols-2 sm:grid-cols-3 gap-3 flex-1 min-h-0 overflow-y-auto pr-1 pb-2 content-start'
+                            : 'grid grid-cols-2 sm:grid-cols-3 gap-3'
+                    }
+                >
                     {WALLPAPER_PRESETS.map((preset) => {
                         const isSelected = currentWallpaper === preset.id;
                         return (

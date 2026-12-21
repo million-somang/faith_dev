@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAppLauncherWorkspace } from '@/hooks/useAppLauncherWorkspace';
 import { AppCatalogPanel, CatalogPanelTab } from './AppCatalogPanel';
 import { PhoneHomeScreen } from './PhoneHomeScreen';
@@ -14,6 +15,22 @@ export const FrequentAppsSection: React.FC = () => {
         setCatalogTab(tab);
         setIsMobileCatalogOpen(true);
     };
+
+    useEffect(() => {
+        if (!isMobileCatalogOpen || typeof document === 'undefined') return;
+        const prevOverflow = document.body.style.overflow;
+        document.body.style.overflow = 'hidden';
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') {
+                setIsMobileCatalogOpen(false);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.body.style.overflow = prevOverflow;
+            window.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [isMobileCatalogOpen]);
 
     return (
         <div className="animate-fade-in space-y-4">
@@ -74,51 +91,47 @@ export const FrequentAppsSection: React.FC = () => {
                 </div>
             </div>
 
-            {/* 모바일 전용 앱 카탈로그 / URL 추가 / 배경화면 모달 */}
-            {isMobileCatalogOpen && (
-                <div
-                    className="lg:hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-end sm:items-center justify-center p-2 sm:p-4"
-                    onClick={() => setIsMobileCatalogOpen(false)}
-                >
+            {/* 모바일·폴더블 전용 앱 카탈로그 / URL 추가 / 배경화면 모달 */}
+            {isMobileCatalogOpen &&
+                typeof document !== 'undefined' &&
+                createPortal(
                     <div
-                        className="w-full max-w-lg max-h-[88vh] overflow-y-auto rounded-3xl shadow-2xl space-y-2"
-                        onClick={(e) => e.stopPropagation()}
+                        className="lg:hidden fixed inset-0 z-[70] bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5"
+                        onClick={() => setIsMobileCatalogOpen(false)}
                     >
-                        <div className="flex justify-end px-1 pt-1">
-                            <button
-                                type="button"
-                                onClick={() => setIsMobileCatalogOpen(false)}
-                                className="px-3.5 py-1.5 rounded-full bg-white text-slate-800 text-xs font-black shadow-md cursor-pointer"
-                            >
-                                닫기 ✕
-                            </button>
+                        <div
+                            className="w-full max-w-2xl h-[min(86dvh,760px)] flex flex-col overflow-hidden rounded-3xl shadow-2xl"
+                            onClick={(e) => e.stopPropagation()}
+                        >
+                            <AppCatalogPanel
+                                activeTab={catalogTab}
+                                onTabChange={setCatalogTab}
+                                catalogItems={workspace.allCatalogItems}
+                                registeredCatalogKeys={workspace.registeredCatalogKeys}
+                                isLoading={workspace.isLoading}
+                                catalogError={workspace.catalogError}
+                                currentWallpaper={workspace.layout.wallpaper}
+                                isModal
+                                onClose={() => setIsMobileCatalogOpen(false)}
+                                onRetryCatalog={workspace.retryCatalogFetch}
+                                onAddCatalogApp={(item) => {
+                                    workspace.addCatalogApp(item);
+                                }}
+                                onAddCustomUrlApp={(input) => {
+                                    const res = workspace.addCustomUrlApp(input);
+                                    if (res.ok) {
+                                        setIsMobileCatalogOpen(false);
+                                    }
+                                    return res;
+                                }}
+                                onSelectWallpaper={(wp) => {
+                                    workspace.setWallpaper(wp);
+                                }}
+                            />
                         </div>
-                        <AppCatalogPanel
-                            activeTab={catalogTab}
-                            onTabChange={setCatalogTab}
-                            catalogItems={workspace.allCatalogItems}
-                            registeredCatalogKeys={workspace.registeredCatalogKeys}
-                            isLoading={workspace.isLoading}
-                            catalogError={workspace.catalogError}
-                            currentWallpaper={workspace.layout.wallpaper}
-                            onRetryCatalog={workspace.retryCatalogFetch}
-                            onAddCatalogApp={(item) => {
-                                workspace.addCatalogApp(item);
-                            }}
-                            onAddCustomUrlApp={(input) => {
-                                const res = workspace.addCustomUrlApp(input);
-                                if (res.ok) {
-                                    setIsMobileCatalogOpen(false);
-                                }
-                                return res;
-                            }}
-                            onSelectWallpaper={(wp) => {
-                                workspace.setWallpaper(wp);
-                            }}
-                        />
-                    </div>
-                </div>
-            )}
+                    </div>,
+                    document.body
+                )}
         </div>
     );
 };
