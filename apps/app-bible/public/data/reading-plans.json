@@ -1,0 +1,2041 @@
+[
+  {
+    "id": "7-day",
+    "title": "핵심 복음·시편·잠언 7일 입문 통독",
+    "subtitle": "성경의 핵심 메시지와 복음의 정수를 일주일 동안 부담 없이 묵상하는 입문 플랜",
+    "totalDays": 7,
+    "totalChapters": 25,
+    "days": [
+      {
+        "day": 1,
+        "title": "창조와 복 있는 사람 (창 1–3 · 시 1–2)",
+        "passages": [
+          {
+            "bookId": 1,
+            "startChapter": 1,
+            "endChapter": 3
+          },
+          {
+            "bookId": 19,
+            "startChapter": 1,
+            "endChapter": 2
+          }
+        ]
+      },
+      {
+        "day": 2,
+        "title": "선한 목자와 지혜의 길 (시 23, 91 · 잠 3)",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 23,
+            "endChapter": 23
+          },
+          {
+            "bookId": 19,
+            "startChapter": 91,
+            "endChapter": 91
+          },
+          {
+            "bookId": 20,
+            "startChapter": 3,
+            "endChapter": 3
+          }
+        ]
+      },
+      {
+        "day": 3,
+        "title": "산상수훈과 하나님 나라 (마 5–7)",
+        "passages": [
+          {
+            "bookId": 40,
+            "startChapter": 5,
+            "endChapter": 7
+          }
+        ]
+      },
+      {
+        "day": 4,
+        "title": "말씀이 되신 예수 그리스도 (요 1, 3, 14–15)",
+        "passages": [
+          {
+            "bookId": 43,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 43,
+            "startChapter": 3,
+            "endChapter": 3
+          },
+          {
+            "bookId": 43,
+            "startChapter": 14,
+            "endChapter": 15
+          }
+        ]
+      },
+      {
+        "day": 5,
+        "title": "성령 안에서의 새 생명과 사랑 (롬 8 · 고전 13 · 갈 5)",
+        "passages": [
+          {
+            "bookId": 45,
+            "startChapter": 8,
+            "endChapter": 8
+          },
+          {
+            "bookId": 46,
+            "startChapter": 13,
+            "endChapter": 13
+          },
+          {
+            "bookId": 48,
+            "startChapter": 5,
+            "endChapter": 5
+          }
+        ]
+      },
+      {
+        "day": 6,
+        "title": "기쁨과 믿음의 여정 (빌 4 · 약 1 · 히 11)",
+        "passages": [
+          {
+            "bookId": 50,
+            "startChapter": 4,
+            "endChapter": 4
+          },
+          {
+            "bookId": 59,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 58,
+            "startChapter": 11,
+            "endChapter": 11
+          }
+        ]
+      },
+      {
+        "day": 7,
+        "title": "위로의 약속과 새 하늘·새 땅 (시 121 · 사 40 · 계 21–22)",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 121,
+            "endChapter": 121
+          },
+          {
+            "bookId": 23,
+            "startChapter": 40,
+            "endChapter": 40
+          },
+          {
+            "bookId": 66,
+            "startChapter": 21,
+            "endChapter": 22
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "30-day",
+    "title": "신약·시편 집중 30일 통독",
+    "subtitle": "한 달 동안 신약 27권 전체와 시편 1–30편을 매일 균형 있게 완독하는 플랜",
+    "totalDays": 30,
+    "totalChapters": 290,
+    "days": [
+      {
+        "day": 1,
+        "title": "마태복음 1–9장 · 시편 1편",
+        "passages": [
+          {
+            "bookId": 40,
+            "startChapter": 1,
+            "endChapter": 9
+          },
+          {
+            "bookId": 19,
+            "startChapter": 1,
+            "endChapter": 1
+          }
+        ]
+      },
+      {
+        "day": 2,
+        "title": "마태복음 10–18장 · 시편 2편",
+        "passages": [
+          {
+            "bookId": 40,
+            "startChapter": 10,
+            "endChapter": 18
+          },
+          {
+            "bookId": 19,
+            "startChapter": 2,
+            "endChapter": 2
+          }
+        ]
+      },
+      {
+        "day": 3,
+        "title": "마태복음 19–27장 · 시편 3편",
+        "passages": [
+          {
+            "bookId": 40,
+            "startChapter": 19,
+            "endChapter": 27
+          },
+          {
+            "bookId": 19,
+            "startChapter": 3,
+            "endChapter": 3
+          }
+        ]
+      },
+      {
+        "day": 4,
+        "title": "마 28장 ~ 막 8장 · 시편 4편",
+        "passages": [
+          {
+            "bookId": 40,
+            "startChapter": 28,
+            "endChapter": 28
+          },
+          {
+            "bookId": 41,
+            "startChapter": 1,
+            "endChapter": 8
+          },
+          {
+            "bookId": 19,
+            "startChapter": 4,
+            "endChapter": 4
+          }
+        ]
+      },
+      {
+        "day": 5,
+        "title": "막 9장 ~ 눅 1장 · 시편 5편",
+        "passages": [
+          {
+            "bookId": 41,
+            "startChapter": 9,
+            "endChapter": 16
+          },
+          {
+            "bookId": 42,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 19,
+            "startChapter": 5,
+            "endChapter": 5
+          }
+        ]
+      },
+      {
+        "day": 6,
+        "title": "누가복음 2–10장 · 시편 6편",
+        "passages": [
+          {
+            "bookId": 42,
+            "startChapter": 2,
+            "endChapter": 10
+          },
+          {
+            "bookId": 19,
+            "startChapter": 6,
+            "endChapter": 6
+          }
+        ]
+      },
+      {
+        "day": 7,
+        "title": "누가복음 11–19장 · 시편 7편",
+        "passages": [
+          {
+            "bookId": 42,
+            "startChapter": 11,
+            "endChapter": 19
+          },
+          {
+            "bookId": 19,
+            "startChapter": 7,
+            "endChapter": 7
+          }
+        ]
+      },
+      {
+        "day": 8,
+        "title": "눅 20장 ~ 요 4장 · 시편 8편",
+        "passages": [
+          {
+            "bookId": 42,
+            "startChapter": 20,
+            "endChapter": 24
+          },
+          {
+            "bookId": 43,
+            "startChapter": 1,
+            "endChapter": 4
+          },
+          {
+            "bookId": 19,
+            "startChapter": 8,
+            "endChapter": 8
+          }
+        ]
+      },
+      {
+        "day": 9,
+        "title": "요한복음 5–13장 · 시편 9편",
+        "passages": [
+          {
+            "bookId": 43,
+            "startChapter": 5,
+            "endChapter": 13
+          },
+          {
+            "bookId": 19,
+            "startChapter": 9,
+            "endChapter": 9
+          }
+        ]
+      },
+      {
+        "day": 10,
+        "title": "요 14장 ~ 행 1장 · 시편 10편",
+        "passages": [
+          {
+            "bookId": 43,
+            "startChapter": 14,
+            "endChapter": 21
+          },
+          {
+            "bookId": 44,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 19,
+            "startChapter": 10,
+            "endChapter": 10
+          }
+        ]
+      },
+      {
+        "day": 11,
+        "title": "사도행전 2–10장 · 시편 11편",
+        "passages": [
+          {
+            "bookId": 44,
+            "startChapter": 2,
+            "endChapter": 10
+          },
+          {
+            "bookId": 19,
+            "startChapter": 11,
+            "endChapter": 11
+          }
+        ]
+      },
+      {
+        "day": 12,
+        "title": "사도행전 11–19장 · 시편 12편",
+        "passages": [
+          {
+            "bookId": 44,
+            "startChapter": 11,
+            "endChapter": 19
+          },
+          {
+            "bookId": 19,
+            "startChapter": 12,
+            "endChapter": 12
+          }
+        ]
+      },
+      {
+        "day": 13,
+        "title": "사도행전 20–28장 · 시편 13편",
+        "passages": [
+          {
+            "bookId": 44,
+            "startChapter": 20,
+            "endChapter": 28
+          },
+          {
+            "bookId": 19,
+            "startChapter": 13,
+            "endChapter": 13
+          }
+        ]
+      },
+      {
+        "day": 14,
+        "title": "로마서 1–9장 · 시편 14편",
+        "passages": [
+          {
+            "bookId": 45,
+            "startChapter": 1,
+            "endChapter": 9
+          },
+          {
+            "bookId": 19,
+            "startChapter": 14,
+            "endChapter": 14
+          }
+        ]
+      },
+      {
+        "day": 15,
+        "title": "롬 10장 ~ 고전 2장 · 시편 15편",
+        "passages": [
+          {
+            "bookId": 45,
+            "startChapter": 10,
+            "endChapter": 16
+          },
+          {
+            "bookId": 46,
+            "startChapter": 1,
+            "endChapter": 2
+          },
+          {
+            "bookId": 19,
+            "startChapter": 15,
+            "endChapter": 15
+          }
+        ]
+      },
+      {
+        "day": 16,
+        "title": "고린도전서 3–11장 · 시편 16편",
+        "passages": [
+          {
+            "bookId": 46,
+            "startChapter": 3,
+            "endChapter": 11
+          },
+          {
+            "bookId": 19,
+            "startChapter": 16,
+            "endChapter": 16
+          }
+        ]
+      },
+      {
+        "day": 17,
+        "title": "고전 12장 ~ 고후 4장 · 시편 17편",
+        "passages": [
+          {
+            "bookId": 46,
+            "startChapter": 12,
+            "endChapter": 16
+          },
+          {
+            "bookId": 47,
+            "startChapter": 1,
+            "endChapter": 4
+          },
+          {
+            "bookId": 19,
+            "startChapter": 17,
+            "endChapter": 17
+          }
+        ]
+      },
+      {
+        "day": 18,
+        "title": "고린도후서 5–13장 · 시편 18편",
+        "passages": [
+          {
+            "bookId": 47,
+            "startChapter": 5,
+            "endChapter": 13
+          },
+          {
+            "bookId": 19,
+            "startChapter": 18,
+            "endChapter": 18
+          }
+        ]
+      },
+      {
+        "day": 19,
+        "title": "갈 1장 ~ 엡 3장 · 시편 19편",
+        "passages": [
+          {
+            "bookId": 48,
+            "startChapter": 1,
+            "endChapter": 6
+          },
+          {
+            "bookId": 49,
+            "startChapter": 1,
+            "endChapter": 3
+          },
+          {
+            "bookId": 19,
+            "startChapter": 19,
+            "endChapter": 19
+          }
+        ]
+      },
+      {
+        "day": 20,
+        "title": "엡 4장 ~ 골 2장 · 시편 20편",
+        "passages": [
+          {
+            "bookId": 49,
+            "startChapter": 4,
+            "endChapter": 6
+          },
+          {
+            "bookId": 50,
+            "startChapter": 1,
+            "endChapter": 4
+          },
+          {
+            "bookId": 51,
+            "startChapter": 1,
+            "endChapter": 2
+          },
+          {
+            "bookId": 19,
+            "startChapter": 20,
+            "endChapter": 20
+          }
+        ]
+      },
+      {
+        "day": 21,
+        "title": "골 3장 ~ 살후 1장 · 시편 21편",
+        "passages": [
+          {
+            "bookId": 51,
+            "startChapter": 3,
+            "endChapter": 4
+          },
+          {
+            "bookId": 52,
+            "startChapter": 1,
+            "endChapter": 5
+          },
+          {
+            "bookId": 53,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 19,
+            "startChapter": 21,
+            "endChapter": 21
+          }
+        ]
+      },
+      {
+        "day": 22,
+        "title": "살후 2장 ~ 딤전 6장 · 시편 22편",
+        "passages": [
+          {
+            "bookId": 53,
+            "startChapter": 2,
+            "endChapter": 3
+          },
+          {
+            "bookId": 54,
+            "startChapter": 1,
+            "endChapter": 6
+          },
+          {
+            "bookId": 19,
+            "startChapter": 22,
+            "endChapter": 22
+          }
+        ]
+      },
+      {
+        "day": 23,
+        "title": "딤후 1장 ~ 몬 1장 · 시편 23편",
+        "passages": [
+          {
+            "bookId": 55,
+            "startChapter": 1,
+            "endChapter": 4
+          },
+          {
+            "bookId": 56,
+            "startChapter": 1,
+            "endChapter": 3
+          },
+          {
+            "bookId": 57,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 19,
+            "startChapter": 23,
+            "endChapter": 23
+          }
+        ]
+      },
+      {
+        "day": 24,
+        "title": "히브리서 1–8장 · 시편 24편",
+        "passages": [
+          {
+            "bookId": 58,
+            "startChapter": 1,
+            "endChapter": 8
+          },
+          {
+            "bookId": 19,
+            "startChapter": 24,
+            "endChapter": 24
+          }
+        ]
+      },
+      {
+        "day": 25,
+        "title": "히 9장 ~ 약 3장 · 시편 25편",
+        "passages": [
+          {
+            "bookId": 58,
+            "startChapter": 9,
+            "endChapter": 13
+          },
+          {
+            "bookId": 59,
+            "startChapter": 1,
+            "endChapter": 3
+          },
+          {
+            "bookId": 19,
+            "startChapter": 25,
+            "endChapter": 25
+          }
+        ]
+      },
+      {
+        "day": 26,
+        "title": "약 4장 ~ 벧후 1장 · 시편 26편",
+        "passages": [
+          {
+            "bookId": 59,
+            "startChapter": 4,
+            "endChapter": 5
+          },
+          {
+            "bookId": 60,
+            "startChapter": 1,
+            "endChapter": 5
+          },
+          {
+            "bookId": 61,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 19,
+            "startChapter": 26,
+            "endChapter": 26
+          }
+        ]
+      },
+      {
+        "day": 27,
+        "title": "벧후 2장 ~ 요이 1장 · 시편 27편",
+        "passages": [
+          {
+            "bookId": 61,
+            "startChapter": 2,
+            "endChapter": 3
+          },
+          {
+            "bookId": 62,
+            "startChapter": 1,
+            "endChapter": 5
+          },
+          {
+            "bookId": 63,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 19,
+            "startChapter": 27,
+            "endChapter": 27
+          }
+        ]
+      },
+      {
+        "day": 28,
+        "title": "요삼 1장 ~ 계 6장 · 시편 28편",
+        "passages": [
+          {
+            "bookId": 64,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 65,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 66,
+            "startChapter": 1,
+            "endChapter": 6
+          },
+          {
+            "bookId": 19,
+            "startChapter": 28,
+            "endChapter": 28
+          }
+        ]
+      },
+      {
+        "day": 29,
+        "title": "요한계시록 7–14장 · 시편 29편",
+        "passages": [
+          {
+            "bookId": 66,
+            "startChapter": 7,
+            "endChapter": 14
+          },
+          {
+            "bookId": 19,
+            "startChapter": 29,
+            "endChapter": 29
+          }
+        ]
+      },
+      {
+        "day": 30,
+        "title": "요한계시록 15–22장 · 시편 30편",
+        "passages": [
+          {
+            "bookId": 66,
+            "startChapter": 15,
+            "endChapter": 22
+          },
+          {
+            "bookId": 19,
+            "startChapter": 30,
+            "endChapter": 30
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "90-day",
+    "title": "성경 66권 전체 90일 완독",
+    "subtitle": "창세기부터 요한계시록까지 1,189장을 하루 약 13–14장씩 90일 만에 완독하는 플랜",
+    "totalDays": 90,
+    "totalChapters": 1189,
+    "days": [
+      {
+        "day": 1,
+        "title": "창세기 1–14장",
+        "passages": [
+          {
+            "bookId": 1,
+            "startChapter": 1,
+            "endChapter": 14
+          }
+        ]
+      },
+      {
+        "day": 2,
+        "title": "창세기 15–28장",
+        "passages": [
+          {
+            "bookId": 1,
+            "startChapter": 15,
+            "endChapter": 28
+          }
+        ]
+      },
+      {
+        "day": 3,
+        "title": "창세기 29–42장",
+        "passages": [
+          {
+            "bookId": 1,
+            "startChapter": 29,
+            "endChapter": 42
+          }
+        ]
+      },
+      {
+        "day": 4,
+        "title": "창 43장 ~ 출 6장",
+        "passages": [
+          {
+            "bookId": 1,
+            "startChapter": 43,
+            "endChapter": 50
+          },
+          {
+            "bookId": 2,
+            "startChapter": 1,
+            "endChapter": 6
+          }
+        ]
+      },
+      {
+        "day": 5,
+        "title": "출애굽기 7–20장",
+        "passages": [
+          {
+            "bookId": 2,
+            "startChapter": 7,
+            "endChapter": 20
+          }
+        ]
+      },
+      {
+        "day": 6,
+        "title": "출애굽기 21–34장",
+        "passages": [
+          {
+            "bookId": 2,
+            "startChapter": 21,
+            "endChapter": 34
+          }
+        ]
+      },
+      {
+        "day": 7,
+        "title": "출 35장 ~ 레 8장",
+        "passages": [
+          {
+            "bookId": 2,
+            "startChapter": 35,
+            "endChapter": 40
+          },
+          {
+            "bookId": 3,
+            "startChapter": 1,
+            "endChapter": 8
+          }
+        ]
+      },
+      {
+        "day": 8,
+        "title": "레위기 9–22장",
+        "passages": [
+          {
+            "bookId": 3,
+            "startChapter": 9,
+            "endChapter": 22
+          }
+        ]
+      },
+      {
+        "day": 9,
+        "title": "레 23장 ~ 민 9장",
+        "passages": [
+          {
+            "bookId": 3,
+            "startChapter": 23,
+            "endChapter": 27
+          },
+          {
+            "bookId": 4,
+            "startChapter": 1,
+            "endChapter": 9
+          }
+        ]
+      },
+      {
+        "day": 10,
+        "title": "민수기 10–23장",
+        "passages": [
+          {
+            "bookId": 4,
+            "startChapter": 10,
+            "endChapter": 23
+          }
+        ]
+      },
+      {
+        "day": 11,
+        "title": "민 24장 ~ 신 1장",
+        "passages": [
+          {
+            "bookId": 4,
+            "startChapter": 24,
+            "endChapter": 36
+          },
+          {
+            "bookId": 5,
+            "startChapter": 1,
+            "endChapter": 1
+          }
+        ]
+      },
+      {
+        "day": 12,
+        "title": "신명기 2–15장",
+        "passages": [
+          {
+            "bookId": 5,
+            "startChapter": 2,
+            "endChapter": 15
+          }
+        ]
+      },
+      {
+        "day": 13,
+        "title": "신명기 16–29장",
+        "passages": [
+          {
+            "bookId": 5,
+            "startChapter": 16,
+            "endChapter": 29
+          }
+        ]
+      },
+      {
+        "day": 14,
+        "title": "신 30장 ~ 수 9장",
+        "passages": [
+          {
+            "bookId": 5,
+            "startChapter": 30,
+            "endChapter": 34
+          },
+          {
+            "bookId": 6,
+            "startChapter": 1,
+            "endChapter": 9
+          }
+        ]
+      },
+      {
+        "day": 15,
+        "title": "여호수아 10–23장",
+        "passages": [
+          {
+            "bookId": 6,
+            "startChapter": 10,
+            "endChapter": 23
+          }
+        ]
+      },
+      {
+        "day": 16,
+        "title": "수 24장 ~ 삿 13장",
+        "passages": [
+          {
+            "bookId": 6,
+            "startChapter": 24,
+            "endChapter": 24
+          },
+          {
+            "bookId": 7,
+            "startChapter": 1,
+            "endChapter": 13
+          }
+        ]
+      },
+      {
+        "day": 17,
+        "title": "삿 14장 ~ 삼상 2장",
+        "passages": [
+          {
+            "bookId": 7,
+            "startChapter": 14,
+            "endChapter": 21
+          },
+          {
+            "bookId": 8,
+            "startChapter": 1,
+            "endChapter": 4
+          },
+          {
+            "bookId": 9,
+            "startChapter": 1,
+            "endChapter": 2
+          }
+        ]
+      },
+      {
+        "day": 18,
+        "title": "사무엘상 3–16장",
+        "passages": [
+          {
+            "bookId": 9,
+            "startChapter": 3,
+            "endChapter": 16
+          }
+        ]
+      },
+      {
+        "day": 19,
+        "title": "사무엘상 17–30장",
+        "passages": [
+          {
+            "bookId": 9,
+            "startChapter": 17,
+            "endChapter": 30
+          }
+        ]
+      },
+      {
+        "day": 20,
+        "title": "삼상 31장 ~ 삼하 12장",
+        "passages": [
+          {
+            "bookId": 9,
+            "startChapter": 31,
+            "endChapter": 31
+          },
+          {
+            "bookId": 10,
+            "startChapter": 1,
+            "endChapter": 12
+          }
+        ]
+      },
+      {
+        "day": 21,
+        "title": "삼하 13장 ~ 왕상 1장",
+        "passages": [
+          {
+            "bookId": 10,
+            "startChapter": 13,
+            "endChapter": 24
+          },
+          {
+            "bookId": 11,
+            "startChapter": 1,
+            "endChapter": 1
+          }
+        ]
+      },
+      {
+        "day": 22,
+        "title": "열왕기상 2–14장",
+        "passages": [
+          {
+            "bookId": 11,
+            "startChapter": 2,
+            "endChapter": 14
+          }
+        ]
+      },
+      {
+        "day": 23,
+        "title": "왕상 15장 ~ 왕하 5장",
+        "passages": [
+          {
+            "bookId": 11,
+            "startChapter": 15,
+            "endChapter": 22
+          },
+          {
+            "bookId": 12,
+            "startChapter": 1,
+            "endChapter": 5
+          }
+        ]
+      },
+      {
+        "day": 24,
+        "title": "열왕기하 6–18장",
+        "passages": [
+          {
+            "bookId": 12,
+            "startChapter": 6,
+            "endChapter": 18
+          }
+        ]
+      },
+      {
+        "day": 25,
+        "title": "왕하 19장 ~ 대상 6장",
+        "passages": [
+          {
+            "bookId": 12,
+            "startChapter": 19,
+            "endChapter": 25
+          },
+          {
+            "bookId": 13,
+            "startChapter": 1,
+            "endChapter": 6
+          }
+        ]
+      },
+      {
+        "day": 26,
+        "title": "역대상 7–19장",
+        "passages": [
+          {
+            "bookId": 13,
+            "startChapter": 7,
+            "endChapter": 19
+          }
+        ]
+      },
+      {
+        "day": 27,
+        "title": "대상 20장 ~ 대하 3장",
+        "passages": [
+          {
+            "bookId": 13,
+            "startChapter": 20,
+            "endChapter": 29
+          },
+          {
+            "bookId": 14,
+            "startChapter": 1,
+            "endChapter": 3
+          }
+        ]
+      },
+      {
+        "day": 28,
+        "title": "역대하 4–16장",
+        "passages": [
+          {
+            "bookId": 14,
+            "startChapter": 4,
+            "endChapter": 16
+          }
+        ]
+      },
+      {
+        "day": 29,
+        "title": "역대하 17–29장",
+        "passages": [
+          {
+            "bookId": 14,
+            "startChapter": 17,
+            "endChapter": 29
+          }
+        ]
+      },
+      {
+        "day": 30,
+        "title": "대하 30장 ~ 스 6장",
+        "passages": [
+          {
+            "bookId": 14,
+            "startChapter": 30,
+            "endChapter": 36
+          },
+          {
+            "bookId": 15,
+            "startChapter": 1,
+            "endChapter": 6
+          }
+        ]
+      },
+      {
+        "day": 31,
+        "title": "스 7장 ~ 느 9장",
+        "passages": [
+          {
+            "bookId": 15,
+            "startChapter": 7,
+            "endChapter": 10
+          },
+          {
+            "bookId": 16,
+            "startChapter": 1,
+            "endChapter": 9
+          }
+        ]
+      },
+      {
+        "day": 32,
+        "title": "느 10장 ~ 에 9장",
+        "passages": [
+          {
+            "bookId": 16,
+            "startChapter": 10,
+            "endChapter": 13
+          },
+          {
+            "bookId": 17,
+            "startChapter": 1,
+            "endChapter": 9
+          }
+        ]
+      },
+      {
+        "day": 33,
+        "title": "에 10장 ~ 욥 12장",
+        "passages": [
+          {
+            "bookId": 17,
+            "startChapter": 10,
+            "endChapter": 10
+          },
+          {
+            "bookId": 18,
+            "startChapter": 1,
+            "endChapter": 12
+          }
+        ]
+      },
+      {
+        "day": 34,
+        "title": "욥기 13–25장",
+        "passages": [
+          {
+            "bookId": 18,
+            "startChapter": 13,
+            "endChapter": 25
+          }
+        ]
+      },
+      {
+        "day": 35,
+        "title": "욥기 26–38장",
+        "passages": [
+          {
+            "bookId": 18,
+            "startChapter": 26,
+            "endChapter": 38
+          }
+        ]
+      },
+      {
+        "day": 36,
+        "title": "욥 39장 ~ 시 9장",
+        "passages": [
+          {
+            "bookId": 18,
+            "startChapter": 39,
+            "endChapter": 42
+          },
+          {
+            "bookId": 19,
+            "startChapter": 1,
+            "endChapter": 9
+          }
+        ]
+      },
+      {
+        "day": 37,
+        "title": "시편 10–22장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 10,
+            "endChapter": 22
+          }
+        ]
+      },
+      {
+        "day": 38,
+        "title": "시편 23–35장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 23,
+            "endChapter": 35
+          }
+        ]
+      },
+      {
+        "day": 39,
+        "title": "시편 36–48장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 36,
+            "endChapter": 48
+          }
+        ]
+      },
+      {
+        "day": 40,
+        "title": "시편 49–61장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 49,
+            "endChapter": 61
+          }
+        ]
+      },
+      {
+        "day": 41,
+        "title": "시편 62–74장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 62,
+            "endChapter": 74
+          }
+        ]
+      },
+      {
+        "day": 42,
+        "title": "시편 75–87장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 75,
+            "endChapter": 87
+          }
+        ]
+      },
+      {
+        "day": 43,
+        "title": "시편 88–100장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 88,
+            "endChapter": 100
+          }
+        ]
+      },
+      {
+        "day": 44,
+        "title": "시편 101–113장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 101,
+            "endChapter": 113
+          }
+        ]
+      },
+      {
+        "day": 45,
+        "title": "시편 114–126장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 114,
+            "endChapter": 126
+          }
+        ]
+      },
+      {
+        "day": 46,
+        "title": "시편 127–139장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 127,
+            "endChapter": 139
+          }
+        ]
+      },
+      {
+        "day": 47,
+        "title": "시 140장 ~ 잠 2장",
+        "passages": [
+          {
+            "bookId": 19,
+            "startChapter": 140,
+            "endChapter": 150
+          },
+          {
+            "bookId": 20,
+            "startChapter": 1,
+            "endChapter": 2
+          }
+        ]
+      },
+      {
+        "day": 48,
+        "title": "잠언 3–15장",
+        "passages": [
+          {
+            "bookId": 20,
+            "startChapter": 3,
+            "endChapter": 15
+          }
+        ]
+      },
+      {
+        "day": 49,
+        "title": "잠언 16–28장",
+        "passages": [
+          {
+            "bookId": 20,
+            "startChapter": 16,
+            "endChapter": 28
+          }
+        ]
+      },
+      {
+        "day": 50,
+        "title": "잠 29장 ~ 전 10장",
+        "passages": [
+          {
+            "bookId": 20,
+            "startChapter": 29,
+            "endChapter": 31
+          },
+          {
+            "bookId": 21,
+            "startChapter": 1,
+            "endChapter": 10
+          }
+        ]
+      },
+      {
+        "day": 51,
+        "title": "전 11장 ~ 사 3장",
+        "passages": [
+          {
+            "bookId": 21,
+            "startChapter": 11,
+            "endChapter": 12
+          },
+          {
+            "bookId": 22,
+            "startChapter": 1,
+            "endChapter": 8
+          },
+          {
+            "bookId": 23,
+            "startChapter": 1,
+            "endChapter": 3
+          }
+        ]
+      },
+      {
+        "day": 52,
+        "title": "이사야 4–16장",
+        "passages": [
+          {
+            "bookId": 23,
+            "startChapter": 4,
+            "endChapter": 16
+          }
+        ]
+      },
+      {
+        "day": 53,
+        "title": "이사야 17–29장",
+        "passages": [
+          {
+            "bookId": 23,
+            "startChapter": 17,
+            "endChapter": 29
+          }
+        ]
+      },
+      {
+        "day": 54,
+        "title": "이사야 30–42장",
+        "passages": [
+          {
+            "bookId": 23,
+            "startChapter": 30,
+            "endChapter": 42
+          }
+        ]
+      },
+      {
+        "day": 55,
+        "title": "이사야 43–55장",
+        "passages": [
+          {
+            "bookId": 23,
+            "startChapter": 43,
+            "endChapter": 55
+          }
+        ]
+      },
+      {
+        "day": 56,
+        "title": "사 56장 ~ 렘 2장",
+        "passages": [
+          {
+            "bookId": 23,
+            "startChapter": 56,
+            "endChapter": 66
+          },
+          {
+            "bookId": 24,
+            "startChapter": 1,
+            "endChapter": 2
+          }
+        ]
+      },
+      {
+        "day": 57,
+        "title": "예레미야 3–15장",
+        "passages": [
+          {
+            "bookId": 24,
+            "startChapter": 3,
+            "endChapter": 15
+          }
+        ]
+      },
+      {
+        "day": 58,
+        "title": "예레미야 16–28장",
+        "passages": [
+          {
+            "bookId": 24,
+            "startChapter": 16,
+            "endChapter": 28
+          }
+        ]
+      },
+      {
+        "day": 59,
+        "title": "예레미야 29–41장",
+        "passages": [
+          {
+            "bookId": 24,
+            "startChapter": 29,
+            "endChapter": 41
+          }
+        ]
+      },
+      {
+        "day": 60,
+        "title": "렘 42장 ~ 애 2장",
+        "passages": [
+          {
+            "bookId": 24,
+            "startChapter": 42,
+            "endChapter": 52
+          },
+          {
+            "bookId": 25,
+            "startChapter": 1,
+            "endChapter": 2
+          }
+        ]
+      },
+      {
+        "day": 61,
+        "title": "애 3장 ~ 겔 10장",
+        "passages": [
+          {
+            "bookId": 25,
+            "startChapter": 3,
+            "endChapter": 5
+          },
+          {
+            "bookId": 26,
+            "startChapter": 1,
+            "endChapter": 10
+          }
+        ]
+      },
+      {
+        "day": 62,
+        "title": "에스겔 11–23장",
+        "passages": [
+          {
+            "bookId": 26,
+            "startChapter": 11,
+            "endChapter": 23
+          }
+        ]
+      },
+      {
+        "day": 63,
+        "title": "에스겔 24–36장",
+        "passages": [
+          {
+            "bookId": 26,
+            "startChapter": 24,
+            "endChapter": 36
+          }
+        ]
+      },
+      {
+        "day": 64,
+        "title": "겔 37장 ~ 단 1장",
+        "passages": [
+          {
+            "bookId": 26,
+            "startChapter": 37,
+            "endChapter": 48
+          },
+          {
+            "bookId": 27,
+            "startChapter": 1,
+            "endChapter": 1
+          }
+        ]
+      },
+      {
+        "day": 65,
+        "title": "단 2장 ~ 호 2장",
+        "passages": [
+          {
+            "bookId": 27,
+            "startChapter": 2,
+            "endChapter": 12
+          },
+          {
+            "bookId": 28,
+            "startChapter": 1,
+            "endChapter": 2
+          }
+        ]
+      },
+      {
+        "day": 66,
+        "title": "호 3장 ~ 욜 1장",
+        "passages": [
+          {
+            "bookId": 28,
+            "startChapter": 3,
+            "endChapter": 14
+          },
+          {
+            "bookId": 29,
+            "startChapter": 1,
+            "endChapter": 1
+          }
+        ]
+      },
+      {
+        "day": 67,
+        "title": "욜 2장 ~ 욘 1장",
+        "passages": [
+          {
+            "bookId": 29,
+            "startChapter": 2,
+            "endChapter": 3
+          },
+          {
+            "bookId": 30,
+            "startChapter": 1,
+            "endChapter": 9
+          },
+          {
+            "bookId": 31,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 32,
+            "startChapter": 1,
+            "endChapter": 1
+          }
+        ]
+      },
+      {
+        "day": 68,
+        "title": "욘 2장 ~ 나 3장",
+        "passages": [
+          {
+            "bookId": 32,
+            "startChapter": 2,
+            "endChapter": 4
+          },
+          {
+            "bookId": 33,
+            "startChapter": 1,
+            "endChapter": 7
+          },
+          {
+            "bookId": 34,
+            "startChapter": 1,
+            "endChapter": 3
+          }
+        ]
+      },
+      {
+        "day": 69,
+        "title": "합 1장 ~ 슥 5장",
+        "passages": [
+          {
+            "bookId": 35,
+            "startChapter": 1,
+            "endChapter": 3
+          },
+          {
+            "bookId": 36,
+            "startChapter": 1,
+            "endChapter": 3
+          },
+          {
+            "bookId": 37,
+            "startChapter": 1,
+            "endChapter": 2
+          },
+          {
+            "bookId": 38,
+            "startChapter": 1,
+            "endChapter": 5
+          }
+        ]
+      },
+      {
+        "day": 70,
+        "title": "슥 6장 ~ 말 4장",
+        "passages": [
+          {
+            "bookId": 38,
+            "startChapter": 6,
+            "endChapter": 14
+          },
+          {
+            "bookId": 39,
+            "startChapter": 1,
+            "endChapter": 4
+          }
+        ]
+      },
+      {
+        "day": 71,
+        "title": "마태복음 1–13장",
+        "passages": [
+          {
+            "bookId": 40,
+            "startChapter": 1,
+            "endChapter": 13
+          }
+        ]
+      },
+      {
+        "day": 72,
+        "title": "마태복음 14–26장",
+        "passages": [
+          {
+            "bookId": 40,
+            "startChapter": 14,
+            "endChapter": 26
+          }
+        ]
+      },
+      {
+        "day": 73,
+        "title": "마 27장 ~ 막 11장",
+        "passages": [
+          {
+            "bookId": 40,
+            "startChapter": 27,
+            "endChapter": 28
+          },
+          {
+            "bookId": 41,
+            "startChapter": 1,
+            "endChapter": 11
+          }
+        ]
+      },
+      {
+        "day": 74,
+        "title": "막 12장 ~ 눅 8장",
+        "passages": [
+          {
+            "bookId": 41,
+            "startChapter": 12,
+            "endChapter": 16
+          },
+          {
+            "bookId": 42,
+            "startChapter": 1,
+            "endChapter": 8
+          }
+        ]
+      },
+      {
+        "day": 75,
+        "title": "누가복음 9–21장",
+        "passages": [
+          {
+            "bookId": 42,
+            "startChapter": 9,
+            "endChapter": 21
+          }
+        ]
+      },
+      {
+        "day": 76,
+        "title": "눅 22장 ~ 요 10장",
+        "passages": [
+          {
+            "bookId": 42,
+            "startChapter": 22,
+            "endChapter": 24
+          },
+          {
+            "bookId": 43,
+            "startChapter": 1,
+            "endChapter": 10
+          }
+        ]
+      },
+      {
+        "day": 77,
+        "title": "요 11장 ~ 행 2장",
+        "passages": [
+          {
+            "bookId": 43,
+            "startChapter": 11,
+            "endChapter": 21
+          },
+          {
+            "bookId": 44,
+            "startChapter": 1,
+            "endChapter": 2
+          }
+        ]
+      },
+      {
+        "day": 78,
+        "title": "사도행전 3–15장",
+        "passages": [
+          {
+            "bookId": 44,
+            "startChapter": 3,
+            "endChapter": 15
+          }
+        ]
+      },
+      {
+        "day": 79,
+        "title": "사도행전 16–28장",
+        "passages": [
+          {
+            "bookId": 44,
+            "startChapter": 16,
+            "endChapter": 28
+          }
+        ]
+      },
+      {
+        "day": 80,
+        "title": "로마서 1–13장",
+        "passages": [
+          {
+            "bookId": 45,
+            "startChapter": 1,
+            "endChapter": 13
+          }
+        ]
+      },
+      {
+        "day": 81,
+        "title": "롬 14장 ~ 고전 10장",
+        "passages": [
+          {
+            "bookId": 45,
+            "startChapter": 14,
+            "endChapter": 16
+          },
+          {
+            "bookId": 46,
+            "startChapter": 1,
+            "endChapter": 10
+          }
+        ]
+      },
+      {
+        "day": 82,
+        "title": "고전 11장 ~ 고후 7장",
+        "passages": [
+          {
+            "bookId": 46,
+            "startChapter": 11,
+            "endChapter": 16
+          },
+          {
+            "bookId": 47,
+            "startChapter": 1,
+            "endChapter": 7
+          }
+        ]
+      },
+      {
+        "day": 83,
+        "title": "고후 8장 ~ 엡 1장",
+        "passages": [
+          {
+            "bookId": 47,
+            "startChapter": 8,
+            "endChapter": 13
+          },
+          {
+            "bookId": 48,
+            "startChapter": 1,
+            "endChapter": 6
+          },
+          {
+            "bookId": 49,
+            "startChapter": 1,
+            "endChapter": 1
+          }
+        ]
+      },
+      {
+        "day": 84,
+        "title": "엡 2장 ~ 골 4장",
+        "passages": [
+          {
+            "bookId": 49,
+            "startChapter": 2,
+            "endChapter": 6
+          },
+          {
+            "bookId": 50,
+            "startChapter": 1,
+            "endChapter": 4
+          },
+          {
+            "bookId": 51,
+            "startChapter": 1,
+            "endChapter": 4
+          }
+        ]
+      },
+      {
+        "day": 85,
+        "title": "살전 1장 ~ 딤전 5장",
+        "passages": [
+          {
+            "bookId": 52,
+            "startChapter": 1,
+            "endChapter": 5
+          },
+          {
+            "bookId": 53,
+            "startChapter": 1,
+            "endChapter": 3
+          },
+          {
+            "bookId": 54,
+            "startChapter": 1,
+            "endChapter": 5
+          }
+        ]
+      },
+      {
+        "day": 86,
+        "title": "딤전 6장 ~ 히 4장",
+        "passages": [
+          {
+            "bookId": 54,
+            "startChapter": 6,
+            "endChapter": 6
+          },
+          {
+            "bookId": 55,
+            "startChapter": 1,
+            "endChapter": 4
+          },
+          {
+            "bookId": 56,
+            "startChapter": 1,
+            "endChapter": 3
+          },
+          {
+            "bookId": 57,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 58,
+            "startChapter": 1,
+            "endChapter": 4
+          }
+        ]
+      },
+      {
+        "day": 87,
+        "title": "히 5장 ~ 약 4장",
+        "passages": [
+          {
+            "bookId": 58,
+            "startChapter": 5,
+            "endChapter": 13
+          },
+          {
+            "bookId": 59,
+            "startChapter": 1,
+            "endChapter": 4
+          }
+        ]
+      },
+      {
+        "day": 88,
+        "title": "약 5장 ~ 요일 4장",
+        "passages": [
+          {
+            "bookId": 59,
+            "startChapter": 5,
+            "endChapter": 5
+          },
+          {
+            "bookId": 60,
+            "startChapter": 1,
+            "endChapter": 5
+          },
+          {
+            "bookId": 61,
+            "startChapter": 1,
+            "endChapter": 3
+          },
+          {
+            "bookId": 62,
+            "startChapter": 1,
+            "endChapter": 4
+          }
+        ]
+      },
+      {
+        "day": 89,
+        "title": "요일 5장 ~ 계 9장",
+        "passages": [
+          {
+            "bookId": 62,
+            "startChapter": 5,
+            "endChapter": 5
+          },
+          {
+            "bookId": 63,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 64,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 65,
+            "startChapter": 1,
+            "endChapter": 1
+          },
+          {
+            "bookId": 66,
+            "startChapter": 1,
+            "endChapter": 9
+          }
+        ]
+      },
+      {
+        "day": 90,
+        "title": "요한계시록 10–22장",
+        "passages": [
+          {
+            "bookId": 66,
+            "startChapter": 10,
+            "endChapter": 22
+          }
+        ]
+      }
+    ]
+  }
+]

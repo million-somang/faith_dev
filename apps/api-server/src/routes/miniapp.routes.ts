@@ -156,6 +156,30 @@ miniappRoutes.get('/api/mini-apps', async (c) => {
             }
         }
 
+        // 베라 바이블(bible)이 DB에 없으면 자동 시딩
+        const hasBibleApp = (apps.results as Array<{ slug?: string }>).some((a) => a.slug === 'bible');
+        if (!hasBibleApp) {
+            try {
+                await DB.prepare(`
+                    INSERT INTO mini_apps (name, slug, icon_url, description, app_url, require_auth, sort_order, category, status)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                `).bind(
+                    '베라 바이블',
+                    'bible',
+                    'fas fa-book-bible',
+                    '개역한글·KJV 66권 스와이프 묵상, 한·영 병렬 대조, AI 성경 해설, TTS 낭독 및 통독 플래너',
+                    '/apps/bible',
+                    0,
+                    1,
+                    'text',
+                    'active'
+                ).run();
+                apps = await DB.prepare("SELECT * FROM mini_apps WHERE status = 'active' ORDER BY created_at DESC, id DESC").all();
+            } catch (seedErr) {
+                console.error('Failed to auto-seed bible:', seedErr);
+            }
+        }
+
         // 기존 todo-list app_url이 '/tools/todo-list'인 경우 450x850 새 창 팝업 경로('/app/todo-list/')로 자동 보정
         const legacyTodoApp = apps.results.find((a: any) => a.slug === 'todo-list' && a.app_url !== '/app/todo-list/');
         if (legacyTodoApp) {

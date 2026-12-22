@@ -231,11 +231,14 @@ app.route('/', travelRoutes);
 import { alarmRoutes } from './routes/alarm.routes.js';
 app.route('/api/alarm', alarmRoutes);
 
+import { bibleRoutes } from './routes/bible.routes.js';
+app.route('/api/bible', bibleRoutes);
+
 
 const miniApps = [
     'calculator', 'text-checker', 'sudoku', 'pyeong-calc',
     '2048', 'minesweeper', 'freecell', 'age-calc', 'dday-calc', 'json-formatter',
-    'base64-converter', 'svg-converter', 'webp-converter', 'news', 'saju', 'novel', 'severance-calc', 'interest-calc', 'vera-pop', 'customs-calc', 'omok', 'ocr', 'janggi', 'baseball', 'vacation-planner', 'flight', 'image-resizer', 'billiards', 'submarine', 'shuttle', 'qr-generator', 'todo-list', 'alarm'
+    'base64-converter', 'svg-converter', 'webp-converter', 'news', 'saju', 'novel', 'severance-calc', 'interest-calc', 'vera-pop', 'customs-calc', 'omok', 'ocr', 'janggi', 'baseball', 'vacation-planner', 'flight', 'image-resizer', 'billiards', 'submarine', 'shuttle', 'qr-generator', 'todo-list', 'alarm', 'bible'
 ];
 
 // SEO 격리: 미니앱/온라인게임 정적 서빙은 색인 제외 (Next.js /tools/*, /game/*만 색인)

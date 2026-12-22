@@ -14,6 +14,11 @@ const nextConfig = {
       '/app/alarm/index.html',
       '/apps/alarm/popup',
     ];
+    const bibleNoStoreSources = [
+      '/app/bible',
+      '/app/bible/',
+      '/app/bible/index.html',
+    ];
     const noindexSources = [
       '/news',
       '/news/:path*',
@@ -58,6 +63,10 @@ const nextConfig = {
         headers: noindexHeader,
       })),
       ...alarmNoStoreSources.map((source) => ({
+        source,
+        headers: noStoreHeader,
+      })),
+      ...bibleNoStoreSources.map((source) => ({
         source,
         headers: noStoreHeader,
       })),
