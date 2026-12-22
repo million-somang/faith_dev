@@ -22,7 +22,7 @@ function openFullscreenUrl(url: string, targetName: string): void {
 }
 
 function getAppWindowName(slug: string): string {
-  return slug === 'alarm' ? 'app-alarm' : slug;
+  return slug === 'alarm' ? 'app-alarm' : slug === 'bible' ? 'app-bible' : slug;
 }
 
 export default function UsefulAppsHubClient() {
@@ -34,6 +34,7 @@ export default function UsefulAppsHubClient() {
     const counts: Record<UsefulAppCategory, number> = {
       all: USEFUL_APPS_CATALOG.length,
       time: 0,
+      reading: 0,
       calc: 0,
       media: 0,
     };
