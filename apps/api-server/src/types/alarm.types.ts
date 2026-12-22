@@ -1,4 +1,4 @@
-export type AlarmScheduleMode = 'ALARM' | 'TIMER' | 'WAKE_CHECK';
+export type AlarmScheduleMode = 'ALARM' | 'TIMER' | 'WAKE_CHECK' | 'ALARM_FOLLOWUP';
 export type AlarmMissionType = 'NONE' | 'MATH' | 'TYPE' | 'MEMORY';
 export type AlarmScheduleStatus = 'PENDING' | 'SENDING' | 'SENT' | 'FAILED' | 'CANCELLED';
 
@@ -42,6 +42,10 @@ export interface AlarmTestPushRequest {
   subscriptionId: number;
 }
 
+export interface AlarmAckRequest {
+  clientAlarmId: string;
+}
+
 export interface AlarmSubscriptionRow {
   id: number;
   user_id: number | null;
@@ -68,6 +72,7 @@ export interface AlarmScheduleRow {
   timezone: string;
   mission_type: AlarmMissionType;
   tts_enabled: number;
+  followup_count?: number;
   is_active: number;
   status: AlarmScheduleStatus;
   is_deleted: number;
@@ -78,6 +83,8 @@ export interface AlarmScheduleRow {
 export interface AlarmDueJoinRow {
   id: number;
   subscription_id: number;
+  user_id: number | null;
+  guest_token_hash: string;
   client_alarm_id: string | null;
   label: string;
   mode: AlarmScheduleMode;
@@ -87,6 +94,7 @@ export interface AlarmDueJoinRow {
   timezone: string;
   mission_type: AlarmMissionType;
   tts_enabled: number;
+  followup_count?: number;
   endpoint: string;
   p256dh: string;
   auth: string;

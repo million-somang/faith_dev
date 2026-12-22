@@ -2,6 +2,7 @@ import type { Context } from 'hono';
 import { checkSession } from '../middleware/auth.js';
 import { AlarmService, AlarmServiceError } from '../services/alarm.service.js';
 import type {
+  AlarmAckRequest,
   AlarmMissionType,
   AlarmPushSubscribeRequest,
   AlarmScheduleMode,
@@ -253,6 +254,38 @@ export class AlarmController {
       }
       const guestHash = AlarmService.hashGuestToken(rawToken);
       const data = await AlarmService.cancelSchedule(guestHash, scheduleId);
+      return c.json({ success: true, data });
+    } catch (err) {
+      return handleError(c, err);
+    }
+  }
+
+  /**
+   * 알람 울림 확인/스누즈 시 대기 중인 추격 재알림(ALARM_FOLLOWUP)을 중단한다.
+   */
+  static async acknowledgeSchedule(c: Context) {
+    try {
+      const rawToken = readGuestToken(c);
+      if (!rawToken) {
+        return c.json(
+          { success: false, error: { code: 400, message: '유효한 기기 식별 토큰이 필요합니다.' } },
+          400
+        );
+      }
+
+      const body = (await c.req.json().catch(() => null)) as Partial<AlarmAckRequest> | null;
+      const clientAlarmId =
+        typeof body?.clientAlarmId === 'string' ? body.clientAlarmId.trim() : '';
+
+      if (!clientAlarmId || clientAlarmId.length > 80) {
+        return c.json(
+          { success: false, error: { code: 400, message: '유효한 clientAlarmId가 필요합니다.' } },
+          400
+        );
+      }
+
+      const guestHash = AlarmService.hashGuestToken(rawToken);
+      const data = await AlarmService.acknowledgeAlarm(guestHash, clientAlarmId);
       return c.json({ success: true, data });
     } catch (err) {
       return handleError(c, err);

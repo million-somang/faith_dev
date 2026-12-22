@@ -1,10 +1,15 @@
-const CACHE_NAME = 'faithportal-v13';
+const CACHE_NAME = 'faithportal-v14';
 const urlsToCache = [
   '/',
   '/manifest.json',
   '/logo-192.png',
   '/logo-512.png'
 ];
+
+// 베라 알람 경로 판별 공용 헬퍼
+function isAlarmPath(pathname) {
+  return pathname.startsWith('/app/alarm') || pathname === '/apps/alarm/popup';
+}
 
 self.addEventListener('install', (event) => {
   // 새로운 서비스 워커가 즉시 대기 상태를 건너뛰고 활성화되도록 함
@@ -54,10 +59,7 @@ self.addEventListener('fetch', (event) => {
   }
 
   // 베라 알람 캐싱: HTML 문서는 항상 네트워크 우선(구버전 번들 고착 차단), 해시 정적 에셋은 캐시 우선
-  if (
-    parsedUrl.origin === self.location.origin &&
-    (parsedUrl.pathname.startsWith('/app/alarm') || parsedUrl.pathname === '/apps/alarm/popup')
-  ) {
+  if (parsedUrl.origin === self.location.origin && isAlarmPath(parsedUrl.pathname)) {
     const isAlarmHtml =
       req.mode === 'navigate' ||
       parsedUrl.pathname === '/app/alarm' ||
@@ -119,26 +121,59 @@ self.addEventListener('push', (event) => {
     }
   }
 
+  const targetUrl = data.url || '/mypage';
+  const extra = data.data || null;
+
   const options = {
     body: data.body,
     icon: data.icon || '/logo-192.png',
     badge: data.badge || '/logo-192.png',
     tag: data.tag || undefined,
+    silent: Boolean(data.silent),
     renotify: Boolean(data.renotify),
     requireInteraction: Boolean(data.requireInteraction),
     vibrate: Array.isArray(data.vibrate) ? data.vibrate : [200, 100, 200],
     actions: Array.isArray(data.actions) ? data.actions : undefined,
     data: {
-      url: data.url || '/mypage',
+      url: targetUrl,
       notificationId: data.notificationId || null,
       category: data.category || 'system',
-      extra: data.data || null,
+      extra,
     },
   };
 
-  event.waitUntil(
-    self.registration.showNotification(data.title, options)
-  );
+  let targetPathname = '/mypage';
+  try {
+    targetPathname = new URL(String(targetUrl), self.location.origin).pathname;
+  } catch (e) {
+    // 잘못된 URL 형식은 기본 경로로 폴백
+  }
+
+  const showPromise = self.registration.showNotification(data.title, options);
+  const notifyPromise =
+    isAlarmPath(targetPathname) || data.category === 'alarm'
+      ? clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+          for (const client of windowClients) {
+            try {
+              const clientUrl = new URL(client.url);
+              if (clientUrl.origin !== self.location.origin) continue;
+              if (isAlarmPath(clientUrl.pathname)) {
+                client.postMessage({
+                  type: 'VERA_ALARM_PUSH_RING',
+                  url: targetUrl,
+                  clientAlarmId: extra?.clientAlarmId || null,
+                  scheduleId: extra?.scheduleId || null,
+                  mode: extra?.mode || null,
+                });
+              }
+            } catch (e) {
+              // 유효하지 않은 클라이언트 URL 무시
+            }
+          }
+        })
+      : Promise.resolve();
+
+  event.waitUntil(Promise.all([showPromise, notifyPromise]));
 });
 
 self.addEventListener('notificationclick', (event) => {
@@ -157,9 +192,35 @@ self.addEventListener('notificationclick', (event) => {
   }
 
   const targetRelativeUrl = targetUrl.pathname + targetUrl.search + targetUrl.hash;
+  const isAlarmTarget = isAlarmPath(targetUrl.pathname);
 
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      if (isAlarmTarget) {
+        // 알람 알림 클릭 시 열려 있는 알람 창을 우선 포커스하고, 없으면 새 알람 창을 직접 연다.
+        for (const client of windowClients) {
+          try {
+            const clientUrl = new URL(client.url);
+            if (clientUrl.origin !== self.location.origin) continue;
+            if (isAlarmPath(clientUrl.pathname) && 'focus' in client) {
+              client.postMessage({
+                type: 'VERA_NOTIFICATION_NAVIGATE',
+                url: targetRelativeUrl,
+                notificationId,
+              });
+              return client.focus();
+            }
+          } catch (e) {
+            // 유효하지 않은 클라이언트 URL 무시
+          }
+        }
+
+        if (clients.openWindow) {
+          return clients.openWindow(targetUrl.href);
+        }
+        return undefined;
+      }
+
       let sameOriginClient = null;
       for (const client of windowClients) {
         try {
@@ -176,7 +237,7 @@ self.addEventListener('notificationclick', (event) => {
             return client.focus();
           }
         } catch (e) {
-          // ignore invalid client URL
+          // 유효하지 않은 클라이언트 URL 무시
         }
       }
 

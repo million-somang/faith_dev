@@ -203,6 +203,7 @@ export class AlarmService {
         timezone TEXT NOT NULL DEFAULT 'Asia/Seoul',
         mission_type TEXT NOT NULL DEFAULT 'NONE',
         tts_enabled INTEGER NOT NULL DEFAULT 0,
+        followup_count INTEGER NOT NULL DEFAULT 0,
         is_active INTEGER NOT NULL DEFAULT 1,
         status TEXT NOT NULL DEFAULT 'PENDING',
         is_deleted INTEGER NOT NULL DEFAULT 0,
@@ -211,6 +212,17 @@ export class AlarmService {
         updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
       );
     `);
+
+    // 기존 테이블에 followup_count 컬럼이 없으면 안전하게 추가
+    const colRes = await pool.query(`PRAGMA table_info(alarm_schedules)`);
+    const existingCols = new Set(
+      (colRes.rows as Array<{ name?: unknown }>).map((r) => String(r.name || ''))
+    );
+    if (!existingCols.has('followup_count')) {
+      await pool.query(
+        `ALTER TABLE alarm_schedules ADD COLUMN followup_count INTEGER NOT NULL DEFAULT 0;`
+      );
+    }
 
     await pool
       .query(
@@ -336,14 +348,50 @@ export class AlarmService {
     return sub;
   }
 
+  private static async softCancelPendingFollowups(
+    guestTokenHash: string,
+    clientAlarmId: string
+  ): Promise<number> {
+    const res = await pool.query(
+      `UPDATE alarm_schedules
+       SET is_deleted = 1,
+           is_active = 0,
+           status = 'CANCELLED',
+           deleted_at = CURRENT_TIMESTAMP,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE guest_token_hash = $1
+         AND client_alarm_id = $2
+         AND mode = 'ALARM_FOLLOWUP'
+         AND is_deleted = 0
+         AND status IN ('PENDING', 'SENDING')`,
+      [guestTokenHash, clientAlarmId]
+    );
+    return res.rowCount;
+  }
+
+  /**
+   * 사용자가 알람을 확인하거나 스누즈할 때 대기 중인 추격 재알림을 Soft Cancel 처리한다.
+   */
+  static async acknowledgeAlarm(
+    guestTokenHash: string,
+    clientAlarmId: string
+  ): Promise<{ acknowledged: boolean; cancelledCount: number }> {
+    await this.ensureAlarmTables();
+    const cancelledCount = await this.softCancelPendingFollowups(guestTokenHash, clientAlarmId);
+    return { acknowledged: true, cancelledCount };
+  }
+
   static async listActiveSchedules(guestTokenHash: string): Promise<AlarmScheduleDTO[]> {
     await this.ensureAlarmTables();
     const res = await pool.query(
       `SELECT id, subscription_id, user_id, guest_token_hash, client_alarm_id, label, mode,
               trigger_at_ms, local_hhmm, repeat_days_json, timezone, mission_type,
-              tts_enabled, is_active, status, is_deleted
+              tts_enabled, followup_count, is_active, status, is_deleted
        FROM alarm_schedules
-       WHERE guest_token_hash = $1 AND is_deleted = 0 AND status != 'CANCELLED'
+       WHERE guest_token_hash = $1
+         AND is_deleted = 0
+         AND status != 'CANCELLED'
+         AND mode != 'ALARM_FOLLOWUP'
        ORDER BY trigger_at_ms ASC
        LIMIT 100`,
       [guestTokenHash]
@@ -369,7 +417,10 @@ export class AlarmService {
 
     const existingRes = await pool.query(
       `SELECT id FROM alarm_schedules
-       WHERE guest_token_hash = $1 AND client_alarm_id = $2 AND is_deleted = 0
+       WHERE guest_token_hash = $1
+         AND client_alarm_id = $2
+         AND mode != 'ALARM_FOLLOWUP'
+         AND is_deleted = 0
        LIMIT 1`,
       [guestTokenHash, payload.clientAlarmId]
     );
@@ -409,12 +460,17 @@ export class AlarmService {
           guestTokenHash,
         ]
       );
+      await this.softCancelPendingFollowups(guestTokenHash, payload.clientAlarmId);
       return { scheduleId: existing.id };
     }
 
     const countRes = await pool.query(
       `SELECT COUNT(*) AS cnt FROM alarm_schedules
-       WHERE guest_token_hash = $1 AND is_deleted = 0 AND status = 'PENDING' AND is_active = 1`,
+       WHERE guest_token_hash = $1
+         AND is_deleted = 0
+         AND status = 'PENDING'
+         AND is_active = 1
+         AND mode != 'ALARM_FOLLOWUP'`,
       [guestTokenHash]
     );
     const countRow = countRes.rows[0] as { cnt?: number } | undefined;
@@ -446,6 +502,7 @@ export class AlarmService {
       ]
     );
 
+    await this.softCancelPendingFollowups(guestTokenHash, payload.clientAlarmId);
     return { scheduleId: Number(insertRes.lastInsertRowid) };
   }
 
@@ -454,6 +511,17 @@ export class AlarmService {
     scheduleId: number
   ): Promise<{ cancelled: boolean }> {
     await this.ensureAlarmTables();
+    const targetRes = await pool.query(
+      `SELECT client_alarm_id FROM alarm_schedules
+       WHERE id = $1 AND guest_token_hash = $2 AND is_deleted = 0
+       LIMIT 1`,
+      [scheduleId, guestTokenHash]
+    );
+    const targetRow = targetRes.rows[0] as { client_alarm_id?: string | null } | undefined;
+    if (!targetRow) {
+      throw new AlarmServiceError(404, '취소할 예약 알람을 찾을 수 없습니다.');
+    }
+
     const res = await pool.query(
       `UPDATE alarm_schedules
        SET is_deleted = 1,
@@ -466,6 +534,9 @@ export class AlarmService {
     );
     if (res.rowCount === 0) {
       throw new AlarmServiceError(404, '취소할 예약 알람을 찾을 수 없습니다.');
+    }
+    if (targetRow.client_alarm_id) {
+      await this.softCancelPendingFollowups(guestTokenHash, String(targetRow.client_alarm_id));
     }
     return { cancelled: true };
   }
@@ -521,10 +592,11 @@ export class AlarmService {
     const payloadStr = JSON.stringify({
       title: '🔔 [베라 알람] 백그라운드 푸시 테스트',
       body: '브라우저를 닫은 상태에서도 이 알림이 정상 수신됩니다.',
-      url: '/apps/alarm?quick=1',
+      url: '/app/alarm/?quick=1',
       icon: '/logo-192.png',
       badge: '/logo-192.png',
       tag: `vera-alarm-test-${sub.id}`,
+      silent: false,
       renotify: true,
       requireInteraction: false,
       vibrate: [200, 100, 200],
@@ -537,7 +609,8 @@ export class AlarmService {
           endpoint: sub.endpoint,
           keys: { p256dh: sub.p256dh, auth: sub.auth },
         },
-        payloadStr
+        payloadStr,
+        { TTL: 60, urgency: 'high' }
       );
       return { sent: true };
     } catch (err: unknown) {
@@ -554,10 +627,20 @@ export class AlarmService {
     await this.ensureAlarmTables();
     const nowMs = Date.now();
 
+    // 2분 이상 SENDING 상태에 고착된 스케줄을 PENDING으로 자동 복구
+    await pool.query(
+      `UPDATE alarm_schedules
+       SET status = 'PENDING',
+           updated_at = CURRENT_TIMESTAMP
+       WHERE status = 'SENDING'
+         AND is_deleted = 0
+         AND (updated_at IS NULL OR updated_at <= datetime('now', '-2 minutes'))`
+    );
+
     const dueRes = await pool.query(
-      `SELECT s.id, s.subscription_id, s.client_alarm_id, s.label, s.mode,
-              s.trigger_at_ms, s.local_hhmm, s.repeat_days_json, s.timezone,
-              s.mission_type, s.tts_enabled,
+      `SELECT s.id, s.subscription_id, s.user_id, s.guest_token_hash, s.client_alarm_id,
+              s.label, s.mode, s.trigger_at_ms, s.local_hhmm, s.repeat_days_json,
+              s.timezone, s.mission_type, s.tts_enabled, s.followup_count,
               sub.endpoint, sub.p256dh, sub.auth
        FROM alarm_schedules s
        JOIN alarm_subscriptions sub ON sub.id = s.subscription_id
@@ -584,29 +667,34 @@ export class AlarmService {
       if (claimRes.rowCount !== 1) continue;
 
       const modePrefix =
-        row.mode === 'WAKE_CHECK'
-          ? '☀️ [기상 재확인 체크]'
-          : row.mode === 'TIMER'
-            ? '⏱️ [베라 타이머 종료]'
-            : '⏰ [베라 알람]';
+        row.mode === 'ALARM_FOLLOWUP'
+          ? `🔔 [알람 재알림 ${Number(row.followup_count || 1)}/3]`
+          : row.mode === 'WAKE_CHECK'
+            ? '☀️ [기상 재확인 체크]'
+            : row.mode === 'TIMER'
+              ? '⏱️ [베라 타이머 종료]'
+              : '⏰ [베라 알람]';
 
-      const targetParam = row.client_alarm_id
-        ? `?ring=${encodeURIComponent(row.client_alarm_id)}&quick=1`
-        : '?quick=1';
+      const targetUrl = row.client_alarm_id
+        ? `/app/alarm/?ring=${encodeURIComponent(row.client_alarm_id)}&quick=1`
+        : '/app/alarm/?quick=1';
 
       const payloadStr = JSON.stringify({
         title: `${modePrefix} ${row.label}`,
         body:
           row.mode === 'WAKE_CHECK'
             ? '지금 완전히 깨어나셨나요? 눌러서 기상 확인을 완료하세요.'
-            : '알림을 눌러 베라 알람을 확인하거나 해제 미션을 진행하세요.',
-        url: `/apps/alarm${targetParam}`,
+            : row.mode === 'ALARM_FOLLOWUP'
+              ? '아직 알람이 해제되지 않았습니다. 알림을 눌러 알람을 확인하세요.'
+              : '알림을 눌러 베라 알람을 확인하거나 해제 미션을 진행하세요.',
+        url: targetUrl,
         icon: '/logo-192.png',
         badge: '/logo-192.png',
-        tag: `vera-alarm-sched-${row.id}`,
+        tag: `vera-alarm-ring-${row.client_alarm_id || row.id}`,
+        silent: false,
         renotify: true,
         requireInteraction: true,
-        vibrate: [300, 120, 300, 120, 400],
+        vibrate: [500, 200, 500, 200, 500, 200, 700],
         actions: [
           { action: 'dismiss', title: '열기 / 해제' },
           { action: 'snooze', title: '5분 스누즈' },
@@ -616,8 +704,11 @@ export class AlarmService {
           scheduleId: row.id,
           clientAlarmId: row.client_alarm_id,
           mode: row.mode,
+          followupCount: Number(row.followup_count || 0),
         },
       });
+
+      const repeatDays = parseRepeatDaysJson(row.repeat_days_json || '[]');
 
       try {
         await webpush.sendNotification(
@@ -625,31 +716,86 @@ export class AlarmService {
             endpoint: row.endpoint,
             keys: { p256dh: row.p256dh, auth: row.auth },
           },
-          payloadStr
+          payloadStr,
+          { TTL: 300, urgency: 'high' }
         );
 
-        const repeatDays = parseRepeatDaysJson(row.repeat_days_json || '[]');
-        const nextTriggerMs =
-          row.mode === 'ALARM' && row.local_hhmm && repeatDays.length > 0
-            ? computeNextRepeatTriggerMs(row.local_hhmm, repeatDays, row.timezone, Date.now())
-            : null;
+        if (row.mode === 'ALARM') {
+          const nextTriggerMs =
+            row.local_hhmm && repeatDays.length > 0
+              ? computeNextRepeatTriggerMs(row.local_hhmm, repeatDays, row.timezone, Date.now())
+              : null;
 
-        if (nextTriggerMs !== null) {
-          await pool.query(
-            `UPDATE alarm_schedules
-             SET status = 'PENDING',
-                 trigger_at_ms = $1,
-                 updated_at = CURRENT_TIMESTAMP
-             WHERE id = $2`,
-            [nextTriggerMs, row.id]
-          );
+          const updateRes =
+            nextTriggerMs !== null
+              ? await pool.query(
+                  `UPDATE alarm_schedules
+                   SET status = 'PENDING',
+                       trigger_at_ms = $1,
+                       updated_at = CURRENT_TIMESTAMP
+                   WHERE id = $2 AND status = 'SENDING' AND is_deleted = 0`,
+                  [nextTriggerMs, row.id]
+                )
+              : await pool.query(
+                  `UPDATE alarm_schedules
+                   SET status = 'SENT',
+                       is_active = 0,
+                       updated_at = CURRENT_TIMESTAMP
+                   WHERE id = $1 AND status = 'SENDING' AND is_deleted = 0`,
+                  [row.id]
+                );
+
+          // 발송 중 상태가 유지된 경우에만 기존 추격 행 정리 후 1분 뒤 1차 추격 재알림 예약
+          if (updateRes.rowCount === 1 && row.client_alarm_id) {
+            await this.softCancelPendingFollowups(row.guest_token_hash, row.client_alarm_id);
+            await pool.query(
+              `INSERT INTO alarm_schedules (
+                subscription_id, user_id, guest_token_hash, client_alarm_id, label, mode,
+                trigger_at_ms, local_hhmm, repeat_days_json, timezone, mission_type,
+                tts_enabled, followup_count, is_active, status, is_deleted
+              ) VALUES ($1, $2, $3, $4, $5, 'ALARM_FOLLOWUP', $6, NULL, '[]', $7, $8, $9, 1, 1, 'PENDING', 0)`,
+              [
+                row.subscription_id,
+                row.user_id,
+                row.guest_token_hash,
+                row.client_alarm_id,
+                row.label,
+                Date.now() + 60_000,
+                resolveSafeTimeZone(row.timezone),
+                row.mission_type || 'NONE',
+                row.tts_enabled,
+              ]
+            );
+          }
+        } else if (row.mode === 'ALARM_FOLLOWUP') {
+          const count = Number(row.followup_count || 1);
+          if (count < 3) {
+            await pool.query(
+              `UPDATE alarm_schedules
+               SET status = 'PENDING',
+                   followup_count = $1,
+                   trigger_at_ms = $2,
+                   updated_at = CURRENT_TIMESTAMP
+               WHERE id = $3 AND status = 'SENDING' AND is_deleted = 0`,
+              [count + 1, Date.now() + 60_000, row.id]
+            );
+          } else {
+            await pool.query(
+              `UPDATE alarm_schedules
+               SET status = 'SENT',
+                   is_active = 0,
+                   updated_at = CURRENT_TIMESTAMP
+               WHERE id = $1 AND status = 'SENDING' AND is_deleted = 0`,
+              [row.id]
+            );
+          }
         } else {
           await pool.query(
             `UPDATE alarm_schedules
              SET status = 'SENT',
                  is_active = 0,
                  updated_at = CURRENT_TIMESTAMP
-             WHERE id = $1`,
+             WHERE id = $1 AND status = 'SENDING' AND is_deleted = 0`,
             [row.id]
           );
         }
@@ -658,12 +804,28 @@ export class AlarmService {
         if (statusCode === 410 || statusCode === 404) {
           await this.softDeleteSubscriptionById(row.subscription_id);
         } else {
-          await pool.query(
-            `UPDATE alarm_schedules
-             SET status = 'FAILED', updated_at = CURRENT_TIMESTAMP
-             WHERE id = $1`,
-            [row.id]
-          );
+          const nextTriggerMs =
+            row.mode === 'ALARM' && row.local_hhmm && repeatDays.length > 0
+              ? computeNextRepeatTriggerMs(row.local_hhmm, repeatDays, row.timezone, Date.now())
+              : null;
+
+          if (nextTriggerMs !== null) {
+            await pool.query(
+              `UPDATE alarm_schedules
+               SET status = 'PENDING',
+                   trigger_at_ms = $1,
+                   updated_at = CURRENT_TIMESTAMP
+               WHERE id = $2 AND status = 'SENDING' AND is_deleted = 0`,
+              [nextTriggerMs, row.id]
+            );
+          } else {
+            await pool.query(
+              `UPDATE alarm_schedules
+               SET status = 'FAILED', updated_at = CURRENT_TIMESTAMP
+               WHERE id = $1 AND status = 'SENDING' AND is_deleted = 0`,
+              [row.id]
+            );
+          }
         }
       }
     }

@@ -204,10 +204,15 @@ export default function App() {
               </div>
 
               {showBgTip && (
-                <div className="mb-2 px-3 py-2 rounded-lg bg-white border border-[#EBE6DD] text-[11px] text-[#6C655B] leading-relaxed animate-fade-in shrink-0">
-                  탭이나 팝업 창을 닫으면 포그라운드 알람음은 울리지 않습니다. 창을 닫아도 알림을 받으려면{' '}
-                  <strong className="text-[#2D2A26]">웹 푸시 켜기</strong> 또는{' '}
-                  <strong className="text-[#2D2A26]">.ics 캘린더 저장</strong>을 이용해 주세요.
+                <div className="mb-2 px-3 py-2 rounded-lg bg-white border border-[#EBE6DD] text-[11px] text-[#6C655B] leading-relaxed animate-fade-in shrink-0 space-y-1">
+                  <p>
+                    탭이나 팝업 창을 닫으면 포그라운드 알람음은 울리지 않습니다. 창을 닫아도 알림을 받으려면{' '}
+                    <strong className="text-[#2D2A26]">웹 푸시 켜기</strong> 또는{' '}
+                    <strong className="text-[#2D2A26]">.ics 캘린더 저장</strong>을 이용해 주세요.
+                  </p>
+                  <p className="text-[10.5px] text-indigo-700 font-semibold">
+                    Android Chrome에서 알림 소리가 울리지 않으면 Chrome 사이트 설정 → 알림에서 소리 및 진동을 허용해 주세요.
+                  </p>
                 </div>
               )}
 
@@ -241,7 +246,9 @@ export default function App() {
                     localTracks={app.localTracks}
                     sleepSuggestions={app.sleepSuggestions}
                     nextScheduledAlarm={app.nextScheduledAlarm}
+                    pushEnabled={Boolean(app.pushMeta)}
                     onAddAlarm={app.addAlarm}
+                    onUpdateAlarm={app.updateAlarm}
                     onToggleAlarm={app.toggleAlarm}
                     onDeleteAlarm={app.deleteAlarm}
                     onExportIcs={app.exportAlarmIcs}

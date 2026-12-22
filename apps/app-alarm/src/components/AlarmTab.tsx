@@ -1,8 +1,9 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell,
   CalendarPlus,
   Moon,
+  Pencil,
   Trash2,
   Upload,
   Volume2,
@@ -21,6 +22,24 @@ import type { NewAlarmDraft } from '../hooks/useVeraAlarmApp';
 import { SvgAnalogClockDial, SvgProgressBar } from './SvgProgressBar';
 
 const DAY_LABELS = ['일', '월', '화', '수', '목', '금', '토'] as const;
+const DEFAULT_REPEAT_DAYS: readonly number[] = [0, 1, 2, 3, 4, 5, 6];
+
+const REPEAT_PRESETS: ReadonlyArray<{
+  readonly label: string;
+  readonly days: readonly number[];
+}> = [
+  { label: '매일', days: [0, 1, 2, 3, 4, 5, 6] },
+  { label: '평일', days: [1, 2, 3, 4, 5] },
+  { label: '주말', days: [0, 6] },
+  { label: '1회', days: [] },
+];
+
+function isSameDays(a: readonly number[], b: readonly number[]): boolean {
+  if (a.length !== b.length) return false;
+  const sortedA = [...a].sort((x, y) => x - y);
+  const sortedB = [...b].sort((x, y) => x - y);
+  return sortedA.every((val, idx) => val === sortedB[idx]);
+}
 
 const SOUND_LABELS: Record<BuiltinSoundId, string> = {
   chime_bright: '시안 차임벨',
@@ -48,7 +67,9 @@ interface AlarmTabProps {
   readonly localTracks: readonly LocalAudioTrackMeta[];
   readonly sleepSuggestions: readonly SleepCycleSuggestion[];
   readonly nextScheduledAlarm: { alarm: AlarmItem; triggerAtMs: number } | null;
+  readonly pushEnabled: boolean;
   readonly onAddAlarm: (draft: NewAlarmDraft) => Promise<AlarmItem>;
+  readonly onUpdateAlarm: (id: string, draft: NewAlarmDraft) => Promise<AlarmItem | null>;
   readonly onToggleAlarm: (id: string) => Promise<void>;
   readonly onDeleteAlarm: (id: string) => Promise<void>;
   readonly onExportIcs: (alarm: AlarmItem) => void;
@@ -65,7 +86,9 @@ export default function AlarmTab({
   localTracks,
   sleepSuggestions,
   nextScheduledAlarm,
+  pushEnabled,
   onAddAlarm,
+  onUpdateAlarm,
   onToggleAlarm,
   onDeleteAlarm,
   onExportIcs,
@@ -77,7 +100,7 @@ export default function AlarmTab({
   const [hour, setHour] = useState<number>(9);
   const [minute, setMinute] = useState<number>(0);
   const [label, setLabel] = useState<string>('');
-  const [repeatDays, setRepeatDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [repeatDays, setRepeatDays] = useState<number[]>([...DEFAULT_REPEAT_DAYS]);
   const [soundId, setSoundId] = useState<BuiltinSoundId>('chime_bright');
   const [localAudioId, setLocalAudioId] = useState<string | null>(null);
   const [fadeInSeconds, setFadeInSeconds] = useState<0 | 15 | 30 | 60>(15);
@@ -88,10 +111,54 @@ export default function AlarmTab({
   const [snoozeMinutes, setSnoozeMinutes] = useState<1 | 3 | 5 | 10>(5);
   const [maxSnoozeCount, setMaxSnoozeCount] = useState<0 | 1 | 2 | 3 | 5>(3);
   const [wakeCheckMinutes, setWakeCheckMinutes] = useState<0 | 3 | 5>(0);
+  const [editingAlarmId, setEditingAlarmId] = useState<string | null>(null);
   const [showAdvanced, setShowAdvanced] = useState<boolean>(false);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  const resetForm = useCallback(() => {
+    setHour(9);
+    setMinute(0);
+    setLabel('');
+    setRepeatDays([...DEFAULT_REPEAT_DAYS]);
+    setSoundId('chime_bright');
+    setLocalAudioId(null);
+    setFadeInSeconds(15);
+    setVolume(0.85);
+    setTtsEnabled(false);
+    setTtsMessage('');
+    setMissionType('NONE');
+    setSnoozeMinutes(5);
+    setMaxSnoozeCount(3);
+    setWakeCheckMinutes(0);
+    setEditingAlarmId(null);
+  }, []);
+
+  // 수정 중인 알람이 삭제되면 편집 상태를 즉시 해제하고 입력 폼을 기본값으로 초기화한다.
+  useEffect(() => {
+    if (editingAlarmId && !alarms.some((alarm) => alarm.id === editingAlarmId)) {
+      resetForm();
+    }
+  }, [alarms, editingAlarmId, resetForm]);
+
+  const startEditAlarm = (alarm: AlarmItem) => {
+    setEditingAlarmId(alarm.id);
+    setHour(alarm.hour);
+    setMinute(alarm.minute);
+    setLabel(alarm.label);
+    setRepeatDays([...alarm.repeatDays]);
+    setSoundId(alarm.soundId);
+    setLocalAudioId(alarm.localAudioId);
+    setFadeInSeconds(alarm.fadeInSeconds);
+    setVolume(alarm.volume);
+    setTtsEnabled(alarm.ttsEnabled);
+    setTtsMessage(alarm.ttsMessage);
+    setMissionType(alarm.missionType);
+    setSnoozeMinutes(alarm.snoozeMinutes);
+    setMaxSnoozeCount(alarm.maxSnoozeCount);
+    setWakeCheckMinutes(alarm.wakeCheckMinutes);
+  };
 
   const toggleDay = (dayIdx: number) => {
     setRepeatDays((prev) =>
@@ -119,7 +186,7 @@ export default function AlarmTab({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    await onAddAlarm({
+    const draft: NewAlarmDraft = {
       label: label.trim() || `${pad2(hour)}:${pad2(minute)} 알람`,
       hour,
       minute,
@@ -134,7 +201,15 @@ export default function AlarmTab({
       snoozeMinutes,
       maxSnoozeCount,
       wakeCheckMinutes,
-    });
+    };
+
+    if (editingAlarmId) {
+      await onUpdateAlarm(editingAlarmId, draft);
+      resetForm();
+      return;
+    }
+
+    await onAddAlarm(draft);
     setLabel('');
   };
 
@@ -288,25 +363,47 @@ export default function AlarmTab({
               </label>
             </div>
 
-            {/* 7일 요일 반복 버튼 */}
-            <div className="grid grid-cols-7 gap-1">
-              {DAY_LABELS.map((dayName, idx) => {
-                const selected = repeatDays.includes(idx);
-                return (
-                  <button
-                    key={dayName}
-                    type="button"
-                    onClick={() => toggleDay(idx)}
-                    className={`h-7 rounded-md text-[11px] font-bold border transition-colors cursor-pointer touch-manipulation ${
-                      selected
-                        ? 'border-indigo-600 bg-indigo-50 text-indigo-600'
-                        : 'border-[#EBE6DD] bg-[#FAF8F5] text-[#6C655B] hover:text-[#2D2A26]'
-                    }`}
-                  >
-                    {dayName}
-                  </button>
-                );
-              })}
+            {/* 반복 요일 원클릭 프리셋 + 7일 요일 반복 버튼 */}
+            <div className="space-y-1">
+              <div className="grid grid-cols-4 gap-1">
+                {REPEAT_PRESETS.map((preset) => {
+                  const active = isSameDays(repeatDays, preset.days);
+                  return (
+                    <button
+                      key={preset.label}
+                      type="button"
+                      onClick={() => setRepeatDays([...preset.days])}
+                      className={`h-6 rounded-md text-[10.5px] font-bold border transition-colors cursor-pointer touch-manipulation ${
+                        active
+                          ? 'border-indigo-600 bg-indigo-600 text-white'
+                          : 'border-[#EBE6DD] bg-[#FAF8F5] text-[#6C655B] hover:border-indigo-300 hover:text-[#2D2A26]'
+                      }`}
+                    >
+                      {preset.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {DAY_LABELS.map((dayName, idx) => {
+                  const selected = repeatDays.includes(idx);
+                  return (
+                    <button
+                      key={dayName}
+                      type="button"
+                      onClick={() => toggleDay(idx)}
+                      className={`h-7 rounded-md text-[11px] font-bold border transition-colors cursor-pointer touch-manipulation ${
+                        selected
+                          ? 'border-indigo-600 bg-indigo-50 text-indigo-600'
+                          : 'border-[#EBE6DD] bg-[#FAF8F5] text-[#6C655B] hover:text-[#2D2A26]'
+                      }`}
+                    >
+                      {dayName}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
             {/* 1줄 접이식 세부 옵션 요약 바 */}
@@ -523,13 +620,26 @@ export default function AlarmTab({
             )}
 
             {/* 대형 메인 CTA 버튼 (680px 이내 완결) */}
-            <button
-              type="submit"
-              data-screenshot-click="result"
-              className="w-full h-11 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[13.5px] font-bold tracking-tight flex items-center justify-center transition-colors cursor-pointer touch-manipulation active:scale-[0.99]"
-            >
-              + 알람 추가하기
-            </button>
+            <div className={editingAlarmId ? 'grid grid-cols-3 gap-1.5' : ''}>
+              <button
+                type="submit"
+                data-screenshot-click="result"
+                className={`${
+                  editingAlarmId ? 'col-span-2' : 'w-full'
+                } h-11 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[13.5px] font-bold tracking-tight flex items-center justify-center transition-colors cursor-pointer touch-manipulation active:scale-[0.99]`}
+              >
+                {editingAlarmId ? '수정 내용 저장하기' : '+ 알람 추가하기'}
+              </button>
+              {editingAlarmId && (
+                <button
+                  type="button"
+                  onClick={resetForm}
+                  className="col-span-1 h-11 rounded-lg border border-[#EBE6DD] bg-[#FAF8F5] hover:bg-[#EBE6DD]/50 text-[#6C655B] text-[12.5px] font-bold flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
+                >
+                  수정 취소
+                </button>
+              )}
+            </div>
           </form>
         </section>
       </div>
@@ -569,9 +679,24 @@ export default function AlarmTab({
                       {pad2(alarm.hour)}:{pad2(alarm.minute)}
                     </span>
                     <div className="flex flex-col min-w-0">
-                      <span className="text-[12.5px] font-bold text-[#2D2A26] truncate">
-                        {alarm.label}
-                      </span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[12.5px] font-bold text-[#2D2A26] truncate">
+                          {alarm.label}
+                        </span>
+                        {alarm.enabled && (
+                          <span
+                            className={`px-1.5 py-0.5 rounded text-[9.5px] font-bold shrink-0 ${
+                              pushEnabled && alarm.serverScheduleId !== null
+                                ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                : 'bg-amber-50 text-amber-700 border border-amber-200'
+                            }`}
+                          >
+                            {pushEnabled && alarm.serverScheduleId !== null
+                              ? '푸시 예약됨'
+                              : '푸시 미연동'}
+                          </span>
+                        )}
+                      </div>
                       <span className="text-[10.5px] text-[#6C655B] flex flex-wrap items-center gap-1">
                         <span>{formatRepeatDaysLabel(alarm.repeatDays)}</span>
                         {alarm.missionType !== 'NONE' && (
@@ -592,6 +717,19 @@ export default function AlarmTab({
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => startEditAlarm(alarm)}
+                      aria-label="알람 수정"
+                      title="알람 수정"
+                      className={`p-1.5 rounded-md border cursor-pointer ${
+                        editingAlarmId === alarm.id
+                          ? 'border-indigo-600 bg-indigo-50 text-indigo-600'
+                          : 'border-[#EBE6DD] bg-[#FAF8F5] text-[#6C655B] hover:border-indigo-600 hover:text-indigo-600'
+                      }`}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
                     <button
                       type="button"
                       onClick={() => onExportIcs(alarm)}

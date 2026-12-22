@@ -237,3 +237,18 @@ export async function sendAlarmTestPush(
     }
   );
 }
+
+// 서버에 알람 수신/해제/스누즈 확인(ACK)을 전송해 대기 중인 추격 재알림을 중단한다.
+export async function ackAlarmSchedulePush(
+  guestToken: string,
+  clientAlarmId: string
+): Promise<{ acknowledged: boolean; cancelledCount: number }> {
+  return alarmApiFetch<{ acknowledged: boolean; cancelledCount: number }>(
+    '/api/alarm/schedules/ack',
+    guestToken,
+    {
+      method: 'POST',
+      body: JSON.stringify({ clientAlarmId }),
+    }
+  );
+}

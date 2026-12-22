@@ -43,6 +43,7 @@ import {
   stopSpeaking,
   subscribeAlarmWebPush,
   syncScheduleToServer,
+  ackAlarmSchedulePush,
   cancelServerSchedule,
   unsubscribeAlarmWebPush,
   deleteLocalAudioTrack,
@@ -435,28 +436,150 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
 
     ticker.start();
 
-    const swMessageHandler = (event: MessageEvent<{ type?: string; url?: string }>) => {
+    const swMessageHandler = (
+      event: MessageEvent<{
+        type?: string;
+        url?: string;
+        clientAlarmId?: string | null;
+        scheduleId?: number | null;
+        mode?: string | null;
+      }>
+    ) => {
+      if (event.data?.type === 'VERA_ALARM_PUSH_RING') {
+        let ringId =
+          typeof event.data.clientAlarmId === 'string' && event.data.clientAlarmId.trim()
+            ? event.data.clientAlarmId.trim()
+            : null;
+        if (!ringId && event.data.url) {
+          const qIndex = event.data.url.indexOf('?');
+          if (qIndex >= 0) {
+            const parsed = parseAlarmQuery(event.data.url.slice(qIndex));
+            if (parsed?.ringId) ringId = parsed.ringId;
+          }
+        }
+        if (!ringId && event.data.mode === 'WAKE_CHECK') {
+          ringId = `wake-check-${event.data.scheduleId ?? Date.now()}`;
+        }
+        if (!ringId) return;
+
+        const targetAlarm = alarmsRef.current.find((a) => a.id === ringId);
+        if (targetAlarm) {
+          const now = Date.now();
+          const parts = getLocalTimeParts(new Date(now), targetAlarm.timezone || timezone);
+          if (targetAlarm.lastTriggeredMinuteKey === parts.minuteKey) return;
+
+          const nextAlarms = alarmsRef.current.map((a) =>
+            a.id === targetAlarm.id
+              ? {
+                  ...a,
+                  lastTriggeredMinuteKey: parts.minuteKey,
+                  enabled: a.repeatDays.length === 0 ? false : a.enabled,
+                  snoozeUsedCount: 0,
+                  updatedAtMs: now,
+                }
+              : a
+          );
+          alarmsRef.current = nextAlarms;
+          saveAlarms(nextAlarms);
+          setAlarms(nextAlarms);
+          bus.broadcastStateUpdated();
+
+          void triggerRing({
+            kind: 'alarm',
+            id: targetAlarm.id,
+            label: targetAlarm.label,
+            soundId: targetAlarm.soundId,
+            localAudioId: targetAlarm.localAudioId,
+            fadeInSeconds: targetAlarm.fadeInSeconds,
+            volume: targetAlarm.volume,
+            ttsEnabled: targetAlarm.ttsEnabled,
+            ttsMessage: targetAlarm.ttsMessage || `${targetAlarm.label} 알람 시각입니다.`,
+            missionType: targetAlarm.missionType,
+            snoozeMinutes: targetAlarm.snoozeMinutes,
+            maxSnoozeCount: targetAlarm.maxSnoozeCount,
+            snoozeUsedCount: 0,
+            wakeCheckMinutes: targetAlarm.wakeCheckMinutes,
+          });
+          return;
+        }
+
+        void triggerRing({
+          kind: event.data.mode === 'WAKE_CHECK' ? 'wake_check' : 'alarm',
+          id: ringId,
+          label: event.data.mode === 'WAKE_CHECK' ? '기상 재확인 알림' : '예약 알람',
+          soundId: 'chime_bright',
+          localAudioId: null,
+          fadeInSeconds: 0,
+          volume: 0.85,
+          ttsEnabled: false,
+          ttsMessage: '',
+          missionType: 'NONE',
+          snoozeMinutes: 5,
+          maxSnoozeCount: 3,
+          snoozeUsedCount: 0,
+          wakeCheckMinutes: 0,
+        });
+        return;
+      }
+
       if (event.data?.type === 'VERA_NOTIFICATION_NAVIGATE' && event.data.url) {
         const qIndex = event.data.url.indexOf('?');
         if (qIndex >= 0) {
           const parsed = parseAlarmQuery(event.data.url.slice(qIndex));
           if (parsed?.ringId) {
             const targetAlarm = alarmsRef.current.find((a) => a.id === parsed.ringId);
+            if (parsed.action === 'snooze') {
+              void ackAlarmSchedulePush(guestTokenRef.current, parsed.ringId).catch(() => {});
+              if (activeRingRef.current?.id === parsed.ringId) {
+                soundEngine.stopRinging();
+                stopSpeaking();
+                setActiveRing(null);
+                activeRingRef.current = null;
+              }
+              if (targetAlarm) {
+                const snoozeMs = targetAlarm.snoozeMinutes * 60_000;
+                const existing = snoozeTimersRef.current.get(targetAlarm.id);
+                if (existing) clearTimeout(existing);
+                const handle = setTimeout(() => {
+                  snoozeTimersRef.current.delete(targetAlarm.id);
+                  void triggerRing({
+                    kind: 'alarm',
+                    id: targetAlarm.id,
+                    label: targetAlarm.label,
+                    soundId: targetAlarm.soundId,
+                    localAudioId: targetAlarm.localAudioId,
+                    fadeInSeconds: targetAlarm.fadeInSeconds,
+                    volume: targetAlarm.volume,
+                    ttsEnabled: targetAlarm.ttsEnabled,
+                    ttsMessage: targetAlarm.ttsMessage || `${targetAlarm.label} 알람 시각입니다.`,
+                    missionType: targetAlarm.missionType,
+                    snoozeMinutes: targetAlarm.snoozeMinutes,
+                    maxSnoozeCount: targetAlarm.maxSnoozeCount,
+                    snoozeUsedCount: 1,
+                    wakeCheckMinutes: targetAlarm.wakeCheckMinutes,
+                  });
+                }, snoozeMs);
+                snoozeTimersRef.current.set(targetAlarm.id, handle);
+                showToast(`${targetAlarm.label} 알람이 ${targetAlarm.snoozeMinutes}분 뒤 다시 울립니다.`);
+              }
+              return;
+            }
+
             void triggerRing({
-              kind: 'wake_check',
+              kind: targetAlarm ? 'alarm' : 'wake_check',
               id: targetAlarm?.id || parsed.ringId,
-              label: targetAlarm?.label || '예약 알림 확인',
+              label: targetAlarm?.label || parsed.label || '예약 알림 확인',
               soundId: targetAlarm?.soundId || 'chime_bright',
               localAudioId: targetAlarm?.localAudioId || null,
-              fadeInSeconds: 0,
+              fadeInSeconds: targetAlarm?.fadeInSeconds || 0,
               volume: targetAlarm?.volume ?? 0.85,
-              ttsEnabled: false,
-              ttsMessage: '',
+              ttsEnabled: Boolean(targetAlarm?.ttsEnabled),
+              ttsMessage: targetAlarm?.ttsMessage || '',
               missionType: targetAlarm?.missionType || 'NONE',
               snoozeMinutes: targetAlarm?.snoozeMinutes || 5,
               maxSnoozeCount: targetAlarm?.maxSnoozeCount || 3,
               snoozeUsedCount: 0,
-              wakeCheckMinutes: 0,
+              wakeCheckMinutes: targetAlarm?.wakeCheckMinutes || 0,
             });
           }
         }
@@ -486,7 +609,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
         navigator.serviceWorker.removeEventListener('message', swMessageHandler);
       }
     };
-  }, [reloadFromStorage, surface, timezone, triggerRing]);
+  }, [reloadFromStorage, showToast, surface, timezone, triggerRing]);
 
   // Burn-in 1-minute shift interval for Desk Clock tab
   useEffect(() => {
@@ -506,7 +629,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
     return () => document.removeEventListener('fullscreenchange', handleFs);
   }, []);
 
-  // Focus Guard (visibilitychange) + dynamic tab title sync
+  // Focus Guard (visibilitychange) + 탭 복귀 시 최근 3분 이내 누락 알람 캐치업
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const handleVisibility = () => {
@@ -515,11 +638,67 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
       if (document.hidden && rt.status === 'running' && rt.phase === 'focus' && cfg.focusGuardEnabled) {
         setPomoRuntime((prev) => ({ ...prev, tabLeaveCount: prev.tabLeaveCount + 1 }));
         document.title = '⚠️ 집중 세션 이탈! 돌아오세요 - 베라 알람';
+        return;
+      }
+
+      if (!document.hidden) {
+        const now = Date.now();
+        const windowStartMs = now - 180_000;
+        let dirty = false;
+        const nextAlarms = alarmsRef.current.map((alarm) => {
+          if (!alarm.enabled) return alarm;
+          const tz = alarm.timezone || timezone;
+          const candidateTriggerMs = computeNextAlarmTriggerMs(
+            alarm.hour,
+            alarm.minute,
+            alarm.repeatDays,
+            tz,
+            windowStartMs
+          );
+          if (candidateTriggerMs < windowStartMs || candidateTriggerMs > now) return alarm;
+          if (alarm.updatedAtMs > candidateTriggerMs) return alarm;
+
+          const candidateParts = getLocalTimeParts(new Date(candidateTriggerMs), tz);
+          if (alarm.lastTriggeredMinuteKey === candidateParts.minuteKey) return alarm;
+
+          dirty = true;
+          void triggerRing({
+            kind: 'alarm',
+            id: alarm.id,
+            label: alarm.label,
+            soundId: alarm.soundId,
+            localAudioId: alarm.localAudioId,
+            fadeInSeconds: alarm.fadeInSeconds,
+            volume: alarm.volume,
+            ttsEnabled: alarm.ttsEnabled,
+            ttsMessage: alarm.ttsMessage || `${alarm.label} 알람 시각입니다.`,
+            missionType: alarm.missionType,
+            snoozeMinutes: alarm.snoozeMinutes,
+            maxSnoozeCount: alarm.maxSnoozeCount,
+            snoozeUsedCount: 0,
+            wakeCheckMinutes: alarm.wakeCheckMinutes,
+          });
+
+          return {
+            ...alarm,
+            lastTriggeredMinuteKey: candidateParts.minuteKey,
+            enabled: alarm.repeatDays.length === 0 ? false : alarm.enabled,
+            snoozeUsedCount: 0,
+            updatedAtMs: now,
+          };
+        });
+
+        if (dirty) {
+          alarmsRef.current = nextAlarms;
+          saveAlarms(nextAlarms);
+          setAlarms(nextAlarms);
+          syncBusRef.current?.broadcastStateUpdated();
+        }
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, []);
+  }, [timezone, triggerRing]);
 
   // Browser tab title live synchronization
   useEffect(() => {
@@ -551,26 +730,53 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
 
     if (query.ringId) {
       const found = alarmsRef.current.find((a) => a.id === query.ringId);
-      if (query.action === 'snooze' && found) {
-        showToast(`${found.label} 알람이 ${found.snoozeMinutes}분 뒤 다시 울립니다.`);
-      } else {
-        void triggerRing({
-          kind: 'alarm',
-          id: found?.id || query.ringId,
-          label: found?.label || query.label || '예약 알람',
-          soundId: found?.soundId || 'chime_bright',
-          localAudioId: found?.localAudioId || null,
-          fadeInSeconds: found?.fadeInSeconds || 0,
-          volume: found?.volume ?? 0.85,
-          ttsEnabled: Boolean(found?.ttsEnabled),
-          ttsMessage: found?.ttsMessage || '',
-          missionType: found?.missionType || 'NONE',
-          snoozeMinutes: found?.snoozeMinutes || 5,
-          maxSnoozeCount: found?.maxSnoozeCount || 3,
-          snoozeUsedCount: 0,
-          wakeCheckMinutes: found?.wakeCheckMinutes || 0,
-        });
+      if (query.action === 'snooze') {
+        void ackAlarmSchedulePush(guestTokenRef.current, query.ringId).catch(() => {});
+        if (found) {
+          const snoozeMs = found.snoozeMinutes * 60_000;
+          const existing = snoozeTimersRef.current.get(found.id);
+          if (existing) clearTimeout(existing);
+          const handle = setTimeout(() => {
+            snoozeTimersRef.current.delete(found.id);
+            void triggerRing({
+              kind: 'alarm',
+              id: found.id,
+              label: found.label,
+              soundId: found.soundId,
+              localAudioId: found.localAudioId,
+              fadeInSeconds: found.fadeInSeconds,
+              volume: found.volume,
+              ttsEnabled: found.ttsEnabled,
+              ttsMessage: found.ttsMessage || `${found.label} 알람 시각입니다.`,
+              missionType: found.missionType,
+              snoozeMinutes: found.snoozeMinutes,
+              maxSnoozeCount: found.maxSnoozeCount,
+              snoozeUsedCount: 1,
+              wakeCheckMinutes: found.wakeCheckMinutes,
+            });
+          }, snoozeMs);
+          snoozeTimersRef.current.set(found.id, handle);
+          showToast(`${found.label} 알람이 ${found.snoozeMinutes}분 뒤 다시 울립니다.`);
+        }
+        return;
       }
+
+      void triggerRing({
+        kind: 'alarm',
+        id: found?.id || query.ringId,
+        label: found?.label || query.label || '예약 알람',
+        soundId: found?.soundId || 'chime_bright',
+        localAudioId: found?.localAudioId || null,
+        fadeInSeconds: found?.fadeInSeconds || 0,
+        volume: found?.volume ?? 0.85,
+        ttsEnabled: Boolean(found?.ttsEnabled),
+        ttsMessage: found?.ttsMessage || '',
+        missionType: found?.missionType || 'NONE',
+        snoozeMinutes: found?.snoozeMinutes || 5,
+        maxSnoozeCount: found?.maxSnoozeCount || 3,
+        snoozeUsedCount: 0,
+        wakeCheckMinutes: found?.wakeCheckMinutes || 0,
+      });
       return;
     }
 
@@ -646,37 +852,78 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
     [showToast]
   );
 
-  const syncAlarmToServerIfSubscribed = useCallback(async (alarm: AlarmItem): Promise<number | null> => {
-    const meta = pushMetaRef.current;
-    if (!meta) return alarm.serverScheduleId;
+  const syncAlarmToServerIfSubscribed = useCallback(
+    async (alarm: AlarmItem): Promise<number | null> => {
+      const meta = pushMetaRef.current;
+      if (!meta) return null;
 
-    try {
-      if (!alarm.enabled) {
-        if (alarm.serverScheduleId) {
-          await cancelServerSchedule(guestTokenRef.current, alarm.serverScheduleId);
+      try {
+        if (!alarm.enabled) {
+          if (alarm.serverScheduleId) {
+            await cancelServerSchedule(guestTokenRef.current, alarm.serverScheduleId);
+          }
+          return null;
         }
+        const triggerAtMs = computeNextAlarmTriggerMs(alarm.hour, alarm.minute, alarm.repeatDays, alarm.timezone);
+        const localHhmm = `${String(alarm.hour).padStart(2, '0')}:${String(alarm.minute).padStart(2, '0')}`;
+        const scheduleId = await syncScheduleToServer(guestTokenRef.current, {
+          subscriptionId: meta.subscriptionId,
+          clientAlarmId: alarm.id,
+          label: alarm.label,
+          mode: 'ALARM',
+          triggerAtMs,
+          localHhmm,
+          repeatDays: [...alarm.repeatDays],
+          timezone: alarm.timezone,
+          missionType: alarm.missionType,
+          ttsEnabled: alarm.ttsEnabled,
+          isActive: alarm.enabled,
+        });
+        return scheduleId;
+      } catch (err) {
+        showToast(
+          err instanceof Error
+            ? `서버 푸시 동기화 실패: ${err.message}`
+            : '서버 알람 스케줄 동기화에 실패했습니다.'
+        );
         return null;
       }
-      const triggerAtMs = computeNextAlarmTriggerMs(alarm.hour, alarm.minute, alarm.repeatDays, alarm.timezone);
-      const localHhmm = `${String(alarm.hour).padStart(2, '0')}:${String(alarm.minute).padStart(2, '0')}`;
-      const scheduleId = await syncScheduleToServer(guestTokenRef.current, {
-        subscriptionId: meta.subscriptionId,
-        clientAlarmId: alarm.id,
-        label: alarm.label,
-        mode: 'ALARM',
-        triggerAtMs,
-        localHhmm,
-        repeatDays: [...alarm.repeatDays],
-        timezone: alarm.timezone,
-        missionType: alarm.missionType,
-        ttsEnabled: alarm.ttsEnabled,
-        isActive: alarm.enabled,
+    },
+    [showToast]
+  );
+
+  // 마운트 시 푸시 구독 상태라면 serverScheduleId가 없는 활성 알람을 순차 자동 재동기화한다.
+  useEffect(() => {
+    if (!pushMetaRef.current) return;
+    const unsynced = alarmsRef.current.filter((a) => a.enabled && a.serverScheduleId === null);
+    if (unsynced.length === 0) return;
+
+    let cancelled = false;
+    void (async () => {
+      const syncedMap = new Map<string, number>();
+      for (const alarm of unsynced) {
+        if (cancelled) return;
+        const scheduleId = await syncAlarmToServerIfSubscribed(alarm);
+        if (cancelled) return;
+        if (scheduleId !== null) {
+          syncedMap.set(alarm.id, scheduleId);
+        }
+      }
+      if (syncedMap.size === 0 || cancelled) return;
+      const nextAlarms = alarmsRef.current.map((a) => {
+        const mappedId = syncedMap.get(a.id);
+        return mappedId !== undefined ? { ...a, serverScheduleId: mappedId } : a;
       });
-      return scheduleId;
-    } catch {
-      return alarm.serverScheduleId;
-    }
-  }, []);
+      alarmsRef.current = nextAlarms;
+      saveAlarms(nextAlarms);
+      setAlarms(nextAlarms);
+      syncBusRef.current?.broadcastStateUpdated();
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [syncAlarmToServerIfSubscribed]);
 
   const addAlarm = useCallback(
     async (draft: NewAlarmDraft) => {
@@ -708,15 +955,67 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
       };
 
       const serverScheduleId = await syncAlarmToServerIfSubscribed(item);
-      const savedItem = serverScheduleId ? { ...item, serverScheduleId } : item;
+      const savedItem = serverScheduleId !== null ? { ...item, serverScheduleId } : item;
       const next = [savedItem, ...alarmsRef.current];
+      alarmsRef.current = next;
       saveAlarms(next);
       setAlarms(next);
       syncBusRef.current?.broadcastStateUpdated();
-      showToast(`알람이 저장되었습니다 (${String(savedItem.hour).padStart(2, '0')}:${String(savedItem.minute).padStart(2, '0')})`);
+      if (!pushMetaRef.current || savedItem.serverScheduleId !== null) {
+        showToast(`알람이 저장되었습니다 (${String(savedItem.hour).padStart(2, '0')}:${String(savedItem.minute).padStart(2, '0')})`);
+      }
       return savedItem;
     },
     [showToast, syncAlarmToServerIfSubscribed, timezone]
+  );
+
+  const updateAlarm = useCallback(
+    async (id: string, draft: NewAlarmDraft): Promise<AlarmItem | null> => {
+      const target = alarmsRef.current.find((a) => a.id === id);
+      if (!target) return null;
+
+      const now = Date.now();
+      const updatedCandidate: AlarmItem = {
+        ...target,
+        label: sanitizeText(draft.label || '새 알람', 80) || '새 알람',
+        hour: clampNumber(Math.floor(draft.hour), 0, 23),
+        minute: clampNumber(Math.floor(draft.minute), 0, 59),
+        repeatDays: [...new Set(draft.repeatDays)].filter((d) => d >= 0 && d <= 6).sort((a, b) => a - b),
+        soundId: draft.soundId,
+        localAudioId: draft.localAudioId,
+        fadeInSeconds: draft.fadeInSeconds,
+        volume: clampNumber(draft.volume, 0.1, 1),
+        ttsEnabled: draft.ttsEnabled,
+        ttsMessage: sanitizeText(draft.ttsMessage || '', 140),
+        missionType: draft.missionType,
+        snoozeMinutes: draft.snoozeMinutes,
+        maxSnoozeCount: draft.maxSnoozeCount,
+        snoozeUsedCount: 0,
+        wakeCheckMinutes: draft.wakeCheckMinutes,
+        lastTriggeredMinuteKey: null,
+        updatedAtMs: now,
+      };
+
+      const nextScheduleId = await syncAlarmToServerIfSubscribed(updatedCandidate);
+      const finalAlarm: AlarmItem = {
+        ...updatedCandidate,
+        serverScheduleId: nextScheduleId,
+      };
+
+      const next = alarmsRef.current.map((a) => (a.id === id ? finalAlarm : a));
+      alarmsRef.current = next;
+      saveAlarms(next);
+      setAlarms(next);
+      syncBusRef.current?.broadcastStateUpdated();
+
+      if (!pushMetaRef.current || !finalAlarm.enabled || finalAlarm.serverScheduleId !== null) {
+        showToast(
+          `알람이 수정되었습니다 (${String(finalAlarm.hour).padStart(2, '0')}:${String(finalAlarm.minute).padStart(2, '0')})`
+        );
+      }
+      return finalAlarm;
+    },
+    [showToast, syncAlarmToServerIfSubscribed]
   );
 
   const toggleAlarm = useCallback(
@@ -732,6 +1031,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
       const nextScheduleId = await syncAlarmToServerIfSubscribed(toggled);
       const finalAlarm: AlarmItem = { ...toggled, serverScheduleId: nextScheduleId };
       const next = alarmsRef.current.map((a) => (a.id === id ? finalAlarm : a));
+      alarmsRef.current = next;
       saveAlarms(next);
       setAlarms(next);
       syncBusRef.current?.broadcastStateUpdated();
@@ -745,6 +1045,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
       await cancelServerSchedule(guestTokenRef.current, target.serverScheduleId).catch(() => {});
     }
     const next = alarmsRef.current.filter((a) => a.id !== id);
+    alarmsRef.current = next;
     saveAlarms(next);
     setAlarms(next);
     syncBusRef.current?.broadcastStateUpdated();
@@ -810,6 +1111,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
     setActiveRing(null);
     activeRingRef.current = null;
     if (current) {
+      void ackAlarmSchedulePush(guestTokenRef.current, current.id).catch(() => {});
       syncBusRef.current?.broadcastDismissed(current.id);
       if (current.wakeCheckMinutes === 3 || current.wakeCheckMinutes === 5) {
         const delayMin: 3 | 5 = current.wakeCheckMinutes;
@@ -849,6 +1151,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
     activeRingRef.current = null;
     if (!current) return;
 
+    void ackAlarmSchedulePush(guestTokenRef.current, current.id).catch(() => {});
     syncBusRef.current?.broadcastSnoozed(current.id);
     const used = current.snoozeUsedCount + 1;
     const snoozeMs = current.snoozeMinutes * 60_000;
@@ -1201,6 +1504,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
           const nextAlarms = alarmsRef.current.map((a) =>
             a.id === alarm.id ? { ...a, serverScheduleId: schedId } : a
           );
+          alarmsRef.current = nextAlarms;
           saveAlarms(nextAlarms);
           setAlarms(nextAlarms);
         }
@@ -1218,6 +1522,13 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
     try {
       await unsubscribeAlarmWebPush(guestTokenRef.current);
       setPushMeta(null);
+      const cleared = alarmsRef.current.map((a) =>
+        a.serverScheduleId !== null ? { ...a, serverScheduleId: null } : a
+      );
+      alarmsRef.current = cleared;
+      saveAlarms(cleared);
+      setAlarms(cleared);
+      syncBusRef.current?.broadcastStateUpdated();
       showToast('백그라운드 웹 푸시 알림이 해제되었습니다.');
     } finally {
       setPushBusy(false);
@@ -1315,6 +1626,7 @@ export function useVeraAlarmApp(surface: SurfaceRole) {
     nextScheduledAlarm,
     testAudioAndUnlock,
     addAlarm,
+    updateAlarm,
     toggleAlarm,
     deleteAlarm,
     exportAlarmIcs,
