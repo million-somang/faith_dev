@@ -193,10 +193,14 @@ export interface SteelFrontGameControls {
 }
 
 export function useSteelFrontGame(
-  onAudioEvent?: (event: SimulationAudioEvent) => void
+  onAudioEvent?: (event: SimulationAudioEvent) => void,
+  isBattleActive = false
 ): SteelFrontGameControls {
   const { user, isLoading: isAuthLoading } = useAuth();
   const { sendToPortal } = usePortalMessenger();
+
+  const isBattleActiveRef = useRef<boolean>(isBattleActive);
+  isBattleActiveRef.current = isBattleActive;
 
   const [meta, setMeta] = useState<PersistentMetaState>(() =>
     normalizeMetaState(safeStorage.get<unknown>(META_STORAGE_KEY, DEFAULT_META_STATE))
@@ -398,9 +402,17 @@ export function useSteelFrontGame(
     updateMeta,
   ]);
 
-  // requestAnimationFrame simulation loop
+  // Start 5.0s prep countdown immediately when battle becomes active from ready state
   useEffect(() => {
-    if (gameState.status !== 'playing') return;
+    if (!isBattleActive) return;
+    setGameState((prev) =>
+      prev.status === 'ready' ? setGameStatus(prev, 'playing') : prev
+    );
+  }, [isBattleActive]);
+
+  // requestAnimationFrame simulation loop (paused outside active battle)
+  useEffect(() => {
+    if (!isBattleActive || gameState.status !== 'playing') return;
 
     let rafId = 0;
     let lastTime = performance.now();
@@ -410,7 +422,7 @@ export function useSteelFrontGame(
       lastTime = now;
 
       setGameState((prev) => {
-        if (prev.status !== 'playing') return prev;
+        if (!isBattleActiveRef.current || prev.status !== 'playing') return prev;
         return stepSimulation(prev, dtSec, metaRef.current.outpost, (ev) => {
           onAudioEventRef.current?.(ev);
         });
@@ -423,7 +435,7 @@ export function useSteelFrontGame(
     return () => {
       window.cancelAnimationFrame(rafId);
     };
-  }, [gameState.status]);
+  }, [gameState.status, isBattleActive]);
 
   const applyAction = useCallback(
     (res: SimulationActionResult): boolean => {
@@ -438,7 +450,9 @@ export function useSteelFrontGame(
   );
 
   const startWave = useCallback((): boolean => {
-    const res = startNextWave(gameStateRef.current);
+    const res = startNextWave(gameStateRef.current, (ev) => {
+      onAudioEventRef.current?.(ev);
+    });
     if (res.ok) {
       setGameState(res.state);
       return true;
@@ -466,13 +480,18 @@ export function useSteelFrontGame(
     submittedRunIdRef.current = null;
     victoryRecordedRunIdRef.current = null;
     setScoreSubmitStatus('idle');
-    setGameState(createInitialGameState(targetMap, metaRef.current.outpost));
+    const initial = createInitialGameState(targetMap, metaRef.current.outpost);
+    setGameState(isBattleActiveRef.current ? setGameStatus(initial, 'playing') : initial);
   }, []);
 
   const continueEndless = useCallback((): boolean => {
     submittedRunIdRef.current = null;
     setScoreSubmitStatus('idle');
-    return applyAction(continueEndlessMode(gameStateRef.current));
+    return applyAction(
+      continueEndlessMode(gameStateRef.current, (ev) => {
+        onAudioEventRef.current?.(ev);
+      })
+    );
   }, [applyAction]);
 
   const deployUnit = useCallback(

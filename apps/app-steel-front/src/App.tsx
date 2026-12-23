@@ -71,8 +71,15 @@ function SteelFrontAppInner() {
   const [dragPlacement, setDragPlacement] = useState<DragPlacementState | null>(null);
   const [isResultModalDismissed, setIsResultModalDismissed] = useState<boolean>(false);
 
+  const isBattleActive = screenMode === 'battle' && !isSplashVisible;
   const audio = useSteelFrontAudio();
-  const game = useSteelFrontGame(audio.playSimulationEvent);
+  const game = useSteelFrontGame(audio.playSimulationEvent, isBattleActive);
+
+  useEffect(() => {
+    audio.setBgmActive(
+      screenMode === 'battle' && !isSplashVisible && game.gameState.status === 'playing'
+    );
+  }, [audio, game.gameState.status, isSplashVisible, screenMode]);
 
   const { setMuted } = audio;
   const initialMetaMuted = game.meta.isMuted;
@@ -209,13 +216,6 @@ function SteelFrontAppInner() {
     [game]
   );
 
-  const handleStartWave = useCallback(() => {
-    const ok = game.startWave();
-    if (ok) {
-      audio.playWaveStart();
-    }
-  }, [audio, game]);
-
   const handleRepairUnit = useCallback(
     (instanceId: string) => {
       if (game.repairPlacedUnit(instanceId)) {
@@ -306,15 +306,7 @@ function SteelFrontAppInner() {
         game.activateEmergency();
       } else if (e.code === 'Space') {
         e.preventDefault();
-        if (
-          !game.gameState.waveActive &&
-          game.gameState.status !== 'victory' &&
-          game.gameState.status !== 'defeat'
-        ) {
-          handleStartWave();
-        } else {
-          game.togglePause();
-        }
+        game.togglePause();
       }
     };
 
@@ -326,7 +318,6 @@ function SteelFrontAppInner() {
     game,
     handleSelectDeployUnit,
     handleSelectSupport,
-    handleStartWave,
     handleToggleMute,
     screenMode,
     selectedDeployUnitId,
@@ -397,7 +388,6 @@ function SteelFrontAppInner() {
             gameState={game.gameState}
             isMuted={audio.isMuted}
             onReturnLobby={handleReturnLobby}
-            onStartWave={handleStartWave}
             onTogglePause={game.togglePause}
             onToggleSpeed={game.toggleSpeed}
             onEmergencyRecovery={game.activateEmergency}

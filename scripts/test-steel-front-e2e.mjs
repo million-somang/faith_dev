@@ -93,7 +93,10 @@ function killProcessTree(child) {
 async function setupInterception(page, { abortAssets = false } = {}) {
   const consoleErrors = [];
   const pageErrors = [];
+  const httpErrors = [];
   const assetStatuses = new Map();
+  const audioStatuses = [];
+  let bgmJson = null;
 
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
@@ -107,11 +110,25 @@ async function setupInterception(page, { abortAssets = false } = {}) {
   page.on('pageerror', (err) => {
     pageErrors.push(String(err));
   });
-  page.on('response', (res) => {
+  page.on('response', async (res) => {
     const url = res.url();
+    const status = res.status();
+    if (status >= 400) {
+      httpErrors.push({ url, status });
+    }
     if (url.includes('/app/steel-front/assets/') && url.endsWith('.png')) {
       const key = path.basename(url, '.png');
-      assetStatuses.set(key, res.status());
+      assetStatuses.set(key, status);
+    }
+    if (url.includes('/audio/')) {
+      audioStatuses.push({ url, status });
+      if (url.endsWith('/audio/bgm.json') && status === 200) {
+        try {
+          bgmJson = await res.json();
+        } catch {
+          // ignore parse error here; asserted downstream
+        }
+      }
     }
   });
 
@@ -153,7 +170,7 @@ async function setupInterception(page, { abortAssets = false } = {}) {
     req.continue();
   });
 
-  return { consoleErrors, pageErrors, assetStatuses };
+  return { consoleErrors, pageErrors, httpErrors, assetStatuses, audioStatuses, getBgmJson: () => bgmJson };
 }
 
 async function measureBattleViewport(page) {
@@ -277,7 +294,7 @@ async function main() {
       const context = await browser.createBrowserContext();
       const page = await context.newPage();
       await page.setViewport({ width: 450, height: 850, isMobile: true, hasTouch: true });
-      const { consoleErrors, pageErrors } = await setupInterception(page);
+      const { consoleErrors, pageErrors, httpErrors } = await setupInterception(page);
 
       const navStart = Date.now();
       await page.goto(BASE_URL, { waitUntil: 'domcontentloaded' });
@@ -320,6 +337,7 @@ async function main() {
       await page.waitForSelector('nav[aria-label="주요 메뉴"]', { timeout: 3000 });
       assert.deepEqual(consoleErrors, [], `Console errors during splash: ${consoleErrors.join('; ')}`);
       assert.deepEqual(pageErrors, [], `Page errors during splash: ${pageErrors.join('; ')}`);
+      assert.deepEqual(httpErrors, [], `HTTP >=400 errors during splash: ${JSON.stringify(httpErrors)}`);
       report.splash = { ...splashMetrics, midProgress, elapsedMs };
       await context.close();
     }
@@ -332,7 +350,8 @@ async function main() {
       const context = await browser.createBrowserContext();
       const page = await context.newPage();
       await page.setViewport({ width: 450, height: 850, isMobile: true, hasTouch: true });
-      const { consoleErrors, pageErrors, assetStatuses } = await setupInterception(page);
+      const { consoleErrors, pageErrors, httpErrors, assetStatuses, audioStatuses, getBgmJson } =
+        await setupInterception(page);
 
       await page.goto(`${BASE_URL}?quick=1`, { waitUntil: 'networkidle0' });
       await page.waitForSelector('nav[aria-label="주요 메뉴"]', { timeout: 5000 });
@@ -445,16 +464,137 @@ async function main() {
       assert.ok(battleSelectors.resultClickCount >= 1);
       assert.ok(battleSelectors.resultPointCount >= 1);
 
-      // Mobile 450x850 zero-scroll & aspect-[3/4] check
+      // Verify bgm.json loaded cleanly with HTTP 200 and track: null, zero /audio/ 404s
+      const bgmFetchCheck = await page.evaluate(async () => {
+        const r = await fetch('/app/steel-front/audio/bgm.json');
+        return { status: r.status, body: await r.json() };
+      });
+      assert.equal(bgmFetchCheck.status, 200, 'bgm.json must return HTTP 200');
+      assert.deepEqual(bgmFetchCheck.body, { track: null, volume: 0.35 });
+      const loadedBgm = getBgmJson();
+      if (loadedBgm !== null) {
+        assert.equal(loadedBgm.track, null);
+      }
+      assert.equal(
+        audioStatuses.filter((a) => a.status >= 400).length,
+        0,
+        `Unexpected /audio/ HTTP >= 400: ${JSON.stringify(audioStatuses)}`
+      );
+
+      // Verify Wave 1 HUD badge, countdown, countdown chip, and removal of [웨이브 시작] button
+      const initialHudCheck = await page.evaluate(() => {
+        const waveBadge = document.querySelector('[data-testid="hud-wave-badge"]')?.textContent ?? '';
+        const countdownEl = document.querySelector('[data-testid="hud-wave-countdown"]');
+        const chipEl = document.querySelector('[data-testid="wave-countdown-chip"]');
+        const hasManualWaveBtn = Array.from(document.querySelectorAll('button')).some((b) =>
+          b.textContent?.includes('웨이브 시작')
+        );
+        const canvas = document.querySelector('canvas[aria-label="6×8 전술 전장 캔버스"]');
+        return {
+          waveBadge,
+          countdownText: countdownEl?.textContent ?? '',
+          chipText: chipEl?.textContent ?? '',
+          hasManualWaveBtn,
+          placingAttr: canvas?.getAttribute('data-placing-unit'),
+        };
+      });
+      assert.ok(initialHudCheck.waveBadge.includes('Wave 1'), `Expected Wave 1 badge, got "${initialHudCheck.waveBadge}"`);
+      assert.ok(initialHudCheck.countdownText.includes('s'), `Expected countdown text, got "${initialHudCheck.countdownText}"`);
+      assert.ok(
+        initialHudCheck.chipText.includes('Wave 1 시작까지') && initialHudCheck.chipText.includes('유닛을 배치하세요'),
+        `Expected Wave 1 countdown chip, got "${initialHudCheck.chipText}"`
+      );
+      assert.equal(initialHudCheck.hasManualWaveBtn, false, '[웨이브 시작] button must be removed');
+      assert.equal(initialHudCheck.placingAttr, 'false', 'Canvas data-placing-unit must start as false');
+
+      // Mobile 450x850 zero-scroll & single-row HUD fit check during countdown
       const mobileMetrics = await measureBattleViewport(page);
       assertBattleZeroScroll(mobileMetrics, 'Mobile 450x850');
+
+      // Verify Space key toggles pause/resume only (does NOT skip countdown into active wave)
+      await page.keyboard.press('Space');
+      await page.waitForFunction(
+        () => document.querySelector('[data-screenshot-click="result"]')?.textContent?.includes('재개'),
+        { timeout: 2000 }
+      );
+      const pausedChipText = await page.$eval('[data-testid="wave-countdown-chip"]', (el) => el.textContent ?? '');
+      await sleep(350);
+      const afterPauseCheck = await page.evaluate(() => ({
+        chipText: document.querySelector('[data-testid="wave-countdown-chip"]')?.textContent ?? '',
+        hasWaveBanner: Boolean(document.querySelector('[data-testid="wave-start-banner"]')),
+      }));
+      assert.equal(afterPauseCheck.chipText, pausedChipText, 'Paused state must freeze wave countdown');
+      assert.equal(afterPauseCheck.hasWaveBanner, false, 'Space pause must not trigger wave-start-banner');
+
+      await page.keyboard.press('Space');
+      await page.waitForFunction(
+        () => {
+          const txt = document.querySelector('[data-screenshot-click="result"]')?.textContent ?? '';
+          return txt.includes('정지') || txt.includes('일시정지');
+        },
+        { timeout: 2000 }
+      );
+      const hasBannerAfterResume = await page.evaluate(() =>
+        Boolean(document.querySelector('[data-testid="wave-start-banner"]'))
+      );
+      assert.equal(hasBannerAfterResume, false, 'Space resume must not skip countdown into active wave');
 
       // Initial starting coins = 150G
       const initialCoins = await page.$eval('[data-testid="hud-coins"]', (el) => el.textContent?.trim());
       assert.equal(initialCoins, '150G', `Expected initial coins 150G, got ${initialCoins}`);
 
-      // 2-tap placement: slot 1 (alpha-squad, 100G) -> tile (2, 2)
+      // Measure emerald pixel baseline on empty deploy tile (2, 2) while !isPlacingUnit
+      const idleEmeraldPixels = await page.evaluate(() => {
+        const canvas = document.querySelector('canvas[aria-label="6×8 전술 전장 캔버스"]');
+        const ctx = canvas?.getContext('2d');
+        if (!ctx || !canvas) return -1;
+        const cellW = Math.floor(canvas.width / 6);
+        const cellH = Math.floor(canvas.height / 8);
+        const data = ctx.getImageData(2 * cellW, 2 * cellH, cellW, cellH).data;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          if (g >= 120 && b >= 80 && g - r >= 55 && b - r >= 30 && g > b) {
+            count += 1;
+          }
+        }
+        return count;
+      });
+
+      // 2-tap placement: select slot 1 (alpha-squad, 100G) -> verify data-placing-unit="true" & emerald highlight/arrow pixels -> tile (2, 2)
       await page.click('[data-screenshot-click="action"]');
+      await page.waitForFunction(
+        () => document.querySelector('canvas[aria-label="6×8 전술 전장 캔버스"]')?.getAttribute('data-placing-unit') === 'true',
+        { timeout: 2000 }
+      );
+      await page.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      );
+      const placingEmeraldPixels = await page.evaluate(() => {
+        const canvas = document.querySelector('canvas[aria-label="6×8 전술 전장 캔버스"]');
+        const ctx = canvas?.getContext('2d');
+        if (!ctx || !canvas) return 0;
+        const cellW = Math.floor(canvas.width / 6);
+        const cellH = Math.floor(canvas.height / 8);
+        const data = ctx.getImageData(2 * cellW, 2 * cellH, cellW, cellH).data;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const r = data[i];
+          const g = data[i + 1];
+          const b = data[i + 2];
+          if (g >= 120 && b >= 80 && g - r >= 55 && b - r >= 30 && g > b) {
+            count += 1;
+          }
+        }
+        return count;
+      });
+      assert.ok(
+        placingEmeraldPixels > idleEmeraldPixels + 150,
+        `Expected vivid emerald placement highlight/arrow pixels on tile (2,2) when placing (idle=${idleEmeraldPixels}, placing=${placingEmeraldPixels})`
+      );
+
       const canvasRect = await page.$eval('canvas[aria-label="6×8 전술 전장 캔버스"]', (c) => {
         const r = c.getBoundingClientRect();
         return { left: r.left, top: r.top, width: r.width, height: r.height };
@@ -531,9 +671,15 @@ async function main() {
         { timeout: 3000 }
       );
 
-      // Start Wave 1 + toggle 2x speed -> observe enemy counter-attack damaging unit at (2, 2)
+      // Wait for automatic Wave 1 countdown completion -> Wave 1 banner appears, then toggle 2x speed
+      await page.waitForFunction(
+        () => {
+          const banner = document.querySelector('[data-testid="wave-start-banner"]');
+          return Boolean(banner && banner.textContent?.includes('Wave 1'));
+        },
+        { timeout: 8000 }
+      );
       await page.click('button[aria-label="배속 전환"]');
-      await page.click('[data-screenshot-click="result"]');
 
       // Select unit at (2, 2) and wait until counter-attack reduces HP below 210 and funds >= repair cost
       await page.mouse.click(tile22X, tile22Y);
@@ -607,10 +753,14 @@ async function main() {
 
       assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join('; ')}`);
       assert.deepEqual(pageErrors, [], `Page errors: ${pageErrors.join('; ')}`);
+      assert.deepEqual(httpErrors, [], `HTTP >=400 errors: ${JSON.stringify(httpErrors)}`);
 
       report.mobileLobbyAndBattle = {
         assetsVerifiedCount: fetchedAssetChecks.length,
         assetStatusesRecorded: assetStatuses.size,
+        bgmStatus: bgmFetchCheck.status,
+        idleEmeraldPixels,
+        placingEmeraldPixels,
         mobileMetrics,
         mobilePostUpgrade,
         repairVerified: { preRepairFunds, repairCost, postRepairFunds },
@@ -625,7 +775,7 @@ async function main() {
       const context = await browser.createBrowserContext();
       const page = await context.newPage();
       await page.setViewport({ width: 1280, height: 800, isMobile: false, hasTouch: false });
-      const { consoleErrors, pageErrors } = await setupInterception(page);
+      const { consoleErrors, pageErrors, httpErrors } = await setupInterception(page);
 
       await page.goto(`${BASE_URL}?quick=1`, { waitUntil: 'networkidle0' });
       await page.waitForSelector('[data-screenshot-click="action"]', { timeout: 5000 });
@@ -657,6 +807,7 @@ async function main() {
 
       assert.deepEqual(consoleErrors, [], `Desktop console errors: ${consoleErrors.join('; ')}`);
       assert.deepEqual(pageErrors, [], `Desktop page errors: ${pageErrors.join('; ')}`);
+      assert.deepEqual(httpErrors, [], `Desktop HTTP >=400 errors: ${JSON.stringify(httpErrors)}`);
       report.desktopBattle = { desktopInitial, desktopWithInspector };
       await context.close();
     }
@@ -668,7 +819,7 @@ async function main() {
       const context = await browser.createBrowserContext();
       const page = await context.newPage();
       await page.setViewport({ width: 450, height: 850, isMobile: true, hasTouch: true });
-      const { consoleErrors, pageErrors } = await setupInterception(page);
+      const { consoleErrors, pageErrors, httpErrors } = await setupInterception(page);
 
       // Pre-seed Outpost meta via localStorage so W1->W4 clears swiftly with Siege Mortar
       await page.evaluateOnNewDocument(() => {
@@ -717,12 +868,12 @@ async function main() {
       );
       await page.click('button[aria-label="배속 전환"]');
 
-      // Advance waves W1 -> W5; reinforce with Rail Valkyrie at (2, 4) once affordable
+      // Auto-progress waves W1 -> W5; reinforce with Rail Valkyrie at (2, 4) once affordable
       let reinforced = false;
       const bossWaitStart = Date.now();
       let bossTopBarFound = false;
 
-      while (Date.now() - bossWaitStart < 60000) {
+      while (Date.now() - bossWaitStart < 75000) {
         const hasBossBar = await page.$('[data-testid="boss-top-bar"]');
         if (hasBossBar) {
           bossTopBarFound = true;
@@ -747,12 +898,6 @@ async function main() {
           }
         }
 
-        await page.evaluate(() => {
-          const btn = document.querySelector('[data-screenshot-click="result"]');
-          if (btn && (btn.textContent?.includes('시작') || btn.textContent?.includes('웨이브 시작'))) {
-            btn.click();
-          }
-        });
         await sleep(250);
       }
 
@@ -777,6 +922,7 @@ async function main() {
 
       assert.deepEqual(consoleErrors, [], `Console errors in boss test: ${consoleErrors.join('; ')}`);
       assert.deepEqual(pageErrors, [], `Page errors in boss test: ${pageErrors.join('; ')}`);
+      assert.deepEqual(httpErrors, [], `HTTP >=400 errors in boss test: ${JSON.stringify(httpErrors)}`);
       report.bossWave = { bossInfo, mobileWithBossBar };
       await context.close();
     }
@@ -788,7 +934,7 @@ async function main() {
       const context = await browser.createBrowserContext();
       const page = await context.newPage();
       await page.setViewport({ width: 450, height: 850, isMobile: true, hasTouch: true });
-      const { consoleErrors, pageErrors } = await setupInterception(page, { abortAssets: true });
+      const { consoleErrors, pageErrors, httpErrors } = await setupInterception(page, { abortAssets: true });
 
       await page.goto(`${BASE_URL}?quick=1`, { waitUntil: 'domcontentloaded' });
       await page.waitForSelector('[data-screenshot-click="action"]', { timeout: 5000 });
@@ -814,6 +960,7 @@ async function main() {
       );
       assert.deepEqual(consoleErrors, [], `Console errors during vector fallback: ${consoleErrors.join('; ')}`);
       assert.deepEqual(pageErrors, [], `Page errors during vector fallback: ${pageErrors.join('; ')}`);
+      assert.deepEqual(httpErrors, [], `HTTP >=400 errors during vector fallback: ${JSON.stringify(httpErrors)}`);
       report.vectorFallback = { canvasNonEmptyPixels, pageErrors: pageErrors.length };
       await context.close();
     }

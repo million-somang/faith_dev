@@ -147,6 +147,8 @@ export interface BattlefieldRenderOptions {
   readonly placementGhost: PlacementGhostPreview | null;
   readonly airstrikePreview: AirstrikeLinePreview | null;
   readonly pointTargetPreview: PointTargetPreview | null;
+  readonly isPlacingUnit?: boolean;
+  readonly animTimeSec?: number;
 }
 
 function drawRoundedRect(
@@ -881,6 +883,12 @@ export function renderBattlefieldCanvas(
   const mapDef = getMapDefinition(state.mapId);
   const palette = BIOME_PALETTES[state.biome];
   const hasBgImg = getSteelFrontAsset(getBiomeAssetKey(state.biome)) !== null;
+  const isPlacing = options.isPlacingUnit === true;
+  const animTime =
+    typeof options.animTimeSec === 'number' && Number.isFinite(options.animTimeSec)
+      ? options.animTimeSec
+      : state.simTimeSec;
+  const occupiedSet = new Set(state.units.map((u) => `${u.col},${u.row}`));
 
   ctx.save();
 
@@ -937,22 +945,97 @@ export function renderBattlefieldCanvas(
           }
           ctx.restore();
         }
+
+        if (isPlacing) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(30, 27, 24, 0.14)';
+          ctx.fillRect(tx, ty, cellW, cellH);
+          ctx.restore();
+        }
       } else if (kind === 'deploy') {
-        ctx.save();
-        if (hasBgImg) {
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
-          ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
-          ctx.lineWidth = 1.5;
-          ctx.setLineDash([4, 4]);
-        } else {
+        const isOccupied = occupiedSet.has(`${col},${row}`);
+        if (!hasBgImg && (!isPlacing || isOccupied)) {
+          ctx.save();
           ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
           ctx.strokeStyle = palette.deployBorder;
           ctx.lineWidth = 1.5;
+          drawRoundedRect(ctx, tx + pad, ty + pad, cellW - pad * 2, cellH - pad * 2, 8);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
         }
-        drawRoundedRect(ctx, tx + pad, ty + pad, cellW - pad * 2, cellH - pad * 2, 8);
-        ctx.fill();
-        ctx.stroke();
-        ctx.restore();
+
+        if (isPlacing && !isOccupied) {
+          const pulse = 0.5 + 0.5 * Math.sin(animTime * 4.5);
+          const fillAlpha = 0.22 + pulse * 0.1;
+
+          ctx.save();
+          ctx.fillStyle = `rgba(16, 185, 129, ${fillAlpha.toFixed(3)})`;
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 2.2;
+          ctx.setLineDash([]);
+          drawRoundedRect(ctx, tx + pad, ty + pad, cellW - pad * 2, cellH - pad * 2, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          // L-shaped corner brackets at all 4 corners
+          const inset = 4.5;
+          const bracketLen = Math.min(cellW, cellH) * 0.18;
+          const left = tx + inset;
+          const right = tx + cellW - inset;
+          const top = ty + inset;
+          const bottom = ty + cellH - inset;
+
+          ctx.strokeStyle = '#059669';
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          // Top-left
+          ctx.moveTo(left, top + bracketLen);
+          ctx.lineTo(left, top);
+          ctx.lineTo(left + bracketLen, top);
+          // Top-right
+          ctx.moveTo(right - bracketLen, top);
+          ctx.lineTo(right, top);
+          ctx.lineTo(right, top + bracketLen);
+          // Bottom-left
+          ctx.moveTo(left, bottom - bracketLen);
+          ctx.lineTo(left, bottom);
+          ctx.lineTo(left + bracketLen, bottom);
+          // Bottom-right
+          ctx.moveTo(right - bracketLen, bottom);
+          ctx.lineTo(right, bottom);
+          ctx.lineTo(right, bottom - bracketLen);
+          ctx.stroke();
+
+          // Bouncing cartoon downward arrow (▼)
+          const bounceY = Math.sin(animTime * 6.0) * (cellH * 0.065);
+          const arrowCx = tx + cellW / 2;
+          const arrowCy = ty + cellH * 0.44 + bounceY;
+          const halfHeadW = Math.min(cellW, cellH) * 0.2;
+          const halfStemW = halfHeadW * 0.42;
+          const topY = arrowCy - cellH * 0.16;
+          const shoulderY = arrowCy - cellH * 0.01;
+          const tipY = arrowCy + cellH * 0.18;
+
+          ctx.fillStyle = '#10B981';
+          ctx.strokeStyle = OUTLINE;
+          ctx.lineWidth = 2.4;
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(arrowCx - halfStemW, topY);
+          ctx.lineTo(arrowCx + halfStemW, topY);
+          ctx.lineTo(arrowCx + halfStemW, shoulderY);
+          ctx.lineTo(arrowCx + halfHeadW, shoulderY);
+          ctx.lineTo(arrowCx, tipY);
+          ctx.lineTo(arrowCx - halfHeadW, shoulderY);
+          ctx.lineTo(arrowCx - halfStemW, shoulderY);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
       } else if (kind === 'wall') {
         const isWallGate =
           row === mapDef.wallPoint.row && col === mapDef.wallPoint.col;
@@ -987,24 +1070,26 @@ export function renderBattlefieldCanvas(
     }
   }
 
-  // 3. 진행 방향 가이드 (반투명 점선 + 방향 셰브론 도트)
+  // 3. 진행 방향 가이드 (배경 이미지 모드에서는 점선 생략, 방향 셰브론만 유지)
   ctx.save();
-  ctx.strokeStyle = hasBgImg ? 'rgba(255, 255, 255, 0.28)' : 'rgba(45, 42, 38, 0.22)';
-  ctx.lineWidth = hasBgImg ? 2.5 : 3;
-  ctx.setLineDash([6, 6]);
-  for (const path of mapDef.paths) {
-    ctx.beginPath();
-    path.forEach((pt, idx) => {
-      const px = (pt.col + 0.5) * cellW;
-      const py = (pt.row + 0.5) * cellH;
-      if (idx === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    });
-    ctx.stroke();
+  if (!hasBgImg) {
+    ctx.strokeStyle = 'rgba(45, 42, 38, 0.22)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([6, 6]);
+    for (const path of mapDef.paths) {
+      ctx.beginPath();
+      path.forEach((pt, idx) => {
+        const px = (pt.col + 0.5) * cellW;
+        const py = (pt.row + 0.5) * cellH;
+        if (idx === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      });
+      ctx.stroke();
+    }
   }
 
   ctx.setLineDash([]);
-  ctx.fillStyle = hasBgImg ? 'rgba(255, 255, 255, 0.45)' : 'rgba(45, 42, 38, 0.32)';
+  ctx.fillStyle = hasBgImg ? 'rgba(255, 255, 255, 0.48)' : 'rgba(45, 42, 38, 0.32)';
   for (const path of mapDef.paths) {
     for (let i = 0; i < path.length - 1; i += 2) {
       const a = path[i];

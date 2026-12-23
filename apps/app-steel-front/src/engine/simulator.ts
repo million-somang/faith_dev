@@ -45,6 +45,19 @@ export interface SupportTargetInput {
   readonly endY?: number;
 }
 
+const INITIAL_PREP_COUNTDOWN_SEC = 5.0;
+const INTER_WAVE_COUNTDOWN_SEC = 3.0;
+const WAVE_BANNER_DURATION_SEC = 2.6;
+
+export function formatWaveBannerText(
+  wave: number,
+  isEndless: boolean,
+  isBossWave: boolean
+): string {
+  const base = isEndless ? `Wave ${wave} ∞` : `Wave ${wave}`;
+  return isBossWave ? `${base} · BOSS` : base;
+}
+
 function clamp(val: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, val));
 }
@@ -91,6 +104,9 @@ export function createInitialGameState(
     score: calculateScore(1, 0, maxWallHp, maxWallHp),
     coresEarnedThisRun: 0,
     waveActive: false,
+    nextWaveCountdownSec: INITIAL_PREP_COUNTDOWN_SEC,
+    waveBannerText: null,
+    waveBannerUntilSec: 0,
     spawnQueueRemaining: 0,
     pendingSpawns: [],
     spawnTimerSec: 0,
@@ -181,7 +197,10 @@ function spawnEnemyFromEntry(
   };
 }
 
-export function startNextWave(state: SteelFrontGameState): SimulationActionResult {
+export function startNextWave(
+  state: SteelFrontGameState,
+  onEvent?: (event: SimulationAudioEvent) => void
+): SimulationActionResult {
   if (state.status === 'defeat') {
     return { ok: false, state, reason: '이미 방벽이 파괴되었습니다.' };
   }
@@ -193,6 +212,9 @@ export function startNextWave(state: SteelFrontGameState): SimulationActionResul
   const isEndless = state.isEndless || targetWave >= 11;
   const spec = getWaveSpec(targetWave, state.mapId);
   const firstDelay = spec.entries.length > 0 ? spec.entries[0].delayAfterPrevSec : 0;
+  const safeSimTime = Number.isFinite(state.simTimeSec) ? state.simTimeSec : 0;
+
+  onEvent?.('wave-start');
 
   return {
     ok: true,
@@ -203,6 +225,9 @@ export function startNextWave(state: SteelFrontGameState): SimulationActionResul
       biome: spec.biome,
       status: 'playing',
       waveActive: true,
+      nextWaveCountdownSec: 0,
+      waveBannerText: formatWaveBannerText(targetWave, isEndless, spec.isBossWave),
+      waveBannerUntilSec: safeSimTime + WAVE_BANNER_DURATION_SEC,
       pendingSpawns: spec.entries,
       spawnQueueRemaining: spec.entries.length,
       spawnTimerSec: firstDelay,
@@ -210,13 +235,19 @@ export function startNextWave(state: SteelFrontGameState): SimulationActionResul
   };
 }
 
-export function continueEndlessMode(state: SteelFrontGameState): SimulationActionResult {
+export function continueEndlessMode(
+  state: SteelFrontGameState,
+  onEvent?: (event: SimulationAudioEvent) => void
+): SimulationActionResult {
   if (state.status !== 'victory') {
     return { ok: false, state, reason: '웨이브 10 승리 후 진입할 수 있습니다.' };
   }
   const nextWave = 11;
   const spec = getWaveSpec(nextWave, state.mapId);
   const firstDelay = spec.entries.length > 0 ? spec.entries[0].delayAfterPrevSec : 0;
+  const safeSimTime = Number.isFinite(state.simTimeSec) ? state.simTimeSec : 0;
+
+  onEvent?.('wave-start');
 
   return {
     ok: true,
@@ -227,6 +258,9 @@ export function continueEndlessMode(state: SteelFrontGameState): SimulationActio
       biome: spec.biome,
       status: 'playing',
       waveActive: true,
+      nextWaveCountdownSec: 0,
+      waveBannerText: formatWaveBannerText(nextWave, true, spec.isBossWave),
+      waveBannerUntilSec: safeSimTime + WAVE_BANNER_DURATION_SEC,
       pendingSpawns: spec.entries,
       spawnQueueRemaining: spec.entries.length,
       spawnTimerSec: firstDelay,
@@ -946,7 +980,8 @@ export function stepSimulation(
   const dt = clamp(rawDtSec, 0, 0.1) * state.speedMultiplier;
   if (dt <= 0) return state;
 
-  const simTimeSec = state.simTimeSec + dt;
+  const baseSimTime = Number.isFinite(state.simTimeSec) ? state.simTimeSec : 0;
+  const simTimeSec = baseSimTime + dt;
   const mapDef = getMapDefinition(state.mapId);
 
   const prevShake = Number.isFinite(state.screenShakeIntensity) ? state.screenShakeIntensity : 0;
@@ -955,6 +990,16 @@ export function stepSimulation(
   if (bossBannerUntilSec > 0 && simTimeSec >= bossBannerUntilSec) {
     bossBannerText = null;
     bossBannerUntilSec = 0;
+  }
+
+  let nextWaveCountdownSec = Number.isFinite(state.nextWaveCountdownSec)
+    ? Math.max(0, state.nextWaveCountdownSec)
+    : 0;
+  let waveBannerText = state.waveBannerText;
+  let waveBannerUntilSec = Number.isFinite(state.waveBannerUntilSec) ? state.waveBannerUntilSec : 0;
+  if (waveBannerUntilSec > 0 && simTimeSec >= waveBannerUntilSec) {
+    waveBannerText = null;
+    waveBannerUntilSec = 0;
   }
 
   const ctx: MutableSimContext = {
@@ -1027,10 +1072,31 @@ export function stepSimulation(
   }
   ctx.units = unitRemoved ? reapplySynergies(activeUnits) : activeUnits;
 
-  // 4. Wave Spawning
+  // 4. Auto-Wave Countdown & Wave Spawning
+  let nextWave = state.wave;
+  let isEndless = state.isEndless;
+  let nextBiome = state.biome;
+  let waveActive = state.waveActive;
   let pendingSpawns = [...state.pendingSpawns];
   let spawnTimerSec = state.spawnTimerSec;
-  if (state.waveActive && pendingSpawns.length > 0) {
+
+  if (!waveActive) {
+    nextWaveCountdownSec = Math.max(0, nextWaveCountdownSec - dt);
+    if (nextWaveCountdownSec <= 0) {
+      const spec = getWaveSpec(nextWave, state.mapId);
+      isEndless = isEndless || nextWave >= 11;
+      nextBiome = spec.biome;
+      waveActive = true;
+      nextWaveCountdownSec = 0;
+      pendingSpawns = [...spec.entries];
+      spawnTimerSec = spec.entries.length > 0 ? spec.entries[0].delayAfterPrevSec : 0;
+      waveBannerText = formatWaveBannerText(nextWave, isEndless, spec.isBossWave);
+      waveBannerUntilSec = simTimeSec + WAVE_BANNER_DURATION_SEC;
+      ctx.audioEvents.add('wave-start');
+    }
+  }
+
+  if (waveActive && pendingSpawns.length > 0) {
     spawnTimerSec -= dt;
     while (pendingSpawns.length > 0 && spawnTimerSec <= 0) {
       const entry = pendingSpawns[0];
@@ -1656,19 +1722,17 @@ export function stepSimulation(
 
   // 8. Check Defeat / Wave Clear / Victory
   let nextStatus: GameStatus = state.status;
-  let nextWave = state.wave;
-  let nextBiome = state.biome;
-  let waveActive = state.waveActive;
   let coresEarnedThisRun = state.coresEarnedThisRun;
 
   if (wallHp <= 0) {
     wallHp = 0;
     nextStatus = 'defeat';
     waveActive = false;
+    nextWaveCountdownSec = 0;
     ctx.audioEvents.add('defeat');
   } else if (waveActive && pendingSpawns.length === 0 && ctx.enemies.length === 0) {
-    const coreReward = getWaveCoreReward(state.wave);
-    const fundsBonus = getWaveClearFundsBonus(state.wave);
+    const coreReward = getWaveCoreReward(nextWave);
+    const fundsBonus = getWaveClearFundsBonus(nextWave);
     coresEarnedThisRun += coreReward;
     ctx.funds += fundsBonus;
     waveActive = false;
@@ -1685,12 +1749,14 @@ export function stepSimulation(
       return { ...u, hp: nextHp };
     });
 
-    if (state.wave === 10 && !state.isEndless) {
+    if (nextWave === 10 && !isEndless) {
       nextStatus = 'victory';
+      nextWaveCountdownSec = 0;
       ctx.audioEvents.add('victory');
     } else {
-      nextWave = state.wave + 1;
+      nextWave += 1;
       nextBiome = getBiomeForWave(nextWave);
+      nextWaveCountdownSec = INTER_WAVE_COUNTDOWN_SEC;
       ctx.audioEvents.add('wave-clear');
     }
   }
@@ -1704,6 +1770,7 @@ export function stepSimulation(
   return {
     ...state,
     wave: nextWave,
+    isEndless,
     biome: nextBiome,
     status: nextStatus,
     simTimeSec,
@@ -1714,6 +1781,9 @@ export function stepSimulation(
     score: nextScore,
     coresEarnedThisRun,
     waveActive,
+    nextWaveCountdownSec,
+    waveBannerText,
+    waveBannerUntilSec,
     pendingSpawns,
     spawnQueueRemaining: pendingSpawns.length,
     spawnTimerSec,

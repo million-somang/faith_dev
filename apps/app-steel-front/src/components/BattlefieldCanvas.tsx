@@ -69,7 +69,22 @@ export function BattlefieldCanvas({
   const [hoverGridCoord, setHoverGridCoord] = useState<{ x: number; y: number } | null>(null);
   const [airstrikeDraft, setAirstrikeDraft] = useState<AirstrikeLinePreview | null>(null);
   const [assetVersion, setAssetVersion] = useState(0);
+  const [animTimeSec, setAnimTimeSec] = useState<number>(0);
   const isDrawingAirstrikeRef = useRef<boolean>(false);
+  const isPlacingUnit = Boolean(selectedDeployUnitId || dragPlacement);
+
+  useEffect(() => {
+    if (!isPlacingUnit) return;
+    let rafId = 0;
+    const tick = (now: number) => {
+      setAnimTimeSec(now / 1000);
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => {
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [isPlacingUnit]);
 
   // PNG 에셋 프리로드 완료 시 ready 상태에서도 즉시 캔버스 재렌더
   useEffect(() => {
@@ -191,11 +206,15 @@ export function BattlefieldCanvas({
       placementGhost,
       airstrikePreview: airstrikeDraft,
       pointTargetPreview,
+      isPlacingUnit,
+      animTimeSec,
     });
   }, [
     airstrikeDraft,
+    animTimeSec,
     assetVersion,
     gameState,
+    isPlacingUnit,
     outpost,
     placementGhost,
     pointTargetPreview,
@@ -321,6 +340,18 @@ export function BattlefieldCanvas({
 
   const showBossBanner =
     Boolean(gameState.bossBannerText) && gameState.bossBannerUntilSec > gameState.simTimeSec;
+  const showWaveBanner =
+    Boolean(gameState.waveBannerText) && gameState.waveBannerUntilSec > gameState.simTimeSec;
+  const showCountdownChip =
+    !gameState.waveActive &&
+    gameState.nextWaveCountdownSec > 0 &&
+    gameState.status !== 'victory' &&
+    gameState.status !== 'defeat';
+  const waveLabel = gameState.isEndless
+    ? `Wave ${gameState.wave} ∞`
+    : `Wave ${gameState.wave}`;
+  const countdownSecs = Math.max(1, Math.ceil(gameState.nextWaveCountdownSec));
+  const hasActionHint = Boolean(selectedDeployUnitId || selectedSupportId || dragPlacement);
 
   return (
     <div className="w-full h-full flex flex-col items-center justify-center">
@@ -329,6 +360,7 @@ export function BattlefieldCanvas({
           ref={canvasRef}
           width={CANVAS_WIDTH}
           height={CANVAS_HEIGHT}
+          data-placing-unit={isPlacingUnit ? 'true' : 'false'}
           onPointerDown={handlePointerDown}
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerUp}
@@ -337,38 +369,60 @@ export function BattlefieldCanvas({
           className="w-full h-full block touch-none cursor-crosshair"
         />
 
-        {/* 보스 등장 경보 배너 오버레이 */}
-        {showBossBanner && gameState.bossBannerText && (
-          <div
-            role="alert"
-            aria-live="assertive"
-            className="absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-[360px] px-3 py-1.5 rounded-xl bg-rose-600/95 border-2 border-amber-300 text-white shadow-md pointer-events-none flex items-center justify-center gap-1.5 animate-softPulse"
-          >
-            <span className="inline-block w-2 h-2 rounded-full bg-amber-300 shrink-0" />
-            <span className="text-[11px] sm:text-xs font-black tracking-wide text-center truncate">
-              {gameState.bossBannerText.includes('WARNING!')
-                ? gameState.bossBannerText
-                : `WARNING! BOSS APPROACHING · ${gameState.bossBannerText}`}
-            </span>
-          </div>
-        )}
+        {/* 상단 중앙 통합 오버레이 스택 (보스 경보 · 웨이브 시작 · 카운트다운 · 배치 안내) */}
+        {(showBossBanner || showWaveBanner || showCountdownChip || hasActionHint) && (
+          <div className="absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[94%] max-w-[380px] flex flex-col items-center gap-1 pointer-events-none">
+            {showBossBanner && gameState.bossBannerText && (
+              <div
+                role="alert"
+                aria-live="assertive"
+                className="w-full px-3 py-1.5 rounded-xl bg-rose-600/95 border-2 border-amber-300 text-white shadow-md flex items-center justify-center gap-1.5 animate-softPulse"
+              >
+                <span className="inline-block w-2 h-2 rounded-full bg-amber-300 shrink-0" />
+                <span className="text-[11px] sm:text-xs font-black tracking-wide text-center truncate">
+                  {gameState.bossBannerText.includes('WARNING!')
+                    ? gameState.bossBannerText
+                    : `WARNING! BOSS APPROACHING · ${gameState.bossBannerText}`}
+                </span>
+              </div>
+            )}
 
-        {/* 활성 조작 안내 배지 (드래그/타게팅 시 상단 표시) */}
-        {(selectedDeployUnitId || selectedSupportId || dragPlacement) && (
-          <div
-            className={`absolute ${
-              showBossBanner ? 'top-11' : 'top-1.5'
-            } left-1/2 -translate-x-1/2 z-10 px-2.5 py-0.5 rounded-full bg-white/95 border border-indigo-300 text-[10px] font-black text-indigo-800 shadow-xs pointer-events-none whitespace-nowrap`}
-          >
-            {dragPlacement
-              ? `${UNIT_MAP[dragPlacement.unitId].name} 배치 위치로 드롭`
-              : selectedDeployUnitId
-                ? `${UNIT_MAP[selectedDeployUnitId].name} — 거점 타일 탭`
-                : selectedSupportId === 'fx22-airstrike'
-                  ? 'FX-22 공습 — 드래그 또는 탭으로 폭격'
-                  : selectedSupportId
-                    ? `${SUPPORT_MAP[selectedSupportId].name} — 목표 지점 탭`
-                    : ''}
+            {showWaveBanner && !showBossBanner && gameState.waveBannerText && (
+              <div
+                data-testid="wave-start-banner"
+                role="status"
+                aria-live="polite"
+                className="px-4 py-1.5 rounded-2xl bg-white/95 border-2 border-indigo-400 text-[#2D2A26] shadow-md flex items-center justify-center gap-2 animate-softPulse"
+              >
+                <span className="inline-block w-2 h-2 rounded-full bg-amber-500 shrink-0" />
+                <span className="font-mono-num text-sm sm:text-base font-black tracking-wide text-indigo-700 whitespace-nowrap">
+                  {gameState.waveBannerText}
+                </span>
+              </div>
+            )}
+
+            {showCountdownChip && (
+              <div
+                data-testid="wave-countdown-chip"
+                className="bg-white/95 border border-emerald-400 text-[#2D2A26] rounded-full px-3 py-0.5 text-[10px] font-black shadow-xs whitespace-nowrap"
+              >
+                {waveLabel} 시작까지 {countdownSecs}초 · 유닛을 배치하세요
+              </div>
+            )}
+
+            {hasActionHint && (
+              <div className="px-2.5 py-0.5 rounded-full bg-white/95 border border-indigo-300 text-[10px] font-black text-indigo-800 shadow-xs whitespace-nowrap">
+                {dragPlacement
+                  ? `${UNIT_MAP[dragPlacement.unitId].name} 배치 위치로 드롭`
+                  : selectedDeployUnitId
+                    ? `${UNIT_MAP[selectedDeployUnitId].name} — 거점 타일 탭`
+                    : selectedSupportId === 'fx22-airstrike'
+                      ? 'FX-22 공습 — 드래그 또는 탭으로 폭격'
+                      : selectedSupportId
+                        ? `${SUPPORT_MAP[selectedSupportId].name} — 목표 지점 탭`
+                        : ''}
+              </div>
+            )}
           </div>
         )}
       </div>

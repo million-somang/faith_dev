@@ -439,3 +439,66 @@ test('Regression: burn DOT and ac90-loitering kills increment kills, award rewar
     'brood-carrier killed by AC-90 loitering must split into 2 skitterlings'
   );
 });
+
+// ---------------------------------------------------------------------------
+// Regression 11: Paused state freezes nextWaveCountdownSec & simTimeSec
+// ---------------------------------------------------------------------------
+test('Regression: paused status freezes nextWaveCountdownSec and simTimeSec without starting wave', () => {
+  const initial = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  const paused = {
+    ...initial,
+    status: 'paused' as const,
+    nextWaveCountdownSec: 4.2,
+    simTimeSec: 1.5,
+  };
+
+  let cur = paused;
+  for (let i = 0; i < 60; i += 1) {
+    cur = stepSimulation(cur, 0.1, DEFAULT_OUTPOST);
+  }
+  assert.equal(cur.status, 'paused');
+  assert.equal(cur.waveActive, false);
+  assert.equal(cur.nextWaveCountdownSec, 4.2);
+  assert.equal(cur.simTimeSec, 1.5);
+  assert.equal(cur.waveBannerText, null);
+});
+
+// ---------------------------------------------------------------------------
+// Regression 12: NaN-guarding on nextWaveCountdownSec, waveBannerUntilSec, simTimeSec
+// ---------------------------------------------------------------------------
+test('Regression: stepSimulation recovers safely when nextWaveCountdownSec, waveBannerUntilSec, or simTimeSec are NaN', () => {
+  const initial = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  const poisoned = {
+    ...initial,
+    status: 'playing' as const,
+    waveActive: true,
+    simTimeSec: Number.NaN,
+    nextWaveCountdownSec: Number.NaN,
+    waveBannerText: 'Wave 1',
+    waveBannerUntilSec: Number.NaN,
+    enemies: [makeEnemy('s-curve', 'carapace-brute', { speedCellsPerSec: 0 })],
+  };
+
+  const after = stepSimulation(poisoned, 0.05, DEFAULT_OUTPOST);
+  assert.ok(Number.isFinite(after.simTimeSec), `simTimeSec became ${after.simTimeSec}`);
+  assert.ok(
+    Number.isFinite(after.nextWaveCountdownSec),
+    `nextWaveCountdownSec became ${after.nextWaveCountdownSec}`
+  );
+  assert.ok(
+    Number.isFinite(after.waveBannerUntilSec),
+    `waveBannerUntilSec became ${after.waveBannerUntilSec}`
+  );
+  assert.equal(after.nextWaveCountdownSec, 0);
+  assert.equal(after.waveBannerUntilSec, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Regression 13: public/audio/bgm.json contract
+// ---------------------------------------------------------------------------
+test('Regression: public/audio/bgm.json parses cleanly as { track: null, volume: 0.35 }', () => {
+  const bgmPath = path.resolve(import.meta.dirname, '../public/audio/bgm.json');
+  const raw = fs.readFileSync(bgmPath, 'utf8');
+  const parsed = JSON.parse(raw) as { track: string | null; volume: number };
+  assert.deepEqual(parsed, { track: null, volume: 0.35 });
+});

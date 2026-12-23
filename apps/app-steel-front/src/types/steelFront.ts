@@ -283,6 +283,9 @@ export interface SteelFrontGameState {
   readonly score: number;
   readonly coresEarnedThisRun: number;
   readonly waveActive: boolean;
+  readonly nextWaveCountdownSec: number;
+  readonly waveBannerText: string | null;
+  readonly waveBannerUntilSec: number;
   readonly spawnQueueRemaining: number;
   readonly pendingSpawns: readonly WaveSpawnEntry[];
   readonly spawnTimerSec: number;
@@ -415,6 +418,7 @@ export type SimulationAudioEvent =
   | 'drop-pod'
   | 'synergy'
   | 'boss-roar'
+  | 'wave-start'
   | 'wave-clear'
   | 'victory'
   | 'defeat'

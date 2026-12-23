@@ -37,6 +37,7 @@ import { getWaveClearFundsBonus, getWaveCoreReward, getWaveSpec } from '../src/e
 import {
   continueEndlessMode,
   createInitialGameState,
+  formatWaveBannerText,
   placeUnit,
   repairUnit,
   sellUnit,
@@ -1038,4 +1039,138 @@ test('Boss Arrival Banner, Telegraph Wind-Up & Heavy Strike, and Drop-Pod 0-Coin
   const afterPodDestroy = stepSimulation(podDestroyState, 0.05, DEFAULT_OUTPOST);
   assert.equal(afterPodDestroy.units.length, 0);
   assert.equal(afterPodDestroy.funds, 250, 'Temporary drop-pod destruction must incur 0 coin penalty');
+});
+
+// ---------------------------------------------------------------------------
+// 10. Auto-Wave Progression, Countdown & "Wave 1" Banner State
+// ---------------------------------------------------------------------------
+test('Auto-Wave Progression: 5.0s prep countdown, immediate spawn on auto-start, banner formatting & 2.6s expiry, 3.0s inter-wave, W10 victory & W11+ endless', () => {
+  // 1) Initial state starts with 5.0s prep countdown and clean banner fields
+  const initState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  assert.equal(initState.status, 'ready');
+  assert.equal(initState.wave, 1);
+  assert.equal(initState.waveActive, false);
+  assert.equal(initState.nextWaveCountdownSec, 5.0);
+  assert.equal(initState.waveBannerText, null);
+  assert.equal(initState.waveBannerUntilSec, 0);
+
+  // 2) formatWaveBannerText covers normal, boss, endless, and endless-boss cases
+  assert.equal(formatWaveBannerText(1, false, false), 'Wave 1');
+  assert.equal(formatWaveBannerText(5, false, true), 'Wave 5 · BOSS');
+  assert.equal(formatWaveBannerText(11, true, false), 'Wave 11 ∞');
+  assert.equal(formatWaveBannerText(15, true, true), 'Wave 15 ∞ · BOSS');
+
+  // 3) While status === 'playing' && !waveActive, countdown decrements with no passive supportEnergy gain
+  const playingPrep: SteelFrontGameState = {
+    ...initState,
+    status: 'playing',
+    supportEnergy: 55,
+  };
+  const midEvents: string[] = [];
+  const beforeAutoStart = advanceSim(playingPrep, 4.9375, 0.0625, DEFAULT_OUTPOST, midEvents);
+  assert.equal(beforeAutoStart.waveActive, false);
+  assert.equal(beforeAutoStart.nextWaveCountdownSec, 0.0625);
+  assert.equal(beforeAutoStart.supportEnergy, 55, 'No passive supportEnergy gain during countdown');
+  assert.equal(beforeAutoStart.waveBannerText, null);
+  assert.equal(midEvents.includes('wave-start'), false);
+
+  // 4) Stepping past countdown 0 automatically starts Wave 1, ticks spawn timer immediately on that frame, emits 'wave-start', sets banner
+  const startEvents: string[] = [];
+  const autoStarted = stepSimulation(beforeAutoStart, 0.0625, DEFAULT_OUTPOST, (ev) =>
+    startEvents.push(ev)
+  );
+  assert.equal(autoStarted.wave, 1);
+  assert.equal(autoStarted.waveActive, true);
+  assert.equal(autoStarted.nextWaveCountdownSec, 0);
+  assert.ok(startEvents.includes('wave-start'), 'Auto-start must emit wave-start audio event');
+  assert.equal(autoStarted.waveBannerText, 'Wave 1');
+  assert.ok(autoStarted.waveBannerUntilSec > autoStarted.simTimeSec);
+  assert.equal(autoStarted.pendingSpawns.length, 8);
+  assert.ok(
+    autoStarted.spawnTimerSec < 0.3,
+    'Wave spawn timer must tick on the exact frame countdown reaches 0'
+  );
+
+  // Enemies spawn after the initial 0.3s spawn delay without any manual wave-start call
+  const spawnedState = advanceSim(autoStarted, 0.25, 0.0625);
+  assert.ok(spawnedState.enemies.length >= 1, 'Enemies must spawn automatically after Wave 1 starts');
+
+  // 5) Banner stays active before 2.6s and expires cleanly at/after 2.6s
+  const beforeExpiry = advanceSim(spawnedState, 2.25, 0.0625);
+  assert.equal(beforeExpiry.waveBannerText, 'Wave 1');
+  assert.ok(beforeExpiry.waveBannerUntilSec > beforeExpiry.simTimeSec);
+
+  const afterExpiry = advanceSim(beforeExpiry, 0.1875, 0.0625);
+  assert.equal(afterExpiry.waveBannerText, null);
+  assert.equal(afterExpiry.waveBannerUntilSec, 0);
+
+  // 6) Inter-wave clear (W1 -> W2): sets wave=2, waveActive=false, nextWaveCountdownSec=3.0, emits 'wave-clear', then 3.0s later auto-starts Wave 2
+  const w1AboutToClear: SteelFrontGameState = {
+    ...afterExpiry,
+    pendingSpawns: [],
+    enemies: [],
+  };
+  const clearEvents: string[] = [];
+  const w1Cleared = stepSimulation(w1AboutToClear, 0.05, DEFAULT_OUTPOST, (ev) =>
+    clearEvents.push(ev)
+  );
+  assert.equal(w1Cleared.wave, 2);
+  assert.equal(w1Cleared.waveActive, false);
+  assert.equal(w1Cleared.nextWaveCountdownSec, 3.0);
+  assert.ok(clearEvents.includes('wave-clear'));
+
+  const beforeW2 = advanceSim(w1Cleared, 2.9375, 0.0625);
+  assert.equal(beforeW2.waveActive, false);
+  assert.equal(beforeW2.nextWaveCountdownSec, 0.0625);
+
+  const w2StartEvents: string[] = [];
+  const w2AutoStarted = stepSimulation(beforeW2, 0.0625, DEFAULT_OUTPOST, (ev) =>
+    w2StartEvents.push(ev)
+  );
+  assert.equal(w2AutoStarted.wave, 2);
+  assert.equal(w2AutoStarted.waveActive, true);
+  assert.equal(w2AutoStarted.nextWaveCountdownSec, 0);
+  assert.equal(w2AutoStarted.waveBannerText, 'Wave 2');
+  assert.ok(w2StartEvents.includes('wave-start'));
+
+  // 7) W10 clear -> victory with nextWaveCountdownSec === 0 -> continueEndlessMode -> W11 ∞ -> W11 clear -> W12 auto-progression
+  const w10ReadyToClear: SteelFrontGameState = {
+    ...initState,
+    wave: 10,
+    biome: 'riftland',
+    status: 'playing',
+    waveActive: true,
+    pendingSpawns: [],
+    enemies: [],
+    nextWaveCountdownSec: 0,
+  };
+  const victoryState = stepSimulation(w10ReadyToClear, 0.05, DEFAULT_OUTPOST);
+  assert.equal(victoryState.status, 'victory');
+  assert.equal(victoryState.waveActive, false);
+  assert.equal(victoryState.nextWaveCountdownSec, 0);
+
+  const endlessEvents: string[] = [];
+  const endlessRes = continueEndlessMode(victoryState, (ev) => endlessEvents.push(ev));
+  assert.equal(endlessRes.ok, true);
+  assert.equal(endlessRes.state.wave, 11);
+  assert.equal(endlessRes.state.isEndless, true);
+  assert.equal(endlessRes.state.waveActive, true);
+  assert.equal(endlessRes.state.nextWaveCountdownSec, 0);
+  assert.equal(endlessRes.state.waveBannerText, 'Wave 11 ∞');
+  assert.ok(endlessEvents.includes('wave-start'));
+
+  const w11Clear = stepSimulation(
+    { ...endlessRes.state, pendingSpawns: [], enemies: [] },
+    0.05,
+    DEFAULT_OUTPOST
+  );
+  assert.equal(w11Clear.wave, 12);
+  assert.equal(w11Clear.isEndless, true);
+  assert.equal(w11Clear.waveActive, false);
+  assert.equal(w11Clear.nextWaveCountdownSec, 3.0);
+
+  const w12Auto = advanceSim(w11Clear, 3.0, 0.1);
+  assert.equal(w12Auto.wave, 12);
+  assert.equal(w12Auto.waveActive, true);
+  assert.equal(w12Auto.waveBannerText, 'Wave 12 ∞ · BOSS');
 });
