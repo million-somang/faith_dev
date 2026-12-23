@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>베라 디펜스: 스틸 프론트 (Vera Defense: Steel Front) - 카툰 탑뷰 전략 타워 디펜스 | VeraNex</title>
+  <meta name="description" content="10종의 정예 아군 유닛과 4종의 전술 지원 스킬, 3종 화선 링크 시너지를 조합해 9종 크리살리스 외계 침공 10웨이브와 무한 방어 모드를 격파하는 VeraNex 오리지널 2D 카툰 탑뷰 전략 디펜스 게임입니다." />
+  <link rel="canonical" href="https://veranex.app/app/steel-front/" />
+
+  <!-- PWA Manifest & App Icons -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="베라 디펜스" />
+  <meta name="theme-color" content="#FAF8F5" />
+  <link rel="apple-touch-icon" href="https://veranex.app/logo-192.png" />
+  <link rel="icon" type="image/png" href="https://veranex.app/logo-192.png" />
+
+  <!-- Fonts: Pretendard / Noto Sans KR + JetBrains Mono -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Noto+Sans+KR:wght@400;600;700;900&display=swap" />
+
+  <!-- Open Graph & Twitter -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="VeraNex" />
+  <meta property="og:title" content="베라 디펜스: 스틸 프론트 (Vera Defense: Steel Front) | VeraNex" />
+  <meta property="og:description" content="밝은 주간 카툰 탑뷰 전장! 10종 아군 유닛, 3종 화선 시너지, FX-22 공습·드롭 포드·위성 EMP로 크리살리스 웨이브를 막아내세요." />
+  <meta property="og:locale" content="ko_KR" />
+  <meta property="og:url" content="https://veranex.app/app/steel-front/" />
+  <meta property="og:image" content="https://veranex.app/logo-512.png" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="베라 디펜스: 스틸 프론트 | VeraNex" />
+  <meta name="twitter:description" content="S-커브와 Y-분기 전선에서 10종 유닛과 화선 시너지를 지휘하는 HTML5 카툰 타워 디펜스 게임!" />
+  <meta name="twitter:image" content="https://veranex.app/logo-512.png" />
+
+  <!-- Schema.org JSON-LD -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "WebApplication",
+        "name": "베라 디펜스: 스틸 프론트 (Vera Defense: Steel Front)",
+        "applicationCategory": "GameApplication",
+        "genre": "Tower Defense Strategy",
+        "operatingSystem": "All modern web browsers",
+        "url": "https://veranex.app/app/steel-front/",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "KRW"
+        },
+        "publisher": {
+          "@type": "Organization",
+          "name": "VeraNex",
+          "url": "https://veranex.app"
+        },
+        "description": "6x8 그리드 S-커브 및 Y-분기 전장에서 10종의 아군 방어 유닛, 4종의 전술 지원 스킬, 3종의 화선 링크 시너지를 활용해 9종의 크리살리스 외계 생명체를 방어하는 VeraNex 오리지널 카툰 탑뷰 전략 디펜스 게임입니다."
+      },
+      {
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          { "@type": "ListItem", "position": 1, "name": "홈", "item": "https://veranex.app" },
+          { "@type": "ListItem", "position": 2, "name": "게임센터", "item": "https://veranex.app/game" },
+          { "@type": "ListItem", "position": 3, "name": "베라 디펜스: 스틸 프론트", "item": "https://veranex.app/app/steel-front/" }
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "베라 디펜스: 스틸 프론트에서 화선 링크 시너지는 어떻게 발동하나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "화력 집중 링크는 직교 인접 4방향에 아군 유닛이 1기 이상 있을 때 공격 속도를 15% 상승시킵니다. 빙결-화염 열충격 링크는 화상 상태 적에게 빙결 공격이 적중하거나 파이로 브리처와 크라이오 워든이 인접할 때 반경 1.2셀 열충격 추가 폭발(+35% 피해 및 방어력 20% 감소)을 일으킵니다. 전술 지휘·대갑 링크는 이지스 레이더 반경 1.8셀 내 아이언 팽, 뱅가드 스나이퍼, 레일 발키리의 사거리를 12%, 장갑 관통 피해를 25% 강화합니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "보상 코어는 어떻게 획득하고 어떤 순서로 해금되나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "웨이브 1~4 클리어 시 각 1코어, 웨이브 5 중간 보스 애벌랜치 타이탄 격파 시 2코어, 웨이브 6~7 각 1코어, 웨이브 8~9 각 2코어, 웨이브 10 최종 보스 오메가 스파이어 격파 시 3코어를 받아 1회 완주로 총 15코어를 획득합니다. 이후 무한 모드(W11+)에서도 매 웨이브 1코어를 지급하며, 총 13코어로 8종 해금 콘텐츠를 모두 개방하고 남은 코어로 전초기지 영구 강화를 진행할 수 있습니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "드롭 포드와 FX-22 공습, 비상 복구 스킬은 어떻게 사용하나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "FX-22 공습은 전장 위를 드래그하거나 두 지점을 탭해 직선·대각선 폭격 라인을 지정합니다. 드롭 포드는 지정 지점 반경 2셀 내 빈 배치 타일에 18초간 활약하는 임시 정예 강습병 최대 2기를 투하합니다. 비상 복구는 전투당 1회 사용할 수 있으며 방벽 내구도를 즉시 50% 회복하고 전장 전체 적군을 3초간 EMP 스턴시키며 실드를 전량 제거합니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "모바일과 PC에서 조작 방법 및 단축키가 어떻게 되나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "모바일에서는 하단 덱 카드를 길게 끌어 Y-44px 오프셋 고스트로 배치하거나, 카드를 탭한 뒤 배치 타일을 탭하는 2-탭 방식을 모두 지원합니다. PC 키보드에서는 숫자 1~4(유닛 선택), Q/W(전술 지원 1/2), E(비상 복구), Space(웨이브 시작 또는 일시정지), Esc(선택 취소) 단축키를 사용할 수 있습니다."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "웨이브 10 클리어 후 무한 방어 모드는 어떻게 진행되나요?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "웨이브 10 최종 보스 오메가 스파이어를 격파하면 승리 결과와 함께 무한 방어 모드(W11+) 계속하기 버튼이 활성화됩니다. 무한 모드에서는 웨이브마다 적 체력과 물량이 단계적으로 강화되며, 매 웨이브 클리어 시 보상 코어 1개를 추가로 획득해 최고 점수 기록을 경신할 수 있습니다."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
+</head>
+<body class="bg-[#FAF8F5] text-[#2D2A26] antialiased select-none overflow-x-hidden">
+  <div id="root">
+    <!-- 검색엔진 및 AI 답변 엔진용 시맨틱 사전 렌더링 본문 (1,000자 이상) -->
+    <article class="sr-only" aria-hidden="true">
+      <h1>베라 디펜스: 스틸 프론트 (Vera Defense: Steel Front) — 카툰 탑뷰 전략 타워 디펜스</h1>
+      <p>
+        베라 디펜스: 스틸 프론트(Vera Defense: Steel Front)는 VeraNex가 독자적으로 개발한 2D 카툰 탑뷰 전략 타워 디펜스 게임입니다.
+        밝은 주간 톤의 초원(W1~W4), 설원(W5~W7), 수정 균열 지대(W8~W10+) 전장을 배경으로 두꺼운 검은 외곽선이 돋보이는 10종의 정예 아군 유닛과 4종의 전술 지원 화력을 배치해,
+        북쪽 침공로에서 몰려오는 9종의 크리살리스(Chrysalis) 외계 생명체로부터 남쪽 방어 방벽을 수호해야 합니다.
+      </p>
+
+      <h2>S-커브와 Y-분기 전장 및 핵심 조작 체계</h2>
+      <p>
+        전장은 6x8 그리드(가로 6열, 세로 8행)로 구성되며 S-커브 단일 우회 전선과 좌우 2개 스폰 지점이 중앙에서 합류하는 Y-분기 전선 두 가지 전술 맵을 지원합니다.
+        모바일 터치 환경에서는 카드를 드래그할 때 손가락에 타일이 가리지 않도록 Y - 44px 오프셋이 적용된 배치 고스트와 사거리 원을 제공하며,
+        카드를 먼저 탭하고 배치 타일을 누르는 간편한 2-탭 배치와 키보드 단축키(1~4, Q, W, E, Space, Esc)도 완벽하게 지원합니다.
+      </p>
+
+      <h2>10종 아군 방어 유닛, 3종 화선 링크 시너지 및 4종 전술 지원</h2>
+      <p>
+        기본 해금 4종(알파 스쿼드, 아이언 팽, MK-4 센티넬, 파이로 브리처)과 보상 코어로 순차 해금하는 6종(뱅가드 스나이퍼, 이지스 레이더, 크라이오 워든, 레일 발키리, 시즈 박격포, 아크 플라즈마)을 조합해 4슬롯 덱을 편성할 수 있습니다.
+        인접 배치 시 공격 속도가 15% 증가하는 화력 집중 링크, 화상과 빙결이 교차할 때 추가 광역 폭발과 방어력 감소를 유발하는 열충격 링크, 이지스 레이더 주변 사거리와 장갑 관통력을 높이는 전술 지휘·대갑 링크가 전술의 깊이를 더합니다.
+        여기에 FX-22 라인 공습, 임시 강습병 2기를 투하하는 드롭 포드, 6초간 지속 포격하는 AC-90 선회 화력, 전장 전체를 마비시키는 위성 EMP와 1회성 비상 복구 스킬이 위기 돌파를 돕습니다.
+      </p>
+
+      <h2>9종 크리살리스 외계 침공군과 전초기지 영구 성장</h2>
+      <p>
+        잠복 이동으로 타겟팅을 회피하는 버로워, 주변 적에게 에너지 실드를 부여하는 실드 위버, 격파 시 스키터링 2기로 분열하는 브루드 캐리어,
+        8초마다 냉기 포효로 아군 공속을 낮추는 웨이브 5/8 중간 보스 애벌랜치 타이탄, 그리고 3페이즈로 진화하는 웨이브 10 최종 보스 오메가 스파이어까지 다채로운 적군 패턴에 맞서야 합니다.
+        전투에서 모은 보상 코어는 새로운 유닛·지원 스킬 해금뿐 아니라 전초기지(방벽 내구도, 초기 군자금, 전군 화력) 영구 강화에도 투자할 수 있으며, 웨이브 10 완주 후 무한 방어 모드(W11+)에 도전해 공식 명예의 전당 랭킹에 점수를 등록할 수 있습니다.
+      </p>
+    </article>
+  </div>
+  <script type="module" src="/src/main.tsx"></script>
+</body>
+</html>

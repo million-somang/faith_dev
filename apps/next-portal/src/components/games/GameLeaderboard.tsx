@@ -32,6 +32,36 @@ interface ScoreEntry {
     clearTimeMs?: number;
     movesCount?: number;
     efficiencyScore?: number;
+    metadata?: string | Record<string, unknown> | null;
+}
+
+interface SteelFrontMeta {
+    wave: number;
+    kills: number;
+}
+
+function parseSteelFrontMeta(raw: ScoreEntry['metadata']): SteelFrontMeta | null {
+    if (!raw) return null;
+    let obj: Record<string, unknown> | null = null;
+    if (typeof raw === 'string') {
+        try {
+            const parsed: unknown = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                obj = parsed as Record<string, unknown>;
+            }
+        } catch {
+            return null;
+        }
+    } else if (typeof raw === 'object' && !Array.isArray(raw)) {
+        obj = raw;
+    }
+    if (!obj) return null;
+    const waveNum = Number(obj.wave);
+    const killsNum = Number(obj.kills);
+    const wave = Number.isFinite(waveNum) && waveNum >= 0 ? Math.floor(waveNum) : 0;
+    const kills = Number.isFinite(killsNum) && killsNum >= 0 ? Math.floor(killsNum) : 0;
+    if (wave === 0 && kills === 0) return null;
+    return { wave, kills };
 }
 
 interface GameLeaderboardProps {
@@ -61,6 +91,7 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
     const isJanggi = gameId === 'janggi';
     const isSubmarine = gameId === 'submarine';
     const isShuttle = gameId === 'shuttle';
+    const isSteelFront = gameId === 'steel-front';
     const targetUrl = isShuttle
         ? (apiUrl && apiUrl.includes('mode=') ? apiUrl : '/api/games/shuttle/leaderboard?mode=daily&limit=10')
         : (apiUrl || (gameId ? `/api/games/${gameId}/leaderboard` : ''));
@@ -111,6 +142,8 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
                         <i className="fas fa-water text-indigo-500"></i>
                     ) : isShuttle ? (
                         <i className="fas fa-van-shuttle text-amber-500"></i>
+                    ) : isSteelFront ? (
+                        <i className="fas fa-shield-halved text-indigo-600"></i>
                     ) : (
                         <i className="fas fa-trophy text-amber-500"></i>
                     )}
@@ -122,6 +155,8 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
                         ? '제독 명예의 전당'
                         : isShuttle
                         ? '일일 챌린지 · 효율 랭킹'
+                        : isSteelFront
+                        ? '전선 방어 명예의 전당'
                         : 'TOP PLAYERS'}
                 </h3>
                 {(isBaseball || isJanggi) && (
@@ -137,6 +172,11 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
                 {isShuttle && (
                     <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-full border border-amber-200">
                         잔여 슬롯·최단 시간 순
+                    </span>
+                )}
+                {isSteelFront && (
+                    <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded-full border border-indigo-200">
+                        최고 점수 · 도달 웨이브 순
                     </span>
                 )}
             </div>
@@ -187,7 +227,9 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
                         const isJanggiEntry = isJanggi && (entry.wins !== undefined || !!entry.tierRecords);
                         const isSubmarineEntry = !isJanggiEntry && (isSubmarine || !!entry.fleetName);
                         const isShuttleEntry = !isJanggiEntry && !isSubmarineEntry && (isShuttle || entry.remainingHalfSlots !== undefined);
-                        const isBaseballEntry = !isJanggiEntry && !isSubmarineEntry && !isShuttleEntry && (isBaseball || entry.wins !== undefined);
+                        const isSteelFrontEntry = !isJanggiEntry && !isSubmarineEntry && !isShuttleEntry && isSteelFront;
+                        const steelFrontMeta = isSteelFrontEntry ? parseSteelFrontMeta(entry.metadata) : null;
+                        const isBaseballEntry = !isJanggiEntry && !isSubmarineEntry && !isShuttleEntry && !isSteelFrontEntry && (isBaseball || entry.wins !== undefined);
 
                         return (
                             <div
@@ -284,6 +326,17 @@ const GameLeaderboard: React.FC<GameLeaderboardProps> = ({ apiUrl, gameId }) => 
                                             <div className="text-[10px] font-mono text-slate-500 font-bold mt-0.5">
                                                 승률 {Number(entry.winRate || 0).toFixed(1)}%
                                             </div>
+                                        </div>
+                                    ) : isSteelFrontEntry ? (
+                                        <div className="text-right flex flex-col items-end shrink-0 pl-2">
+                                            <div className="text-indigo-700 font-mono font-extrabold text-sm sm:text-base leading-tight">
+                                                {(entry.score ?? 0).toLocaleString()}
+                                            </div>
+                                            {steelFrontMeta && (
+                                                <div className="text-[10px] font-mono text-slate-500 font-bold mt-0.5">
+                                                    W{steelFrontMeta.wave} · {steelFrontMeta.kills}처치
+                                                </div>
+                                            )}
                                         </div>
                                     ) : (
                                         <div className="text-emerald-600 font-mono font-bold tracking-wider text-base">

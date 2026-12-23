@@ -19,6 +19,11 @@ const nextConfig = {
       '/app/bible/',
       '/app/bible/index.html',
     ];
+    const steelFrontNoStoreSources = [
+      '/app/steel-front',
+      '/app/steel-front/',
+      '/app/steel-front/index.html',
+    ];
     const noindexSources = [
       '/news',
       '/news/:path*',
@@ -67,6 +72,10 @@ const nextConfig = {
         headers: noStoreHeader,
       })),
       ...bibleNoStoreSources.map((source) => ({
+        source,
+        headers: noStoreHeader,
+      })),
+      ...steelFrontNoStoreSources.map((source) => ({
         source,
         headers: noStoreHeader,
       })),

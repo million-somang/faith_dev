@@ -102,6 +102,17 @@ export const PORTAL_MENU_CATALOG: LauncherCatalogItem[] = [
 
 export const PORTAL_GAME_CATALOG: LauncherCatalogItem[] = [
     {
+        catalogKey: 'game:steel-front',
+        source: 'game',
+        name: '베라 디펜스: 스틸 프론트',
+        description: '6×8 전술 타워 디펜스 & 화선 링크 시너지 전선 방어',
+        categoryLabel: '게임',
+        url: '/game/steel-front',
+        iconType: 'emoji',
+        iconValue: '🛡️',
+        iconColor: 'indigo',
+    },
+    {
         catalogKey: 'game:shuttle',
         source: 'game',
         name: '베라 셔틀',

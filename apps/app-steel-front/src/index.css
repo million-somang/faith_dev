@@ -1,0 +1,163 @@
+@import "tailwindcss";
+
+/* Vera Defense: Steel Front 100% 웜 베이지 뉴모피즘 스타일 */
+html,
+body {
+  background-color: #FAF8F5;
+  color: #2D2A26;
+  font-family: 'Pretendard Variable', 'Pretendard', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  overscroll-behavior-y: none;
+}
+
+.font-mono-num {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+input,
+textarea,
+select {
+  user-select: auto;
+  -webkit-user-select: auto;
+}
+
+/* 웜 베이지 뉴모피즘 표면 유틸 */
+.steel-neu-card {
+  background-color: #FFFFFF;
+  border: 1px solid #EBE6DD;
+  box-shadow: 0 8px 20px -8px rgba(45, 42, 38, 0.08), 0 1px 3px rgba(45, 42, 38, 0.04);
+}
+
+.steel-neu-inset {
+  background-color: #F7F4EE;
+  border: 1px solid #E5DDD0;
+  box-shadow: inset 0 2px 4px rgba(45, 42, 38, 0.05);
+}
+
+/* 네이티브 progress 스타일링 (인라인 style 금지 규격 준수) */
+progress.steel-progress {
+  appearance: none;
+  -webkit-appearance: none;
+  border: none;
+  background-color: #E5DDD0;
+  overflow: hidden;
+}
+
+progress.steel-progress::-webkit-progress-bar {
+  background-color: #E5DDD0;
+  border-radius: 9999px;
+}
+
+progress.steel-progress::-webkit-progress-value {
+  background-color: #4F46E5;
+  border-radius: 9999px;
+  transition: width 160ms ease-out;
+}
+
+progress.steel-progress::-moz-progress-bar {
+  background-color: #4F46E5;
+  border-radius: 9999px;
+}
+
+progress.steel-progress-emerald::-webkit-progress-value {
+  background-color: #10B981;
+}
+
+progress.steel-progress-emerald::-moz-progress-bar {
+  background-color: #10B981;
+}
+
+progress.steel-progress-amber::-webkit-progress-value {
+  background-color: #F59E0B;
+}
+
+progress.steel-progress-amber::-moz-progress-bar {
+  background-color: #F59E0B;
+}
+
+progress.steel-progress-rose::-webkit-progress-value {
+  background-color: #E11D48;
+}
+
+progress.steel-progress-rose::-moz-progress-bar {
+  background-color: #E11D48;
+}
+
+/* Safe-Area 여백 */
+.safe-top-inset {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+
+.safe-bottom-inset {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* 애니메이션 키프레임 */
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.animate-fadeIn {
+  animation: fadeIn 0.22s ease-out forwards;
+}
+
+@keyframes floatGentle {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+.animate-floatGentle {
+  animation: floatGentle 3.2s infinite ease-in-out;
+}
+
+@keyframes shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+.animate-shimmer {
+  animation: shimmer 1.6s infinite linear;
+}
+
+@keyframes softPulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.03);
+    opacity: 0.94;
+  }
+}
+
+.animate-softPulse {
+  animation: softPulse 2.4s infinite ease-in-out;
+}
+
+/* 가로 칩 스크롤바 숨김 */
+.hide-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.hide-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

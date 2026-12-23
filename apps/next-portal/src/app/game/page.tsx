@@ -10,8 +10,8 @@ const ALL_GENRES = [
     {
         id: 'mini',
         label: '미니게임',
-        subLabel: '무설치 12종 아케이드 · 보드 · 퍼즐',
-        badge: '12 GAMES',
+        subLabel: '무설치 13종 아케이드 · 보드 · 퍼즐',
+        badge: '13 GAMES',
         badgeClass: 'bg-violet-100 text-violet-700 border-violet-200',
         icon: 'fas fa-bolt',
         image: '/images/game/icon_genre_mini.png',
@@ -43,6 +43,7 @@ const ALL_GENRES = [
 ];
 
 const QUICK_HERO_GAMES = [
+    { label: '🛡️ 베라 디펜스', href: '/game/steel-front' },
     { label: '🚐 베라 셔틀', href: '/game/shuttle' },
     { label: '🎯 베라 서브마린', href: '/game/submarine' },
     { label: '🎱 당구 클럽', href: '/game/billiards' },
@@ -453,6 +454,84 @@ function BilliardsThumb() {
     );
 }
 
+function SteelFrontThumb() {
+    return (
+        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
+            <defs>
+                <linearGradient id="sfGrass" x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#FAF8F5" />
+                    <stop offset="55%" stopColor="#ECFDF5" />
+                    <stop offset="100%" stopColor="#DCFCE7" />
+                </linearGradient>
+            </defs>
+            <rect width="320" height="120" fill="url(#sfGrass)" />
+            {/* 전술 그리드 보조선 */}
+            <g stroke="#CBD5E1" strokeWidth="1" opacity="0.55">
+                <path d="M40 0V120M80 0V120M120 0V120M160 0V120M200 0V120M240 0V120M280 0V120M0 30H320M0 60H320M0 90H320" />
+            </g>
+            {/* S-커브 주간 전선 도로 */}
+            <path
+                d="M 55 0 L 55 34 Q 55 46 67 46 L 235 46 Q 248 46 248 58 L 248 76 Q 248 88 235 88 L 115 88 Q 102 88 102 100 L 102 110"
+                fill="none"
+                stroke="#E7DFCE"
+                strokeWidth="24"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+            />
+            <path
+                d="M 55 0 L 55 34 Q 55 46 67 46 L 235 46 Q 248 46 248 58 L 248 76 Q 248 88 235 88 L 115 88 Q 102 88 102 100 L 102 110"
+                fill="none"
+                stroke="#D6CBB8"
+                strokeWidth="2"
+                strokeDasharray="5 4"
+            />
+            {/* 남쪽 방어 방벽 (Wall) */}
+            <rect x="16" y="106" width="288" height="10" rx="4" fill="#4F46E5" stroke="#1E1B18" strokeWidth="2" />
+            <rect x="86" y="104" width="32" height="12" rx="3" fill="#818CF8" stroke="#1E1B18" strokeWidth="2" />
+            {/* 화선 링크 시너지 연결선 */}
+            <line x1="120" y1="68" x2="174" y2="68" stroke="#4F46E5" strokeWidth="2.5" strokeDasharray="4 3" />
+            <line x1="174" y1="68" x2="174" y2="26" stroke="#F59E0B" strokeWidth="2.5" strokeDasharray="4 3" />
+            {/* 아군 유닛 1: 아이언 팽 (인디고 전차 포탑, 카툰 두꺼운 외곽선) */}
+            <g transform="translate(120, 68)">
+                <circle cx="0" cy="0" r="14" fill="#E0E7FF" opacity="0.65" />
+                <rect x="-11" y="-9" width="22" height="18" rx="5" fill="#4F46E5" stroke="#1E1B18" strokeWidth="2.2" />
+                <rect x="-3" y="-15" width="6" height="12" rx="2" fill="#A5B4FC" stroke="#1E1B18" strokeWidth="1.8" />
+                <circle cx="0" cy="0" r="5" fill="#EEF2FF" stroke="#1E1B18" strokeWidth="1.8" />
+            </g>
+            {/* 아군 유닛 2: 이지스 레이더 (스카이 지휘 유닛) */}
+            <g transform="translate(174, 68)">
+                <circle cx="0" cy="0" r="17" fill="none" stroke="#0284C7" strokeWidth="1.4" strokeDasharray="3 2" />
+                <circle cx="0" cy="0" r="10" fill="#0EA5E9" stroke="#1E1B18" strokeWidth="2.2" />
+                <circle cx="0" cy="0" r="4" fill="#E0F2FE" stroke="#1E1B18" strokeWidth="1.6" />
+            </g>
+            {/* 아군 유닛 3: 파이로 브리처 (오렌지 화염 유닛) */}
+            <g transform="translate(174, 26)">
+                <rect x="-10" y="-10" width="20" height="20" rx="6" fill="#F97316" stroke="#1E1B18" strokeWidth="2.2" />
+                <circle cx="0" cy="0" r="4.5" fill="#FEF3C7" stroke="#1E1B18" strokeWidth="1.6" />
+            </g>
+            {/* 레이저 탄환 궤적 */}
+            <line x1="120" y1="53" x2="108" y2="46" stroke="#FACC15" strokeWidth="3" strokeLinecap="round" />
+            <circle cx="108" cy="46" r="4" fill="#FEF08A" stroke="#EA580C" strokeWidth="1.5" />
+            {/* 크리살리스 외계 적군 (카툰 두꺼운 외곽선) */}
+            <g transform="translate(105, 46)">
+                <ellipse cx="0" cy="0" rx="11" ry="8" fill="#8B5CF6" stroke="#1E1B18" strokeWidth="2.2" />
+                <circle cx="4" cy="-3" r="2.2" fill="#FDE047" />
+                <circle cx="4" cy="3" r="2.2" fill="#FDE047" />
+            </g>
+            <g transform="translate(205, 46)">
+                <ellipse cx="0" cy="0" rx="13" ry="10" fill="#10B981" stroke="#1E1B18" strokeWidth="2.2" />
+                <polygon points="-8,-6 -13,-10 -6,-2" fill="#34D399" stroke="#1E1B18" strokeWidth="1.5" />
+                <polygon points="-8,6 -13,10 -6,2" fill="#34D399" stroke="#1E1B18" strokeWidth="1.5" />
+                <circle cx="5" cy="0" r="3" fill="#FCA5A5" stroke="#1E1B18" strokeWidth="1.4" />
+            </g>
+            <g transform="translate(248, 72)">
+                <ellipse cx="0" cy="0" rx="9" ry="9" fill="#E11D48" stroke="#1E1B18" strokeWidth="2.2" />
+                <circle cx="0" cy="3" r="2.4" fill="#FEF08A" />
+            </g>
+        </svg>
+    );
+}
+
 function ShuttleThumb() {
     return (
         <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
@@ -593,7 +672,7 @@ export default function GamePage() {
                                     ? '소장 ROM 파일 드래그 앤 드롭으로 브라우저에서 즉시 실행하세요.'
                                     : activeGenre === 'online'
                                     ? '실시간 대기실 매칭과 1:1 오목 대국, 온라인 파티 던전 RPG를 즐겨보세요.'
-                                    : '베라 셔틀 · 서브마린 · 당구 클럽 · 플라이트 · 장기 · 숫자야구 · 오목 · 베라 팝 · 프리셀 · 스도쿠 · 2048'}
+                                    : '베라 디펜스 · 베라 셔틀 · 서브마린 · 당구 클럽 · 플라이트 · 장기 · 숫자야구 · 오목 · 베라 팝 · 프리셀 · 스도쿠 · 2048'}
                             </p>
                         </div>
 
@@ -708,6 +787,45 @@ export default function GamePage() {
 
                 {activeGenre === 'mini' ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                        {/* 0-SF. 베라 디펜스: 스틸 프론트 (6×8 전술 타워 디펜스) */}
+                        <div
+                            onClick={() => router.push('/game/steel-front')}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                    e.preventDefault();
+                                    router.push('/game/steel-front');
+                                }
+                            }}
+                            className="bg-white border-2 text-left border-indigo-200 rounded-2xl overflow-hidden hover:border-indigo-400 hover:shadow-xl transition-all group relative cursor-pointer flex flex-col justify-between"
+                        >
+                            <div className="absolute top-3 right-3 z-10 bg-gradient-to-r from-indigo-600 via-blue-600 to-sky-500 text-white text-[11px] font-black px-2.5 py-0.5 rounded-full shadow-md animate-pulse">
+                                10W & 무한 방어
+                            </div>
+                            <div>
+                                <div className="overflow-hidden bg-[#FAF8F5]"><SteelFrontThumb /></div>
+                                <div className="p-4 sm:p-5 pb-2">
+                                    <h3 className="font-black text-base sm:text-xl text-indigo-900 mb-1 group-hover:text-indigo-700 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
+                                        <span className="truncate whitespace-nowrap">Vera Defense: Steel Front (베라 디펜스)</span>
+                                        <span className="text-[11px] sm:text-xs bg-indigo-100 text-indigo-800 px-2 py-0.5 rounded-md font-bold shrink-0 whitespace-nowrap">전술 디펜스</span>
+                                    </h3>
+                                    <p className="text-slate-500 text-xs leading-relaxed">6×8 전선에서 10종 아군 병과·4종 전술 지원·3종 화선 링크 시너지를 연결해 크리살리스 9종과 W10 3페이즈 보스를 격파하세요.</p>
+                                </div>
+                            </div>
+                            <div className="p-4 sm:p-5 pt-0">
+                                <div className="flex items-center justify-between gap-2 pt-3 border-t border-slate-100 text-xs mt-2">
+                                    <span className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-lg bg-indigo-600 group-hover:bg-indigo-500 text-white font-bold transition-all shadow-sm">
+                                        <i className="fas fa-book-open text-[10px]"></i>
+                                        안내 보고 시작하기
+                                    </span>
+                                    <span className="text-indigo-700 font-bold group-hover:underline flex items-center gap-1 whitespace-nowrap shrink-0">
+                                        규칙 & 공략 가이드 →
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+
                         {/* 0-V. 베라 셔틀 (자율주행 포드 배차 퍼즐) */}
                         <div
                             onClick={() => router.push('/game/shuttle')}
@@ -1293,6 +1411,15 @@ export default function GamePage() {
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    <Link href="/game/steel-front" className="block bg-slate-50 hover:bg-indigo-50/50 p-5 rounded-2xl border border-indigo-200/80 transition-colors space-y-2 group">
+                        <h3 className="font-bold text-slate-900 group-hover:text-indigo-700 text-sm sm:text-base flex items-center gap-2">
+                            <i className="fas fa-shield-halved text-indigo-600"></i> 베라 디펜스: 스틸 프론트
+                        </h3>
+                        <p className="text-xs text-slate-600 leading-relaxed">
+                            6×8 전장에서 10종 아군 병과와 3종 화선 링크 시너지(화력 집중·열충격·전술 대갑), 4종 전술 지원으로 크리살리스 9종과 W10 3페이즈 보스를 막아내는 전술 타워 디펜스입니다.
+                        </p>
+                    </Link>
+
                     <Link href="/game/shuttle" className="block bg-slate-50 hover:bg-amber-50/50 p-5 rounded-2xl border border-amber-200/80 transition-colors space-y-2 group">
                         <h3 className="font-bold text-slate-900 group-hover:text-amber-700 text-sm sm:text-base flex items-center gap-2">
                             <i className="fas fa-van-shuttle text-amber-600"></i> 베라 셔틀 (Vera Shuttle)

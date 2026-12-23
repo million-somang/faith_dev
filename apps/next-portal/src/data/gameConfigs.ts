@@ -259,4 +259,23 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         appName: 'app-shuttle',
         leaderboardUrl: '/api/games/shuttle/leaderboard?mode=daily&limit=10',
     },
+    'steel-front': {
+        label: '베라 디펜스: 스틸 프론트 (Steel Front)',
+        icon: 'fas fa-shield-halved',
+        gradient: 'from-indigo-600 via-blue-600 to-sky-600',
+        buttonGradient: 'from-indigo-600 via-blue-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700',
+        tagline: '6×8 전술 타워 디펜스! 10종 병과·3종 화선 링크·전술 지원으로 크리살리스 10웨이브와 무한 모드를 사수하라',
+        description: '밝은 주간 카툰 탑뷰 6×8 전장에서 S-커브·Y-분기 진격로를 방어하는 전략 타워 디펜스입니다. 알파 소대·아이언 팽·파이로 브리처·레일 발키리 등 10종 아군 병과를 인접 배치해 화력 집중·빙결-화염 열충격·전술 대갑 링크 3종 시너지를 연결하고, FX-22 공습·투하 포드·AC-90 건쉽·위성 EMP와 1판 1회 비상 복구로 크리살리스 9종과 W10 3페이즈 보스 오메가 스파이어에 맞서 전선 방어 명예의 전당에 도전하세요.',
+        controls: [
+            { keys: '드래그(Y-44px) / 2-탭', desc: '카드를 전장 타일로 드래그(44px 상단 오프셋 스냅)하거나 2-탭으로 즉시 배치' },
+            { keys: '1~4 · Q / W 키', desc: '출격 유닛 슬롯(1~4) 및 전술 지원 스킬(Q/W) 빠른 선택 토글' },
+            { keys: 'Space · Esc 키', desc: '웨이브 시작 / 전투 일시정지·재개(Space) 및 선택·모달 취소(Esc)' },
+            { keys: 'FX-22 공습 · 투하 포드', desc: '전장 라인 궤적 드래그 폭격 및 빈 타일 임시 정예 강습병 최대 2기 투하' },
+            { keys: '화선 링크 시너지 3종', desc: '직교 인접(공속 +15%) · 화상+빙결(열충격 +35%) · 레이더(사거리 +12%·관통 +25%)' },
+            { keys: '비상 복구 (E 키)', desc: '1판 1회 방벽 HP 50% 즉시 회복 + 전장 적군 3초 EMP 스턴 + 실드 전량 제거' },
+        ],
+        appUrl: '/app/steel-front/',
+        appName: 'app-steel-front',
+        leaderboardUrl: '/api/games/steel-front/leaderboard',
+    },
 };

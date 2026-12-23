@@ -64,6 +64,8 @@ export default function GameInfoClient({ slug }: GameInfoClientProps) {
                 return 'bg-blue-600';
             case 'shuttle':
                 return 'bg-amber-600';
+            case 'steel-front':
+                return 'bg-indigo-600';
             default:
                 return 'bg-blue-600';
         }
