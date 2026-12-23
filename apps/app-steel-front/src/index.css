@@ -86,6 +86,24 @@ progress.steel-progress-rose::-moz-progress-bar {
   background-color: #E11D48;
 }
 
+progress.steel-progress-cyan::-webkit-progress-value {
+  background-color: #06B6D4;
+}
+
+progress.steel-progress-cyan::-moz-progress-bar {
+  background-color: #06B6D4;
+}
+
+/* 2단계 전투 100dvh 3:4 캔버스 사이즈 컨테이너 */
+.battle-stage-area {
+  container-type: size;
+}
+
+.battle-canvas-box {
+  width: min(100cqw, calc(100cqh * 0.75));
+  height: min(100cqh, calc(100cqw * 4 / 3));
+}
+
 /* Safe-Area 여백 */
 .safe-top-inset {
   padding-top: max(0.5rem, env(safe-area-inset-top));

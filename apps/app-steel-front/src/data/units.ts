@@ -1,4 +1,4 @@
-import type { AllyUnitId, UnitDefinition } from '../types/steelFront';
+import type { AllyUnitId, PlacedUnit, UnitDefinition } from '../types/steelFront';
 
 export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
   {
@@ -7,10 +7,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '돌격 보병',
     unlockType: 'starter',
     unlockOrder: 0,
-    deployCost: 50,
-    upgradeCosts: [65, 110],
+    deployCost: 100,
+    upgradeCosts: [90, 145],
+    baseHp: 210,
     attackPattern: 'single',
-    baseDamage: 18,
+    baseDamage: 20,
     attackRatePerSec: 1.9,
     rangeCells: 2.2,
     splashRadiusCells: 0,
@@ -26,10 +27,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '대전차 레인저',
     unlockType: 'starter',
     unlockOrder: 0,
-    deployCost: 70,
-    upgradeCosts: [85, 135],
+    deployCost: 140,
+    upgradeCosts: [120, 190],
+    baseHp: 250,
     attackPattern: 'pierce',
-    baseDamage: 46,
+    baseDamage: 52,
     attackRatePerSec: 0.95,
     rangeCells: 2.5,
     splashRadiusCells: 0,
@@ -45,10 +47,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '중화기 유탄포',
     unlockType: 'starter',
     unlockOrder: 0,
-    deployCost: 85,
-    upgradeCosts: [100, 160],
+    deployCost: 180,
+    upgradeCosts: [155, 240],
+    baseHp: 340,
     attackPattern: 'splash',
-    baseDamage: 38,
+    baseDamage: 44,
     attackRatePerSec: 0.85,
     rangeCells: 2.35,
     splashRadiusCells: 1.05,
@@ -64,16 +67,17 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '화염 방사병',
     unlockType: 'starter',
     unlockOrder: 0,
-    deployCost: 80,
-    upgradeCosts: [95, 150],
+    deployCost: 160,
+    upgradeCosts: [135, 215],
+    baseHp: 280,
     attackPattern: 'burn',
-    baseDamage: 22,
+    baseDamage: 25,
     attackRatePerSec: 1.35,
     rangeCells: 1.85,
     splashRadiusCells: 0.85,
     armorPierceRatio: 0.2,
     slowRatio: 0,
-    burnDps: 18,
+    burnDps: 22,
     accentHex: '#EA580C',
     summary: '범위 내 적에게 지속 화상 피해를 입히며, 크라이오 워든과 결합 시 열충격 추가 폭발을 일으킵니다.',
   },
@@ -83,11 +87,12 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '장거리 저격수',
     unlockType: 'core',
     unlockOrder: 1,
-    deployCost: 95,
-    upgradeCosts: [115, 175],
+    deployCost: 220,
+    upgradeCosts: [185, 290],
+    baseHp: 175,
     attackPattern: 'sniper',
-    baseDamage: 92,
-    attackRatePerSec: 0.58,
+    baseDamage: 100,
+    attackRatePerSec: 0.6,
     rangeCells: 3.6,
     splashRadiusCells: 0,
     armorPierceRatio: 0.68,
@@ -102,10 +107,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '전술 지휘 기지',
     unlockType: 'core',
     unlockOrder: 3,
-    deployCost: 90,
-    upgradeCosts: [105, 165],
+    deployCost: 190,
+    upgradeCosts: [160, 250],
+    baseHp: 220,
     attackPattern: 'buff',
-    baseDamage: 16,
+    baseDamage: 18,
     attackRatePerSec: 1.2,
     rangeCells: 1.8,
     splashRadiusCells: 0.7,
@@ -121,10 +127,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '냉기 제어병',
     unlockType: 'core',
     unlockOrder: 4,
-    deployCost: 90,
-    upgradeCosts: [105, 165],
+    deployCost: 200,
+    upgradeCosts: [170, 265],
+    baseHp: 240,
     attackPattern: 'cryo',
-    baseDamage: 24,
+    baseDamage: 28,
     attackRatePerSec: 1.15,
     rangeCells: 2.25,
     splashRadiusCells: 0.9,
@@ -140,10 +147,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '전자기 레일건',
     unlockType: 'core',
     unlockOrder: 5,
-    deployCost: 120,
-    upgradeCosts: [140, 210],
+    deployCost: 300,
+    upgradeCosts: [250, 380],
+    baseHp: 260,
     attackPattern: 'railgun',
-    baseDamage: 118,
+    baseDamage: 138,
     attackRatePerSec: 0.68,
     rangeCells: 3.1,
     splashRadiusCells: 0,
@@ -159,10 +167,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '광역 곡사포',
     unlockType: 'core',
     unlockOrder: 7,
-    deployCost: 125,
-    upgradeCosts: [145, 220],
+    deployCost: 320,
+    upgradeCosts: [265, 410],
+    baseHp: 320,
     attackPattern: 'mortar',
-    baseDamage: 88,
+    baseDamage: 102,
     attackRatePerSec: 0.52,
     rangeCells: 3.4,
     splashRadiusCells: 1.45,
@@ -178,10 +187,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     roleLabel: '실드 파쇄 타워',
     unlockType: 'core',
     unlockOrder: 8,
-    deployCost: 140,
-    upgradeCosts: [165, 245],
+    deployCost: 350,
+    upgradeCosts: [290, 450],
+    baseHp: 290,
     attackPattern: 'plasma',
-    baseDamage: 56,
+    baseDamage: 66,
     attackRatePerSec: 1.3,
     rangeCells: 2.55,
     splashRadiusCells: 1.15,
@@ -224,6 +234,24 @@ export function getUnitTotalInvested(unitId: AllyUnitId, level: 1 | 2 | 3): numb
   if (level === 1) return def.deployCost;
   if (level === 2) return def.deployCost + def.upgradeCosts[0];
   return def.deployCost + def.upgradeCosts[0] + def.upgradeCosts[1];
+}
+
+export function getUnitMaxHp(unitId: AllyUnitId, level: 1 | 2 | 3): number {
+  const baseHp = UNIT_MAP[unitId].baseHp;
+  if (level === 1) return baseHp;
+  if (level === 2) return Math.round(baseHp * 1.35);
+  return Math.round(baseHp * 1.75);
+}
+
+export function getUnitRepairCost(
+  unit: Pick<PlacedUnit, 'unitId' | 'hp' | 'maxHp' | 'isTemporaryDropPod'>
+): number {
+  if (unit.isTemporaryDropPod || !Number.isFinite(unit.hp) || !Number.isFinite(unit.maxHp)) {
+    return 0;
+  }
+  if (unit.hp >= unit.maxHp) return 0;
+  const missingRatio = Math.min(1, Math.max(0, (unit.maxHp - unit.hp) / Math.max(1, unit.maxHp)));
+  return Math.max(10, Math.round(UNIT_MAP[unit.unitId].deployCost * 0.45 * missingRatio));
 }
 
 export function getUnitSellRefund(unitId: AllyUnitId, level: 1 | 2 | 3): number {

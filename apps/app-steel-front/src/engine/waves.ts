@@ -35,8 +35,26 @@ export function getWaveCoreReward(wave: number): number {
   return 1; // W11+ 무한 모드: 매 웨이브 +1 코어
 }
 
+const WAVE_CLEAR_FUNDS_BONUSES: readonly number[] = [
+  70,
+  85,
+  100,
+  115,
+  135,
+  150,
+  165,
+  185,
+  205,
+  220,
+];
+
 export function getWaveClearFundsBonus(wave: number): number {
-  return 45 + wave * 10;
+  if (!Number.isFinite(wave) || wave <= 0) return 0;
+  const normalizedWave = Math.floor(wave);
+  if (normalizedWave <= WAVE_CLEAR_FUNDS_BONUSES.length) {
+    return WAVE_CLEAR_FUNDS_BONUSES[normalizedWave - 1];
+  }
+  return 220;
 }
 
 export function getWaveSpec(wave: number, mapId: MapId): WaveSpec {

@@ -23,6 +23,7 @@ import {
   type PlacementGhostPreview,
   type PointTargetPreview,
 } from '../utils/vectorRenderer';
+import { preloadSteelFrontAssets } from '../utils/steelFrontAssets';
 
 const CANVAS_WIDTH = 432;
 const CANVAS_HEIGHT = 576;
@@ -67,7 +68,21 @@ export function BattlefieldCanvas({
   const [hoverTile, setHoverTile] = useState<{ col: number; row: number } | null>(null);
   const [hoverGridCoord, setHoverGridCoord] = useState<{ x: number; y: number } | null>(null);
   const [airstrikeDraft, setAirstrikeDraft] = useState<AirstrikeLinePreview | null>(null);
+  const [assetVersion, setAssetVersion] = useState(0);
   const isDrawingAirstrikeRef = useRef<boolean>(false);
+
+  // PNG 에셋 프리로드 완료 시 ready 상태에서도 즉시 캔버스 재렌더
+  useEffect(() => {
+    let cancelled = false;
+    void preloadSteelFrontAssets().then(() => {
+      if (!cancelled) {
+        setAssetVersion((v) => v + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const clientToGrid = useCallback(
     (clientX: number, clientY: number, applyDragOffset: boolean) => {
@@ -179,6 +194,7 @@ export function BattlefieldCanvas({
     });
   }, [
     airstrikeDraft,
+    assetVersion,
     gameState,
     outpost,
     placementGhost,
@@ -303,9 +319,12 @@ export function BattlefieldCanvas({
     setHoverGridCoord(null);
   }, []);
 
+  const showBossBanner =
+    Boolean(gameState.bossBannerText) && gameState.bossBannerUntilSec > gameState.simTimeSec;
+
   return (
-    <div className="w-full flex flex-col items-center">
-      <div className="relative w-[282px] sm:w-[320px] md:w-full max-w-[420px] aspect-[3/4] rounded-2xl border-2 border-[#EBE6DD] bg-[#F7F4EE] shadow-sm overflow-hidden">
+    <div className="w-full h-full flex flex-col items-center justify-center">
+      <div className="relative aspect-[3/4] battle-canvas-box rounded-2xl border-2 border-[#EBE6DD] bg-[#F7F4EE] shadow-sm overflow-hidden">
         <canvas
           ref={canvasRef}
           width={CANVAS_WIDTH}
@@ -318,9 +337,29 @@ export function BattlefieldCanvas({
           className="w-full h-full block touch-none cursor-crosshair"
         />
 
+        {/* 보스 등장 경보 배너 오버레이 */}
+        {showBossBanner && gameState.bossBannerText && (
+          <div
+            role="alert"
+            aria-live="assertive"
+            className="absolute top-2 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-[360px] px-3 py-1.5 rounded-xl bg-rose-600/95 border-2 border-amber-300 text-white shadow-md pointer-events-none flex items-center justify-center gap-1.5 animate-softPulse"
+          >
+            <span className="inline-block w-2 h-2 rounded-full bg-amber-300 shrink-0" />
+            <span className="text-[11px] sm:text-xs font-black tracking-wide text-center truncate">
+              {gameState.bossBannerText.includes('WARNING!')
+                ? gameState.bossBannerText
+                : `WARNING! BOSS APPROACHING · ${gameState.bossBannerText}`}
+            </span>
+          </div>
+        )}
+
         {/* 활성 조작 안내 배지 (드래그/타게팅 시 상단 표시) */}
         {(selectedDeployUnitId || selectedSupportId || dragPlacement) && (
-          <div className="absolute top-1.5 left-1/2 -translate-x-1/2 px-2.5 py-0.5 rounded-full bg-white/95 border border-indigo-300 text-[10px] font-black text-indigo-800 shadow-xs pointer-events-none whitespace-nowrap">
+          <div
+            className={`absolute ${
+              showBossBanner ? 'top-11' : 'top-1.5'
+            } left-1/2 -translate-x-1/2 z-10 px-2.5 py-0.5 rounded-full bg-white/95 border border-indigo-300 text-[10px] font-black text-indigo-800 shadow-xs pointer-events-none whitespace-nowrap`}
+          >
             {dragPlacement
               ? `${UNIT_MAP[dragPlacement.unitId].name} 배치 위치로 드롭`
               : selectedDeployUnitId

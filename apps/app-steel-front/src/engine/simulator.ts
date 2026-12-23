@@ -5,6 +5,8 @@ import { computeActiveSynergies } from '../data/synergies';
 import {
   UNIT_MAP,
   getUnitEffectiveStats,
+  getUnitMaxHp,
+  getUnitRepairCost,
   getUnitSellRefund,
   getUnitUpgradeCost,
 } from '../data/units';
@@ -69,7 +71,7 @@ export function createInitialGameState(
   const wallLv = clamp(outpost.wallDurabilityLv, 0, 10);
   const fundsLv = clamp(outpost.startingFundsLv, 0, 10);
   const maxWallHp = Math.round(100 * (1 + wallLv * 0.1));
-  const startingFunds = 180 + fundsLv * 20;
+  const startingFunds = 150 + fundsLv * 20;
 
   return {
     mapId,
@@ -105,6 +107,9 @@ export function createInitialGameState(
       'ac90-loitering': 0,
       'satellite-emp': 0,
     },
+    bossBannerText: null,
+    bossBannerUntilSec: 0,
+    screenShakeIntensity: 0,
   };
 }
 
@@ -131,7 +136,8 @@ function spawnEnemyFromEntry(
   mapId: MapId,
   entry: WaveSpawnEntry,
   seq: number,
-  initialProgress = 0
+  initialProgress = 0,
+  simTimeSec = 0
 ): ActiveEnemy {
   const mapDef = getMapDefinition(mapId);
   const pathIdx = entry.pathIndex % mapDef.paths.length;
@@ -164,6 +170,14 @@ function spawnEnemyFromEntry(
     isBurrowed: false,
     bossPhase: 1,
     spawnedMinionsAtHalfHp: false,
+    walkPhase: 0,
+    hitFlashUntilSec: 0,
+    attackLungeUntilSec: 0,
+    telegraphUntilSec: 0,
+    telegraphTargetUnitId: null,
+    telegraphTargetX: 0,
+    telegraphTargetY: 0,
+    lastAttackAtSec: simTimeSec,
   };
 }
 
@@ -250,12 +264,17 @@ export function placeUnit(
   }
 
   const seq = state.nextEntitySeq;
+  const maxHp = getUnitMaxHp(unitId, 1);
   const newUnit: PlacedUnit = {
     instanceId: `unit-${seq}`,
     unitId,
     col,
     row,
     level: 1,
+    hp: maxHp,
+    maxHp,
+    hitFlashUntilSec: 0,
+    recoilUntilSec: 0,
     cooldownSec: 0,
     aimAngleRad: -Math.PI / 2,
     totalDamageDealt: 0,
@@ -296,8 +315,14 @@ export function upgradeUnit(
   }
 
   const nextLevel = (target.level + 1) as 1 | 2 | 3;
+  const nextMaxHp = getUnitMaxHp(target.unitId, nextLevel);
+  const safeHp = Number.isFinite(target.hp) ? target.hp : target.maxHp;
+  const safeMaxHp = Number.isFinite(target.maxHp) ? target.maxHp : nextMaxHp;
+  const nextHp = Math.min(nextMaxHp, Math.max(1, safeHp + (nextMaxHp - safeMaxHp)));
   const nextUnits = state.units.map((u) =>
-    u.instanceId === instanceId ? { ...u, level: nextLevel } : u
+    u.instanceId === instanceId
+      ? { ...u, level: nextLevel, hp: nextHp, maxHp: nextMaxHp }
+      : u
   );
 
   return {
@@ -306,6 +331,66 @@ export function upgradeUnit(
       ...state,
       funds: state.funds - cost,
       units: nextUnits,
+    },
+  };
+}
+
+export { getUnitRepairCost };
+
+export function repairUnit(
+  state: SteelFrontGameState,
+  instanceId: string,
+  onEvent?: (event: SimulationAudioEvent) => void
+): SimulationActionResult {
+  const target = state.units.find((u) => u.instanceId === instanceId);
+  if (!target) {
+    return { ok: false, state, reason: '대상 유닛을 찾을 수 없습니다.' };
+  }
+  if (target.isTemporaryDropPod) {
+    return { ok: false, state, reason: '드롭 포드 임시 강습병은 수리할 수 없습니다.' };
+  }
+  if (!Number.isFinite(target.hp) || !Number.isFinite(target.maxHp) || target.maxHp <= 0) {
+    return { ok: false, state, reason: '유닛 내구도 정보를 확인할 수 없습니다.' };
+  }
+  if (target.hp >= target.maxHp) {
+    return { ok: false, state, reason: '이미 최대 내구도입니다.' };
+  }
+  const cost = getUnitRepairCost(target);
+  if (cost <= 0) {
+    return { ok: false, state, reason: '수리가 필요하지 않습니다.' };
+  }
+  if (state.funds < cost) {
+    return { ok: false, state, reason: `수리 코인이 부족합니다. (필요: ${cost}G)` };
+  }
+
+  const seq = state.nextEntitySeq + 1;
+  const repairText: FloatingDamageNumber = {
+    id: `ft-${seq}`,
+    x: target.col + 0.5,
+    y: target.row + 0.25,
+    valueText: '+수리 완료',
+    colorHex: '#10B981',
+    elapsedSec: 0,
+    durationSec: 0.9,
+    isCritOrSynergy: true,
+  };
+  const nextUnits = state.units.map((u) =>
+    u.instanceId === instanceId ? { ...u, hp: target.maxHp } : u
+  );
+
+  onEvent?.('repair');
+
+  return {
+    ok: true,
+    state: {
+      ...state,
+      funds: state.funds - cost,
+      nextEntitySeq: seq,
+      units: nextUnits,
+      floatingTexts:
+        state.floatingTexts.length > 36
+          ? state.floatingTexts
+          : [...state.floatingTexts, repairText],
     },
   };
 }
@@ -374,6 +459,7 @@ interface MutableSimContext {
   funds: number;
   supportEnergy: number;
   maxSupportEnergy: number;
+  screenShakeIntensity: number;
   enemies: ActiveEnemy[];
   units: PlacedUnit[];
   explosions: ExplosionParticle[];
@@ -413,7 +499,13 @@ function pushExplosion(
   kind: ExplosionParticle['kind'],
   durationSec = 0.45,
   endX?: number,
-  endY?: number
+  endY?: number,
+  extra?: {
+    readonly vx?: number;
+    readonly vy?: number;
+    readonly angleRad?: number;
+    readonly sizeScale?: number;
+  }
 ): void {
   ctx.seq += 1;
   ctx.explosions.push({
@@ -427,6 +519,10 @@ function pushExplosion(
     kind,
     endX,
     endY,
+    vx: extra?.vx,
+    vy: extra?.vy,
+    angleRad: extra?.angleRad,
+    sizeScale: extra?.sizeScale,
   });
 }
 
@@ -481,6 +577,7 @@ function applyDamageToEnemy(
     ...enemy,
     shield,
     hp,
+    hitFlashUntilSec: totalApplied > 0 ? ctx.simTimeSec + 0.14 : enemy.hitFlashUntilSec,
   };
 
   if (totalApplied > 0) {
@@ -516,6 +613,19 @@ function handleEnemyDeathsAndSplits(
     ctx.supportEnergy = Math.min(ctx.maxSupportEnergy, ctx.supportEnergy + 2);
     ctx.audioEvents.add('explosion');
     pushExplosion(ctx, enemy.x, enemy.y, 0.55, '#F97316', 'explosion', 0.38);
+    pushExplosion(ctx, enemy.x, enemy.y, 0.65, '#57534E', 'smoke', 0.52);
+    for (let k = 0; k < 5; k += 1) {
+      const angle = (Math.PI * 2 * k) / 5 + (ctx.seq % 7) * 0.25;
+      const speed = 1.6 + (k % 3) * 0.65;
+      pushExplosion(ctx, enemy.x, enemy.y, 0.22, '#FBBF24', 'shard', 0.42, undefined, undefined, {
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        angleRad: angle,
+        sizeScale: 1,
+      });
+    }
+    const deathShake = def.tier === 'boss' || def.tier === 'miniboss' ? 0.55 : 0.16;
+    ctx.screenShakeIntensity = Math.max(ctx.screenShakeIntensity, deathShake);
 
     // 브루드 캐리어: 격파 시 스키터링 2기 분열
     if (enemy.enemyId === 'brood-carrier') {
@@ -534,7 +644,8 @@ function handleEnemyDeathsAndSplits(
             speedMultiplier: 1.05,
           },
           ctx.seq,
-          prog
+          prog,
+          ctx.simTimeSec
         );
         newlySpawned.push(child);
       }
@@ -620,6 +731,9 @@ export function triggerSupportSkill(
     funds: state.funds,
     supportEnergy: state.supportEnergy - def.energyCost,
     maxSupportEnergy: state.maxSupportEnergy,
+    screenShakeIntensity: Number.isFinite(state.screenShakeIntensity)
+      ? state.screenShakeIntensity
+      : 0,
     enemies: [...state.enemies],
     units: [...state.units],
     explosions: [...state.explosions],
@@ -645,6 +759,10 @@ export function triggerSupportSkill(
         ctx.enemies[i] = {
           ...ctx.enemies[i],
           stunUntilSec: Math.max(ctx.enemies[i].stunUntilSec, ctx.simTimeSec + def.stunDurationSec),
+          telegraphUntilSec: 0,
+          telegraphTargetUnitId: null,
+          telegraphTargetX: 0,
+          telegraphTargetY: 0,
         };
       }
     }
@@ -664,11 +782,16 @@ export function triggerSupportSkill(
         ctx.enemies[i] = {
           ...ctx.enemies[i],
           stunUntilSec: Math.max(ctx.enemies[i].stunUntilSec, ctx.simTimeSec + def.stunDurationSec),
+          telegraphUntilSec: 0,
+          telegraphTargetUnitId: null,
+          telegraphTargetX: 0,
+          telegraphTargetY: 0,
         };
       }
     }
     pushExplosion(ctx, tx, ty, def.radiusCells, def.accentHex, 'drop-pod', 0.6);
 
+    const dropPodMaxHp = getUnitMaxHp('alpha-squad', 2);
     for (const tile of dropTiles) {
       ctx.seq += 1;
       ctx.units.push({
@@ -677,6 +800,10 @@ export function triggerSupportSkill(
         col: tile.col,
         row: tile.row,
         level: 2,
+        hp: dropPodMaxHp,
+        maxHp: dropPodMaxHp,
+        hitFlashUntilSec: 0,
+        recoilUntilSec: 0,
         cooldownSec: 0,
         aimAngleRad: -Math.PI / 2,
         totalDamageDealt: 0,
@@ -713,6 +840,10 @@ export function triggerSupportSkill(
         isBurrowed: false,
         shield: 0,
         stunUntilSec: Math.max(e.stunUntilSec, ctx.simTimeSec + def.stunDurationSec),
+        telegraphUntilSec: 0,
+        telegraphTargetUnitId: null,
+        telegraphTargetX: 0,
+        telegraphTargetY: 0,
       };
       applyDamageToEnemy(ctx, i, def.damage, 0.5, 1.0);
     }
@@ -743,6 +874,7 @@ export function triggerSupportSkill(
         ...state.supportCooldowns,
         [supportId]: def.cooldownSec,
       },
+      screenShakeIntensity: ctx.screenShakeIntensity,
       score: calculateScore(state.wave, ctx.kills, state.wallHp, state.maxWallHp),
     },
   };
@@ -768,6 +900,10 @@ export function triggerEmergencyRecovery(
     isBurrowed: false,
     shield: 0,
     stunUntilSec: Math.max(e.stunUntilSec, stunUntil),
+    telegraphUntilSec: 0,
+    telegraphTargetUnitId: null,
+    telegraphTargetX: 0,
+    telegraphTargetY: 0,
   }));
 
   const seq = state.nextEntitySeq + 1;
@@ -813,6 +949,14 @@ export function stepSimulation(
   const simTimeSec = state.simTimeSec + dt;
   const mapDef = getMapDefinition(state.mapId);
 
+  const prevShake = Number.isFinite(state.screenShakeIntensity) ? state.screenShakeIntensity : 0;
+  let bossBannerText = state.bossBannerText;
+  let bossBannerUntilSec = Number.isFinite(state.bossBannerUntilSec) ? state.bossBannerUntilSec : 0;
+  if (bossBannerUntilSec > 0 && simTimeSec >= bossBannerUntilSec) {
+    bossBannerText = null;
+    bossBannerUntilSec = 0;
+  }
+
   const ctx: MutableSimContext = {
     seq: state.nextEntitySeq,
     simTimeSec,
@@ -822,6 +966,7 @@ export function stepSimulation(
       ? Math.min(state.maxSupportEnergy, state.supportEnergy + dt * 2.8)
       : state.supportEnergy,
     maxSupportEnergy: state.maxSupportEnergy,
+    screenShakeIntensity: Math.max(0, prevShake - 2.8 * dt),
     enemies: [...state.enemies],
     units: [...state.units],
     explosions: [],
@@ -840,7 +985,14 @@ export function stepSimulation(
   for (const exp of state.explosions) {
     const nextElapsed = exp.elapsedSec + dt;
     if (nextElapsed < exp.durationSec) {
-      ctx.explosions.push({ ...exp, elapsedSec: nextElapsed });
+      const vx = typeof exp.vx === 'number' && Number.isFinite(exp.vx) ? exp.vx : 0;
+      const vy = typeof exp.vy === 'number' && Number.isFinite(exp.vy) ? exp.vy : 0;
+      ctx.explosions.push({
+        ...exp,
+        x: exp.x + vx * dt,
+        y: exp.y + vy * dt,
+        elapsedSec: nextElapsed,
+      });
     }
   }
   for (const ft of state.floatingTexts) {
@@ -884,7 +1036,14 @@ export function stepSimulation(
       const entry = pendingSpawns[0];
       pendingSpawns = pendingSpawns.slice(1);
       ctx.seq += 1;
-      ctx.enemies.push(spawnEnemyFromEntry(state.mapId, entry, ctx.seq));
+      ctx.enemies.push(spawnEnemyFromEntry(state.mapId, entry, ctx.seq, 0, simTimeSec));
+      if (entry.enemyId === 'avalanche-titan' || entry.enemyId === 'omega-spire') {
+        const bossDef = ENEMY_MAP[entry.enemyId];
+        bossBannerText = `WARNING! BOSS APPROACHING · ${bossDef.name}`;
+        bossBannerUntilSec = simTimeSec + 3.2;
+        ctx.screenShakeIntensity = Math.max(ctx.screenShakeIntensity, 0.45);
+        ctx.audioEvents.add('boss-roar');
+      }
       if (pendingSpawns.length > 0) {
         spawnTimerSec += pendingSpawns[0].delayAfterPrevSec;
       }
@@ -922,11 +1081,15 @@ export function stepSimulation(
   let wallHp = state.wallHp;
   const omegaSummons: ActiveEnemy[] = [];
   const movingEnemies: ActiveEnemy[] = [];
+  const deadEnemies: ActiveEnemy[] = [];
   const shieldWeaverPulses: Array<{ x: number; y: number }> = [];
 
   for (let i = 0; i < ctx.enemies.length; i += 1) {
     let e = ctx.enemies[i];
-    if (e.hp <= 0) continue;
+    if (e.hp <= 0) {
+      deadEnemies.push(e);
+      continue;
+    }
 
     // Burn DOT
     if (e.burnUntilSec > simTimeSec && e.burnDps > 0) {
@@ -938,6 +1101,7 @@ export function stepSimulation(
       }
       if (e.hp <= 0) {
         ctx.enemies[i] = e;
+        deadEnemies.push(e);
         continue;
       }
     }
@@ -968,7 +1132,8 @@ export function stepSimulation(
                   speedMultiplier: 1.05,
                 },
                 ctx.seq,
-                prog
+                prog,
+                simTimeSec
               )
             );
           }
@@ -1074,6 +1239,26 @@ export function stepSimulation(
     }
 
     const nextPos = getWaypointCoords(path, nextProgress);
+    let nextWalkPhase = Number.isFinite(e.walkPhase) ? e.walkPhase : 0;
+    if (!isStunned) {
+      const movedDist = Math.hypot(nextPos.x - e.x, nextPos.y - e.y);
+      if (movedDist > 0) {
+        const prevPhase = nextWalkPhase;
+        nextWalkPhase = prevPhase + movedDist * 9.5;
+        if (
+          !isBurrowed &&
+          Math.floor(nextWalkPhase / Math.PI) > Math.floor(prevPhase / Math.PI) &&
+          ctx.explosions.length < 160
+        ) {
+          const driftX = ((ctx.seq % 3) - 1) * 0.14;
+          pushExplosion(ctx, e.x, e.y + 0.18, 0.2, '#D6D3D1', 'dust', 0.34, undefined, undefined, {
+            vx: driftX,
+            vy: -0.18,
+            sizeScale: 0.9,
+          });
+        }
+      }
+    }
     if (triggeredShieldWeaver) {
       shieldWeaverPulses.push({ x: nextPos.x, y: nextPos.y });
     }
@@ -1082,6 +1267,11 @@ export function stepSimulation(
       pathProgress: nextProgress,
       x: nextPos.x,
       y: nextPos.y,
+      walkPhase: nextWalkPhase,
+      telegraphUntilSec: isStunned ? 0 : e.telegraphUntilSec,
+      telegraphTargetUnitId: isStunned ? null : e.telegraphTargetUnitId,
+      telegraphTargetX: isStunned ? 0 : e.telegraphTargetX,
+      telegraphTargetY: isStunned ? 0 : e.telegraphTargetY,
       abilityTimerSec,
       isBurrowed,
       bossPhase,
@@ -1112,7 +1302,8 @@ export function stepSimulation(
     }
   }
 
-  ctx.enemies = [...movingEnemies, ...omegaSummons];
+  ctx.enemies = [...movingEnemies, ...omegaSummons, ...deadEnemies];
+  handleEnemyDeathsAndSplits(ctx, state.mapId);
 
   // 7. Unit Targeting, Firing & Synergies
   for (let uIdx = 0; uIdx < ctx.units.length; uIdx += 1) {
@@ -1257,14 +1448,211 @@ export function stepSimulation(
       ctx.audioEvents.add('shot');
     }
 
+    pushExplosion(
+      ctx,
+      ux + Math.cos(aimAngleRad) * 0.28,
+      uy + Math.sin(aimAngleRad) * 0.28,
+      0.24,
+      def.accentHex,
+      'muzzle',
+      0.14,
+      undefined,
+      undefined,
+      { angleRad: aimAngleRad }
+    );
+
     ctx.units[uIdx] = {
       ...ctx.units[uIdx],
       aimAngleRad,
+      recoilUntilSec: simTimeSec + 0.14,
       cooldownSec: 1 / Math.max(0.2, effectiveRate),
     };
   }
 
   handleEnemyDeathsAndSplits(ctx, state.mapId);
+
+  // 7.5 Enemy Counter-Attack, Boss Telegraph & Defender Destruction
+  for (let eIdx = 0; eIdx < ctx.enemies.length; eIdx += 1) {
+    const e = ctx.enemies[eIdx];
+    if (e.hp <= 0 || e.isBurrowed) continue;
+
+    if (e.stunUntilSec > simTimeSec) {
+      if (e.telegraphUntilSec > 0 || e.telegraphTargetUnitId !== null) {
+        ctx.enemies[eIdx] = {
+          ...e,
+          telegraphUntilSec: 0,
+          telegraphTargetUnitId: null,
+          telegraphTargetX: 0,
+          telegraphTargetY: 0,
+        };
+      }
+      continue;
+    }
+
+    const def = ENEMY_MAP[e.enemyId];
+    const isBoss = e.enemyId === 'avalanche-titan' || e.enemyId === 'omega-spire';
+    const safeRange = Number.isFinite(def.attackRangeCells) ? def.attackRangeCells : 1.2;
+    const safeDamage = Number.isFinite(def.attackDamage) ? def.attackDamage : 0;
+    const intervalSec =
+      1 / Math.max(0.1, Number.isFinite(def.attackRatePerSec) ? def.attackRatePerSec : 0.6);
+
+    let nearestUnitIdx = -1;
+    let bestDist = Number.POSITIVE_INFINITY;
+    for (let uIdx = 0; uIdx < ctx.units.length; uIdx += 1) {
+      const u = ctx.units[uIdx];
+      if (!Number.isFinite(u.hp) || u.hp <= 0) continue;
+      const d = Math.hypot(u.col + 0.5 - e.x, u.row + 0.5 - e.y);
+      if (d <= safeRange && d < bestDist) {
+        bestDist = d;
+        nearestUnitIdx = uIdx;
+      }
+    }
+
+    if (isBoss) {
+      if (e.telegraphUntilSec > 0) {
+        if (simTimeSec >= e.telegraphUntilSec) {
+          let strikeIdx = -1;
+          if (e.telegraphTargetUnitId) {
+            strikeIdx = ctx.units.findIndex(
+              (u) =>
+                u.instanceId === e.telegraphTargetUnitId && Number.isFinite(u.hp) && u.hp > 0
+            );
+          }
+          if (strikeIdx < 0) {
+            strikeIdx = nearestUnitIdx;
+          }
+
+          let nextLunge = e.attackLungeUntilSec;
+          if (strikeIdx >= 0) {
+            const targetUnit = ctx.units[strikeIdx];
+            const tx = targetUnit.col + 0.5;
+            const ty = targetUnit.row + 0.5;
+            const safeHp = Number.isFinite(targetUnit.hp) ? targetUnit.hp : targetUnit.maxHp;
+            const nextHp = Math.max(0, safeHp - safeDamage);
+            ctx.units[strikeIdx] = {
+              ...targetUnit,
+              hp: nextHp,
+              hitFlashUntilSec: simTimeSec + 0.16,
+            };
+            ctx.seq += 1;
+            ctx.projectiles.push({
+              id: `proj-${ctx.seq}`,
+              fromX: e.x,
+              fromY: e.y,
+              toX: tx,
+              toY: ty,
+              progress: 0,
+              colorHex: '#E11D48',
+              kind: 'enemy-boss',
+            });
+            pushExplosion(ctx, tx, ty, 0.55, '#E11D48', 'explosion', 0.36);
+            for (let k = 0; k < 4; k += 1) {
+              const angle = (Math.PI * 2 * k) / 4 + 0.35;
+              pushExplosion(ctx, tx, ty, 0.2, '#FB7185', 'shard', 0.36, undefined, undefined, {
+                vx: Math.cos(angle) * 1.9,
+                vy: Math.sin(angle) * 1.9,
+                angleRad: angle,
+              });
+            }
+            pushFloatingText(ctx, tx, ty - 0.25, `-${safeDamage}`, '#E11D48', true);
+            nextLunge = simTimeSec + 0.3;
+            ctx.screenShakeIntensity = Math.max(ctx.screenShakeIntensity, 0.42);
+          }
+
+          ctx.enemies[eIdx] = {
+            ...e,
+            attackLungeUntilSec: nextLunge,
+            telegraphUntilSec: 0,
+            telegraphTargetUnitId: null,
+            telegraphTargetX: 0,
+            telegraphTargetY: 0,
+            lastAttackAtSec: simTimeSec,
+          };
+        }
+      } else if (nearestUnitIdx >= 0 && simTimeSec - e.lastAttackAtSec >= intervalSec) {
+        const tUnit = ctx.units[nearestUnitIdx];
+        ctx.enemies[eIdx] = {
+          ...e,
+          telegraphUntilSec: simTimeSec + 0.55,
+          telegraphTargetUnitId: tUnit.instanceId,
+          telegraphTargetX: tUnit.col + 0.5,
+          telegraphTargetY: tUnit.row + 0.5,
+        };
+      }
+    } else if (nearestUnitIdx >= 0 && simTimeSec - e.lastAttackAtSec >= intervalSec) {
+      const targetUnit = ctx.units[nearestUnitIdx];
+      const tx = targetUnit.col + 0.5;
+      const ty = targetUnit.row + 0.5;
+      const safeHp = Number.isFinite(targetUnit.hp) ? targetUnit.hp : targetUnit.maxHp;
+      const nextHp = Math.max(0, safeHp - safeDamage);
+      ctx.units[nearestUnitIdx] = {
+        ...targetUnit,
+        hp: nextHp,
+        hitFlashUntilSec: simTimeSec + 0.16,
+      };
+      if (safeRange >= 1.8) {
+        ctx.seq += 1;
+        ctx.projectiles.push({
+          id: `proj-${ctx.seq}`,
+          fromX: e.x,
+          fromY: e.y,
+          toX: tx,
+          toY: ty,
+          progress: 0,
+          colorHex: '#84CC16',
+          kind: 'enemy-acid',
+        });
+      }
+      pushFloatingText(ctx, tx, ty - 0.25, `-${safeDamage}`, '#E11D48', false);
+      ctx.enemies[eIdx] = {
+        ...e,
+        lastAttackAtSec: simTimeSec,
+        attackLungeUntilSec: simTimeSec + 0.22,
+      };
+    }
+  }
+
+  // Defender destruction (unit.hp <= 0)
+  const survivingUnits: PlacedUnit[] = [];
+  let anyUnitDestroyed = false;
+  for (const unit of ctx.units) {
+    if (!Number.isFinite(unit.hp) || unit.hp > 0) {
+      survivingUnits.push(unit);
+      continue;
+    }
+    anyUnitDestroyed = true;
+    const ux = unit.col + 0.5;
+    const uy = unit.row + 0.5;
+    const coinLoss = unit.isTemporaryDropPod
+      ? 0
+      : Math.min(ctx.funds, Math.round(UNIT_MAP[unit.unitId].deployCost * 0.15));
+    ctx.funds = Math.max(0, ctx.funds - coinLoss);
+    pushExplosion(ctx, ux, uy, 0.85, '#EF4444', 'unit-destroy', 0.52);
+    pushExplosion(ctx, ux, uy, 0.95, '#57534E', 'smoke', 0.6);
+    for (let k = 0; k < 8; k += 1) {
+      const angle = (Math.PI * 2 * k) / 8 + 0.2;
+      const speed = 1.8 + (k % 3) * 0.7;
+      pushExplosion(ctx, ux, uy, 0.24, '#F59E0B', 'shard', 0.48, undefined, undefined, {
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        angleRad: angle,
+        sizeScale: 1.15,
+      });
+    }
+    ctx.screenShakeIntensity = Math.max(ctx.screenShakeIntensity, 0.65);
+    pushFloatingText(
+      ctx,
+      ux,
+      uy - 0.3,
+      coinLoss > 0 ? `파괴! -${coinLoss}G` : '지원 파괴!',
+      '#E11D48',
+      true
+    );
+    ctx.audioEvents.add('unit-destroy');
+  }
+  if (anyUnitDestroyed) {
+    ctx.units = reapplySynergies(survivingUnits);
+  }
 
   // 8. Check Defeat / Wave Clear / Victory
   let nextStatus: GameStatus = state.status;
@@ -1284,6 +1672,18 @@ export function stepSimulation(
     coresEarnedThisRun += coreReward;
     ctx.funds += fundsBonus;
     waveActive = false;
+
+    ctx.units = ctx.units.map((u) => {
+      if (!Number.isFinite(u.hp) || !Number.isFinite(u.maxHp) || u.hp <= 0 || u.hp >= u.maxHp) {
+        return u;
+      }
+      const healAmt = Math.round(u.maxHp * 0.3);
+      const nextHp = Math.min(u.maxHp, u.hp + healAmt);
+      if (nextHp > u.hp) {
+        pushFloatingText(ctx, u.col + 0.5, u.row + 0.2, `+${nextHp - u.hp}`, '#10B981', false);
+      }
+      return { ...u, hp: nextHp };
+    });
 
     if (state.wave === 10 && !state.isEndless) {
       nextStatus = 'victory';
@@ -1325,5 +1725,8 @@ export function stepSimulation(
     floatingTexts: ctx.floatingTexts,
     activeSupportZones: nextZones,
     supportCooldowns: nextCooldowns,
+    bossBannerText,
+    bossBannerUntilSec,
+    screenShakeIntensity: ctx.screenShakeIntensity,
   };
 }

@@ -11,6 +11,7 @@ import {
   continueEndlessMode,
   createInitialGameState,
   placeUnit,
+  repairUnit,
   sellUnit,
   setGameStatus,
   startNextWave,
@@ -161,6 +162,7 @@ export interface SteelFrontGameControls {
   readonly callsign: string;
   readonly setCallsign: (value: string) => void;
   readonly feedbackMessage: string | null;
+  readonly showFeedback: (msg: string) => void;
   readonly clearFeedback: () => void;
   readonly nextUnlockItem: UnlockQueueItem | null;
   readonly user: MiniAppUser | null;
@@ -177,6 +179,7 @@ export interface SteelFrontGameControls {
   readonly continueEndless: () => boolean;
   readonly deployUnit: (unitId: AllyUnitId, col: number, row: number) => boolean;
   readonly upgradePlacedUnit: (instanceId: string) => boolean;
+  readonly repairPlacedUnit: (instanceId: string) => boolean;
   readonly sellPlacedUnit: (instanceId: string) => boolean;
   readonly activateSupport: (supportId: SupportSkillId, target: SupportTargetInput) => boolean;
   readonly activateEmergency: () => boolean;
@@ -486,6 +489,17 @@ export function useSteelFrontGame(
     [applyAction]
   );
 
+  const repairPlacedUnit = useCallback(
+    (instanceId: string): boolean => {
+      return applyAction(
+        repairUnit(gameStateRef.current, instanceId, (ev) => {
+          onAudioEventRef.current?.(ev);
+        })
+      );
+    },
+    [applyAction]
+  );
+
   const sellPlacedUnit = useCallback(
     (instanceId: string): boolean => {
       return applyAction(sellUnit(gameStateRef.current, instanceId));
@@ -676,6 +690,7 @@ export function useSteelFrontGame(
     callsign,
     setCallsign,
     feedbackMessage,
+    showFeedback,
     clearFeedback,
     nextUnlockItem,
     user,
@@ -692,6 +707,7 @@ export function useSteelFrontGame(
     continueEndless,
     deployUnit,
     upgradePlacedUnit,
+    repairPlacedUnit,
     sellPlacedUnit,
     activateSupport,
     activateEmergency,

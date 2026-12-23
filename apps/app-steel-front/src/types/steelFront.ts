@@ -53,6 +53,20 @@ export type SynergyId =
   | 'thermal-shock'
   | 'tactical-armor-pierce';
 
+export type ScreenMode = 'lobby' | 'battle';
+
+export type ParticleKind =
+  | 'explosion'
+  | 'emp'
+  | 'airstrike'
+  | 'drop-pod'
+  | 'thermal-shock'
+  | 'dust'
+  | 'muzzle'
+  | 'smoke'
+  | 'shard'
+  | 'unit-destroy';
+
 export interface UnitDefinition {
   readonly id: AllyUnitId;
   readonly name: string;
@@ -61,6 +75,7 @@ export interface UnitDefinition {
   readonly unlockOrder: number; // 0 for starters, 1..8 shared core queue
   readonly deployCost: number;
   readonly upgradeCosts: readonly [number, number]; // Lv1->2, Lv2->3
+  readonly baseHp: number;
   readonly attackPattern: AttackPattern;
   readonly baseDamage: number;
   readonly attackRatePerSec: number;
@@ -102,6 +117,10 @@ export interface EnemyDefinition {
   readonly wallDamage: number;
   readonly rewardFunds: number;
   readonly scoreValue: number;
+  readonly attackDamage: number;
+  readonly attackRangeCells: number;
+  readonly attackRatePerSec: number;
+  readonly altitudeCells: number;
   readonly abilitySummary: string;
 }
 
@@ -111,6 +130,10 @@ export interface PlacedUnit {
   readonly col: number;
   readonly row: number;
   readonly level: 1 | 2 | 3;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly hitFlashUntilSec: number;
+  readonly recoilUntilSec: number;
   readonly cooldownSec: number;
   readonly aimAngleRad: number;
   readonly totalDamageDealt: number;
@@ -142,6 +165,14 @@ export interface ActiveEnemy {
   readonly isBurrowed: boolean; // burrower 고속 잠복 이동 상태 (타겟팅 면제)
   readonly bossPhase: 1 | 2 | 3;
   readonly spawnedMinionsAtHalfHp?: boolean;
+  readonly walkPhase: number;
+  readonly hitFlashUntilSec: number;
+  readonly attackLungeUntilSec: number;
+  readonly telegraphUntilSec: number;
+  readonly telegraphTargetUnitId: string | null;
+  readonly telegraphTargetX: number;
+  readonly telegraphTargetY: number;
+  readonly lastAttackAtSec: number;
 }
 
 export interface ProjectileEffect {
@@ -152,7 +183,7 @@ export interface ProjectileEffect {
   readonly toY: number;
   readonly progress: number; // 0..1
   readonly colorHex: string;
-  readonly kind: 'bullet' | 'shell' | 'laser' | 'flame' | 'cryo' | 'arc';
+  readonly kind: 'bullet' | 'shell' | 'laser' | 'flame' | 'cryo' | 'arc' | 'enemy-acid' | 'enemy-boss';
 }
 
 export interface ExplosionParticle {
@@ -163,9 +194,13 @@ export interface ExplosionParticle {
   readonly elapsedSec: number;
   readonly durationSec: number;
   readonly colorHex: string;
-  readonly kind: 'explosion' | 'emp' | 'airstrike' | 'drop-pod' | 'thermal-shock';
+  readonly kind: ParticleKind;
   readonly endX?: number;
   readonly endY?: number;
+  readonly vx?: number;
+  readonly vy?: number;
+  readonly angleRad?: number;
+  readonly sizeScale?: number;
 }
 
 export interface FloatingDamageNumber {
@@ -259,7 +294,12 @@ export interface SteelFrontGameState {
   readonly floatingTexts: readonly FloatingDamageNumber[];
   readonly activeSupportZones: readonly ActiveSupportZone[];
   readonly supportCooldowns: Record<SupportSkillId, number>;
+  readonly bossBannerText: string | null;
+  readonly bossBannerUntilSec: number;
+  readonly screenShakeIntensity: number;
 }
+
+export type BattleState = SteelFrontGameState;
 
 export interface GridPoint {
   readonly col: number;
@@ -377,7 +417,9 @@ export type SimulationAudioEvent =
   | 'boss-roar'
   | 'wave-clear'
   | 'victory'
-  | 'defeat';
+  | 'defeat'
+  | 'repair'
+  | 'unit-destroy';
 
 function isRecord(val: unknown): val is Record<string, unknown> {
   return typeof val === 'object' && val !== null && !Array.isArray(val);

@@ -72,7 +72,7 @@ export function OutpostPanel({
     {
       key: 'startingFundsLv',
       label: '초기 군자금 보급',
-      desc: `레벨당 시작 군자금 +20 (현재 +${meta.outpost.startingFundsLv * 20})`,
+      desc: `레벨당 시작 코인 +20G (기본 150G · 현재 ${150 + meta.outpost.startingFundsLv * 20}G)`,
       lv: meta.outpost.startingFundsLv,
       icon: Coins,
     },
@@ -403,7 +403,7 @@ export function OutpostPanel({
       <section className="bg-white rounded-3xl border border-[#EBE6DD] shadow-2xs p-4 space-y-3">
         <h2 className="text-sm font-black text-[#2D2A26] flex items-center gap-1.5">
           <MapIcon className="w-4 h-4 text-indigo-600" />
-          <span>전선 맵 선택 (즉시 새 작전 시작)</span>
+          <span>전선 맵 선택</span>
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           {MAP_LIST.map((map) => {

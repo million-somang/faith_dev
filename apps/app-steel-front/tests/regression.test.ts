@@ -9,12 +9,17 @@ import {
 } from '../src/types/steelFront';
 import { getMapDefinition, isDeployableTile } from '../src/data/maps';
 import { ENEMY_MAP } from '../src/data/enemies';
+import { getUnitRepairCost } from '../src/data/units';
 import {
   createInitialGameState,
   placeUnit,
+  repairUnit,
+  sellUnit,
   startNextWave,
   stepSimulation,
+  triggerEmergencyRecovery,
   triggerSupportSkill,
+  upgradeUnit,
 } from '../src/engine/simulator';
 
 const DEFAULT_OUTPOST: OutpostUpgrades = {
@@ -57,6 +62,14 @@ function makeEnemy(
     isBurrowed: false,
     bossPhase: 1,
     spawnedMinionsAtHalfHp: false,
+    walkPhase: 0,
+    hitFlashUntilSec: 0,
+    attackLungeUntilSec: 0,
+    telegraphUntilSec: 0,
+    telegraphTargetUnitId: null,
+    telegraphTargetX: 0,
+    telegraphTargetY: 0,
+    lastAttackAtSec: 0,
     ...overrides,
   };
 }
@@ -218,5 +231,211 @@ test('Regression: useSteelFrontGame normalizeMetaState does not accept Object.pr
     /\bid\s+in\s+SUPPORT_MAP\b/.test(hookSrc),
     false,
     'useSteelFrontGame.ts must use Object.hasOwn(SUPPORT_MAP, id) instead of `id in SUPPORT_MAP`'
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Regression 7: Boss stun clears active telegraph so boss cannot instant-fire after stun
+// ---------------------------------------------------------------------------
+test('Regression: satellite-emp and emergency recovery clear boss telegraphUntilSec & telegraphTargetUnitId', () => {
+  let base = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  base = { ...base, funds: 1000, status: 'playing', waveActive: true, supportEnergy: 100, simTimeSec: 3.0 };
+  base = placeUnit(base, 'mk4-sentinel', 0, 1).state;
+  const targetId = base.units[0].instanceId;
+
+  const bossTelegraphing = makeEnemy('s-curve', 'avalanche-titan', {
+    x: 1.5,
+    y: 1.5,
+    speedCellsPerSec: 0,
+    telegraphUntilSec: 3.4,
+    telegraphTargetUnitId: targetId,
+    telegraphTargetX: 0.5,
+    telegraphTargetY: 1.5,
+  });
+
+  const afterEmp = triggerSupportSkill({ ...base, enemies: [bossTelegraphing] }, 'satellite-emp', {
+    x: 3,
+    y: 4,
+  });
+  assert.equal(afterEmp.ok, true);
+  assert.equal(afterEmp.state.enemies[0].telegraphUntilSec, 0);
+  assert.equal(afterEmp.state.enemies[0].telegraphTargetUnitId, null);
+
+  const afterEmergency = triggerEmergencyRecovery({ ...base, enemies: [bossTelegraphing] });
+  assert.equal(afterEmergency.ok, true);
+  assert.equal(afterEmergency.state.enemies[0].telegraphUntilSec, 0);
+  assert.equal(afterEmergency.state.enemies[0].telegraphTargetUnitId, null);
+});
+
+// ---------------------------------------------------------------------------
+// Regression 8: Sold/destroyed target mid-telegraph resets boss telegraph cleanly
+// ---------------------------------------------------------------------------
+test('Regression: boss telegraph resets cleanly when target unit is sold mid-telegraph with no fallback in range', () => {
+  let s = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  s = { ...s, funds: 1000, status: 'playing', waveActive: true, simTimeSec: 3.0 };
+  s = placeUnit(s, 'mk4-sentinel', 0, 1).state;
+  const targetId = s.units[0].instanceId;
+  s = {
+    ...s,
+    units: [{ ...s.units[0], cooldownSec: 99 }],
+    enemies: [
+      makeEnemy('s-curve', 'avalanche-titan', {
+        x: 1.5,
+        y: 1.5,
+        speedCellsPerSec: 0,
+        abilityTimerSec: 10,
+        lastAttackAtSec: 0,
+      }),
+    ],
+  };
+
+  // Start telegraph
+  s = stepSimulation(s, 0.05, DEFAULT_OUTPOST);
+  assert.ok(s.enemies[0].telegraphUntilSec > s.simTimeSec);
+  assert.equal(s.enemies[0].telegraphTargetUnitId, targetId);
+
+  // Sell target mid-telegraph; no other units exist in range
+  s = sellUnit(s, targetId).state;
+  assert.equal(s.units.length, 0);
+
+  // Advance past telegraphUntilSec: boss must reset cleanly and update lastAttackAtSec
+  for (let i = 0; i < 15; i += 1) {
+    s = stepSimulation(s, 0.05, DEFAULT_OUTPOST);
+  }
+  const boss = s.enemies[0];
+  assert.equal(boss.telegraphUntilSec, 0);
+  assert.equal(boss.telegraphTargetUnitId, null);
+  assert.ok(boss.lastAttackAtSec > 3.0, 'lastAttackAtSec must advance so boss does not get stuck');
+});
+
+// ---------------------------------------------------------------------------
+// Regression 9: NaN safety on repair, counter-attack, screenShakeIntensity, and destroyed selected unit
+// ---------------------------------------------------------------------------
+test('Regression: NaN guards on repair/counter-attack/screenShakeIntensity and safe handling of destroyed selected unit', () => {
+  let s = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  s = { ...s, funds: 1000, status: 'playing', waveActive: true };
+  s = placeUnit(s, 'alpha-squad', 0, 1).state;
+  const unit = s.units[0];
+
+  // NaN hp/maxHp on getUnitRepairCost & repairUnit must never produce NaN cost or poison funds
+  const nanUnit = { ...unit, hp: Number.NaN };
+  assert.equal(getUnitRepairCost(nanUnit), 0);
+  const repairNan = repairUnit({ ...s, units: [nanUnit] }, unit.instanceId);
+  assert.equal(repairNan.ok, false);
+  assert.ok(Number.isFinite(repairNan.state.funds));
+
+  // Poisoned screenShakeIntensity & walkPhase must recover to finite numbers
+  const poisonedState = {
+    ...s,
+    screenShakeIntensity: Number.NaN,
+    bossBannerUntilSec: Number.NaN,
+    units: [{ ...unit, hp: 5, cooldownSec: 99 }],
+    enemies: [
+      makeEnemy('s-curve', 'carapace-brute', {
+        x: 1.5,
+        y: 1.5,
+        speedCellsPerSec: 0,
+        walkPhase: Number.NaN,
+        lastAttackAtSec: -5,
+      }),
+    ],
+  };
+  const afterPoison = stepSimulation(poisonedState, 0.05, DEFAULT_OUTPOST);
+  assert.ok(Number.isFinite(afterPoison.screenShakeIntensity));
+  assert.ok(Number.isFinite(afterPoison.funds));
+  assert.ok(Number.isFinite(afterPoison.enemies[0].walkPhase));
+
+  // Destroyed selected unit instanceId: repair/upgrade/sell all reject safely
+  assert.equal(afterPoison.units.length, 0);
+  assert.equal(repairUnit(afterPoison, unit.instanceId).ok, false);
+  assert.equal(upgradeUnit(afterPoison, unit.instanceId).ok, false);
+  assert.equal(sellUnit(afterPoison, unit.instanceId).ok, false);
+});
+
+// ---------------------------------------------------------------------------
+// Regression 10: Burn DOT and AC-90 loitering kills must process handleEnemyDeathsAndSplits
+// ---------------------------------------------------------------------------
+test('Regression: burn DOT and ac90-loitering kills increment kills, award rewardFunds/energy, and trigger brood-carrier split', () => {
+  // 1. Burn DOT lethal tick on brood-carrier (with another enemy alive so wave does not clear)
+  let burnState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  burnState = {
+    ...burnState,
+    status: 'playing',
+    waveActive: true,
+    funds: 100,
+    supportEnergy: 50,
+    kills: 0,
+    enemies: [
+      makeEnemy('s-curve', 'brood-carrier', {
+        instanceId: 'burn-carrier',
+        hp: 2,
+        shield: 0,
+        speedCellsPerSec: 0,
+        burnUntilSec: 5.0,
+        burnDps: 100,
+      }),
+      makeEnemy('s-curve', 'carapace-brute', {
+        instanceId: 'witness-brute',
+        hp: 500,
+        speedCellsPerSec: 0,
+        pathProgress: 0.1,
+      }),
+    ],
+  };
+
+  const afterBurn = stepSimulation(burnState, 0.05, DEFAULT_OUTPOST);
+  assert.equal(afterBurn.kills, 1, 'burn DOT kill must increment kills');
+  assert.equal(
+    afterBurn.funds,
+    100 + ENEMY_MAP['brood-carrier'].rewardFunds,
+    'burn DOT kill must award enemy rewardFunds'
+  );
+  assert.equal(
+    afterBurn.enemies.filter((e) => e.enemyId === 'skitterling').length,
+    2,
+    'brood-carrier killed by burn DOT must split into 2 skitterlings'
+  );
+
+  // 2. AC-90 loitering lethal tick on brood-carrier
+  let acState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  acState = {
+    ...acState,
+    status: 'playing',
+    waveActive: true,
+    funds: 100,
+    supportEnergy: 100,
+    kills: 0,
+    enemies: [
+      makeEnemy('s-curve', 'brood-carrier', {
+        instanceId: 'ac-carrier',
+        hp: 10,
+        shield: 0,
+        x: 1.5,
+        y: 1.5,
+        speedCellsPerSec: 0,
+      }),
+      makeEnemy('s-curve', 'carapace-brute', {
+        instanceId: 'witness-brute-2',
+        hp: 500,
+        x: 4.5,
+        y: 5.5,
+        speedCellsPerSec: 0,
+        pathProgress: 0.1,
+      }),
+    ],
+  };
+  acState = triggerSupportSkill(acState, 'ac90-loitering', { x: 1.5, y: 1.5 }).state;
+
+  const afterAc90 = stepSimulation(acState, 0.05, DEFAULT_OUTPOST);
+  assert.equal(afterAc90.kills, 1, 'AC-90 loitering kill must increment kills');
+  assert.equal(
+    afterAc90.funds,
+    100 + ENEMY_MAP['brood-carrier'].rewardFunds,
+    'AC-90 loitering kill must award enemy rewardFunds'
+  );
+  assert.equal(
+    afterAc90.enemies.filter((e) => e.enemyId === 'skitterling').length,
+    2,
+    'brood-carrier killed by AC-90 loitering must split into 2 skitterlings'
   );
 });

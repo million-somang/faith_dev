@@ -20,6 +20,8 @@ import {
   UNIT_DEFINITIONS,
   UNIT_MAP,
   getUnitEffectiveStats,
+  getUnitMaxHp,
+  getUnitRepairCost,
   getUnitSellRefund,
   getUnitUpgradeCost,
 } from '../src/data/units';
@@ -31,11 +33,12 @@ import {
 } from '../src/data/supports';
 import { ENEMY_DEFINITIONS, ENEMY_MAP } from '../src/data/enemies';
 import { SYNERGY_DEFINITIONS } from '../src/data/synergies';
-import { getWaveCoreReward, getWaveSpec } from '../src/engine/waves';
+import { getWaveClearFundsBonus, getWaveCoreReward, getWaveSpec } from '../src/engine/waves';
 import {
   continueEndlessMode,
   createInitialGameState,
   placeUnit,
+  repairUnit,
   sellUnit,
   startNextWave,
   stepSimulation,
@@ -94,6 +97,14 @@ function makeEnemyOnMap(
     isBurrowed: false,
     bossPhase: 1,
     spawnedMinionsAtHalfHp: false,
+    walkPhase: 0,
+    hitFlashUntilSec: 0,
+    attackLungeUntilSec: 0,
+    telegraphUntilSec: 0,
+    telegraphTargetUnitId: null,
+    telegraphTargetX: 0,
+    telegraphTargetY: 0,
+    lastAttackAtSec: 0,
     ...overrides,
   };
 }
@@ -214,16 +225,16 @@ test('Catalog & Economy: 10 units, 4 supports, 9 enemies, 3 synergies, 13-Core u
 // ---------------------------------------------------------------------------
 // 3. Combat, Upgrades, Sell Refund & Synergies
 // ---------------------------------------------------------------------------
-test('Unit placement, Lv.1->Lv.2->Lv.3 upgrades, 70% sell refund, and Outpost scaling', () => {
+test('Unit placement, Lv.1->Lv.2->Lv.3 upgrades, HP scaling, 70% sell refund, and Outpost scaling', () => {
   const outpost: OutpostUpgrades = {
     wallDurabilityLv: 3, // +30% -> 130
-    startingFundsLv: 2,  // +40 -> 220
+    startingFundsLv: 2,  // 150 + 40 -> 190
     armyFirepowerLv: 4,  // +20% damage
   };
   let state = createInitialGameState('s-curve', outpost);
   assert.equal(state.maxWallHp, 130);
   assert.equal(state.wallHp, 130);
-  assert.equal(state.funds, 220);
+  assert.equal(state.funds, 190);
 
   // Reject placement on road/spawn/wall
   assert.equal(placeUnit(state, 'alpha-squad', 1, 0).ok, false); // spawn
@@ -234,9 +245,13 @@ test('Unit placement, Lv.1->Lv.2->Lv.3 upgrades, 70% sell refund, and Outpost sc
   const placeRes = placeUnit(state, 'alpha-squad', 0, 1);
   assert.equal(placeRes.ok, true);
   state = placeRes.state;
-  assert.equal(state.funds, 220 - UNIT_MAP['alpha-squad'].deployCost);
+  assert.equal(state.funds, 190 - UNIT_MAP['alpha-squad'].deployCost);
   assert.equal(state.units.length, 1);
   const unitId = state.units[0].instanceId;
+  assert.equal(state.units[0].hp, getUnitMaxHp('alpha-squad', 1));
+  assert.equal(state.units[0].maxHp, getUnitMaxHp('alpha-squad', 1));
+  assert.equal(state.units[0].hitFlashUntilSec, 0);
+  assert.equal(state.units[0].recoilUntilSec, 0);
 
   // Reject duplicate placement on occupied tile
   assert.equal(placeUnit(state, 'alpha-squad', 0, 1).ok, false);
@@ -367,8 +382,8 @@ test('Synergies: concentrated-fire (+15% AS), thermal-shock (explosion + armor b
   tapState = placeUnit(tapState, 'aegis-radar', 0, 3).state;
   assert.ok(tapState.units[0].activeSynergies.includes('tactical-armor-pierce'));
   const withRadar = stepSimulation({ ...tapState, enemies: [farEnemy] }, 0.05, DEFAULT_OUTPOST);
-  // Sniper hits at 92 * 1.25 = 115 damage
-  assert.equal(withRadar.units[0].totalDamageDealt, 115);
+  // Sniper hits at 100 * 1.25 = 125 damage
+  assert.equal(withRadar.units[0].totalDamageDealt, 125);
 });
 
 // ---------------------------------------------------------------------------
@@ -703,4 +718,324 @@ test('Security & Asset Manifest: parseSteelFrontMetadata, sanitizeIntegerScore, 
     failed: 0,
     failedKeys: [],
   });
+});
+
+// ---------------------------------------------------------------------------
+// 7. Coin Economy Renewal & Zero Population Cap
+// ---------------------------------------------------------------------------
+test('Coin Economy & Zero Population Cap: starting coins, unit/enemy/wave bounds, and 26-unit full deployment', () => {
+  // Starting coins: 150 + fundsLv * 20
+  assert.equal(createInitialGameState('s-curve', DEFAULT_OUTPOST).funds, 150);
+  assert.equal(
+    createInitialGameState('s-curve', { ...DEFAULT_OUTPOST, startingFundsLv: 10 }).funds,
+    350
+  );
+
+  // All 10 unit deploy costs in 100~350G & valid baseHp
+  for (const unit of UNIT_DEFINITIONS) {
+    assert.ok(
+      unit.deployCost >= 100 && unit.deployCost <= 350,
+      `${unit.id} deployCost (${unit.deployCost}) must be in 100~350G`
+    );
+    assert.ok(unit.baseHp > 0, `${unit.id} must have positive baseHp`);
+    assert.equal(getUnitMaxHp(unit.id, 1), unit.baseHp);
+    assert.equal(getUnitMaxHp(unit.id, 2), Math.round(unit.baseHp * 1.35));
+    assert.equal(getUnitMaxHp(unit.id, 3), Math.round(unit.baseHp * 1.75));
+  }
+
+  // All 9 enemy rewards in 18~300G & valid counter-attack stats
+  for (const enemy of ENEMY_DEFINITIONS) {
+    assert.ok(
+      enemy.rewardFunds >= 18 && enemy.rewardFunds <= 300,
+      `${enemy.id} rewardFunds (${enemy.rewardFunds}) must be in 18~300G`
+    );
+    assert.ok(enemy.attackDamage > 0, `${enemy.id} must have positive attackDamage`);
+    assert.ok(
+      enemy.attackRangeCells >= 1.15 && enemy.attackRangeCells <= 3.2,
+      `${enemy.id} attackRangeCells (${enemy.attackRangeCells}) out of 1.15~3.2 range`
+    );
+    assert.ok(enemy.attackRatePerSec > 0, `${enemy.id} must have positive attackRatePerSec`);
+  }
+
+  // Wave clear bonus in 70~220G across W1..W15
+  for (let w = 1; w <= 15; w += 1) {
+    const bonus = getWaveClearFundsBonus(w);
+    assert.ok(bonus >= 70 && bonus <= 220, `W${w} clear bonus (${bonus}) must be in 70~220G`);
+  }
+  assert.equal(getWaveClearFundsBonus(1), 70);
+  assert.equal(getWaveClearFundsBonus(10), 220);
+
+  // Zero population cap: placing 26 units on all deploy tiles of s-curve succeeds
+  const sCurve = getMapDefinition('s-curve');
+  let capState = { ...createInitialGameState('s-curve', DEFAULT_OUTPOST), funds: 10000 };
+  let deployCount = 0;
+  for (let r = 0; r < GRID_ROWS; r += 1) {
+    for (let c = 0; c < GRID_COLS; c += 1) {
+      if (sCurve.tiles[r][c] === 'deploy') {
+        const res = placeUnit(capState, 'alpha-squad', c, r);
+        assert.equal(res.ok, true, `Placement at (${c},${r}) must not be blocked by population cap`);
+        capState = res.state;
+        deployCount += 1;
+      }
+    }
+  }
+  assert.equal(deployCount, 26);
+  assert.equal(capState.units.length, 26);
+});
+
+// ---------------------------------------------------------------------------
+// 8. Enemy Counter-Attack, Defender Destruction, Repair & Wave Auto-Heal
+// ---------------------------------------------------------------------------
+test('Enemy Counter-Attack & Defender Destruction: ranged enemy-acid, HP damage, tile clear, synergy recompute, 15% coin penalty, particles & shake', () => {
+  // 1) Ranged enemy counter-attack emits enemy-acid projectile, reduces unit HP, sets hitFlashUntilSec & attackLungeUntilSec
+  let rangedState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  rangedState = { ...rangedState, funds: 1000, status: 'playing', waveActive: true };
+  rangedState = placeUnit(rangedState, 'mk4-sentinel', 0, 1).state;
+  const spitterDef = ENEMY_MAP['spitter']; // range 2.15 (>= 1.8), damage 14, rate 0.75 (interval ~1.333s)
+  rangedState = {
+    ...rangedState,
+    simTimeSec: 2.0,
+    enemies: [
+      makeEnemyOnMap('s-curve', 'spitter', {
+        pathProgress: 1,
+        x: 1.5,
+        y: 1.5,
+        speedCellsPerSec: 0,
+        abilityTimerSec: 10,
+        lastAttackAtSec: 0,
+      }),
+    ],
+  };
+  const afterRanged = stepSimulation(rangedState, 0.05, DEFAULT_OUTPOST);
+  const hitUnit = afterRanged.units[0];
+  assert.equal(hitUnit.hp, hitUnit.maxHp - spitterDef.attackDamage);
+  assert.ok(hitUnit.hitFlashUntilSec > afterRanged.simTimeSec);
+  assert.ok(afterRanged.enemies[0].attackLungeUntilSec > afterRanged.simTimeSec);
+  assert.ok(
+    afterRanged.projectiles.some((p) => p.kind === 'enemy-acid'),
+    'Ranged enemy (>= 1.8 cells) counter-attack must emit enemy-acid projectile'
+  );
+
+  // 2) Defender destruction at hp <= 0: clears tile, recomputes synergies, deducts 15% penalty clamped >= 0, spawns visuals & audio
+  let destroyState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  destroyState = { ...destroyState, funds: 500, status: 'playing', waveActive: true };
+  destroyState = placeUnit(destroyState, 'alpha-squad', 0, 1).state;
+  destroyState = placeUnit(destroyState, 'alpha-squad', 0, 2).state;
+  assert.ok(destroyState.units[1].activeSynergies.includes('concentrated-fire'));
+  const victimId = destroyState.units[0].instanceId;
+  // Set victim HP low so brute counter-attack kills it in 1 hit; leave funds = 500 - 200 = 300
+  const bruteDef = ENEMY_MAP['carapace-brute']; // melee damage 24, range 1.25
+  destroyState = {
+    ...destroyState,
+    simTimeSec: 3.0,
+    units: destroyState.units.map((u) =>
+      u.instanceId === victimId ? { ...u, hp: 10, cooldownSec: 99 } : { ...u, cooldownSec: 99 }
+    ),
+    enemies: [
+      makeEnemyOnMap('s-curve', 'carapace-brute', {
+        pathProgress: 1,
+        x: 1.5,
+        y: 1.5, // distance to (0.5, 1.5) = 1.0 <= 1.25
+        speedCellsPerSec: 0,
+        lastAttackAtSec: 0,
+      }),
+    ],
+  };
+
+  const destroyEvents: string[] = [];
+  const afterDestroy = stepSimulation(destroyState, 0.05, DEFAULT_OUTPOST, (ev) =>
+    destroyEvents.push(ev)
+  );
+  assert.equal(afterDestroy.units.length, 1, 'Destroyed unit must be removed');
+  assert.deepEqual(
+    afterDestroy.units[0].activeSynergies,
+    [],
+    'Synergies must recompute after neighbor destruction'
+  );
+  const expectedPenalty = Math.round(UNIT_MAP['alpha-squad'].deployCost * 0.15); // 15G
+  assert.equal(afterDestroy.funds, destroyState.funds - expectedPenalty);
+  assert.ok(afterDestroy.explosions.some((e) => e.kind === 'unit-destroy'));
+  assert.ok(afterDestroy.explosions.some((e) => e.kind === 'smoke'));
+  assert.ok(afterDestroy.explosions.some((e) => e.kind === 'shard'));
+  assert.ok(afterDestroy.screenShakeIntensity > 0);
+  assert.ok(destroyEvents.includes('unit-destroy'));
+  // Tile (0,1) must be deployable again
+  assert.equal(placeUnit({ ...afterDestroy, funds: 500 }, 'alpha-squad', 0, 1).ok, true);
+
+  // Penalty clamping at 0 when funds < coinLoss
+  let zeroClampState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  zeroClampState = { ...zeroClampState, funds: 500, status: 'playing', waveActive: true };
+  zeroClampState = placeUnit(zeroClampState, 'alpha-squad', 0, 1).state;
+  zeroClampState = {
+    ...zeroClampState,
+    funds: 5,
+    simTimeSec: 3.0,
+    units: [{ ...zeroClampState.units[0], hp: 5, cooldownSec: 99 }],
+    enemies: [
+      makeEnemyOnMap('s-curve', 'carapace-brute', {
+        pathProgress: 1,
+        x: 1.5,
+        y: 1.5,
+        speedCellsPerSec: 0,
+        lastAttackAtSec: 0,
+      }),
+    ],
+  };
+  const afterClamp = stepSimulation(zeroClampState, 0.05, DEFAULT_OUTPOST);
+  assert.equal(afterClamp.funds, 0, 'Coin penalty must clamp funds at 0');
+});
+
+test('repairUnit & Wave Clear 30% Auto-Heal: full restore, cost deduction, rejections, and wave heal clamping', () => {
+  let state = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  state = { ...state, funds: 500, status: 'playing' };
+  state = placeUnit(state, 'mk4-sentinel', 0, 1).state; // cost 180 -> funds 320
+  const unit = state.units[0];
+
+  // Full HP rejected
+  assert.equal(repairUnit(state, unit.instanceId).ok, false);
+  assert.equal(getUnitRepairCost(unit), 0);
+
+  // Damaged unit repair
+  const damagedUnit = { ...unit, hp: Math.round(unit.maxHp * 0.5) };
+  const damagedState = { ...state, units: [damagedUnit] };
+  const expectedCost = getUnitRepairCost(damagedUnit);
+  assert.ok(expectedCost >= 10);
+
+  // Insufficient coins rejected
+  const poorRes = repairUnit({ ...damagedState, funds: expectedCost - 1 }, unit.instanceId);
+  assert.equal(poorRes.ok, false);
+
+  // Successful repair
+  const repairEvents: string[] = [];
+  const repairRes = repairUnit(damagedState, unit.instanceId, (ev) => repairEvents.push(ev));
+  assert.equal(repairRes.ok, true);
+  assert.equal(repairRes.state.units[0].hp, unit.maxHp);
+  assert.equal(repairRes.state.funds, damagedState.funds - expectedCost);
+  assert.ok(repairEvents.includes('repair'));
+  assert.ok(repairRes.state.floatingTexts.some((ft) => ft.valueText.includes('수리')));
+
+  // Drop-pod temporary unit cannot be repaired
+  const podState = triggerSupportSkill({ ...state, supportEnergy: 100 }, 'drop-pod', {
+    x: 2.5,
+    y: 2.5,
+  }).state;
+  const podUnit = podState.units.find((u) => u.isTemporaryDropPod)!;
+  assert.equal(getUnitRepairCost({ ...podUnit, hp: 50 }), 0);
+  assert.equal(repairUnit({ ...podState, units: [{ ...podUnit, hp: 50 }] }, podUnit.instanceId).ok, false);
+
+  // Wave clear auto-heals surviving units by 30% clamped to maxHp
+  let healWaveState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  healWaveState = { ...healWaveState, funds: 1000, status: 'playing', waveActive: true };
+  healWaveState = placeUnit(healWaveState, 'alpha-squad', 0, 1).state; // maxHp 210 -> +63
+  healWaveState = placeUnit(healWaveState, 'mk4-sentinel', 0, 2).state; // maxHp 340 -> +102
+  healWaveState = {
+    ...healWaveState,
+    pendingSpawns: [],
+    enemies: [],
+    units: [
+      { ...healWaveState.units[0], hp: 50 },
+      { ...healWaveState.units[1], hp: 300 }, // 300 + 102 -> clamped to 340
+    ],
+  };
+  const afterClear = stepSimulation(healWaveState, 0.05, DEFAULT_OUTPOST);
+  assert.equal(afterClear.units[0].hp, 50 + Math.round(210 * 0.3));
+  assert.equal(afterClear.units[1].hp, 340);
+});
+
+// ---------------------------------------------------------------------------
+// 9. Boss Banner, Boss Telegraph & Drop-Pod Exemption
+// ---------------------------------------------------------------------------
+test('Boss Arrival Banner, Telegraph Wind-Up & Heavy Strike, and Drop-Pod 0-Coin Penalty', () => {
+  // 1) Boss spawn triggers bossBannerText, bossBannerUntilSec, screenShakeIntensity, and boss-roar
+  let spawnBossState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  spawnBossState = {
+    ...spawnBossState,
+    wave: 5,
+    biome: 'snowfield',
+    status: 'playing',
+    waveActive: true,
+    spawnTimerSec: 0.01,
+    pendingSpawns: [
+      {
+        enemyId: 'avalanche-titan',
+        pathIndex: 0,
+        delayAfterPrevSec: 0,
+        hpMultiplier: 1,
+        speedMultiplier: 1,
+      },
+    ],
+  };
+  const bannerEvents: string[] = [];
+  const afterBossSpawn = stepSimulation(spawnBossState, 0.05, DEFAULT_OUTPOST, (ev) =>
+    bannerEvents.push(ev)
+  );
+  assert.ok(afterBossSpawn.bossBannerText?.includes('WARNING! BOSS APPROACHING'));
+  assert.ok(afterBossSpawn.bossBannerUntilSec > afterBossSpawn.simTimeSec);
+  assert.ok(afterBossSpawn.screenShakeIntensity > 0);
+  assert.ok(bannerEvents.includes('boss-roar'));
+
+  // 2) Boss telegraph sets telegraphUntilSec and executes heavy strike on completion
+  let telegraphState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  telegraphState = { ...telegraphState, funds: 1000, status: 'playing', waveActive: true };
+  telegraphState = placeUnit(telegraphState, 'mk4-sentinel', 0, 1).state;
+  const targetId = telegraphState.units[0].instanceId;
+  telegraphState = {
+    ...telegraphState,
+    simTimeSec: 3.0,
+    units: [{ ...telegraphState.units[0], cooldownSec: 99 }],
+    enemies: [
+      makeEnemyOnMap('s-curve', 'omega-spire', {
+        pathProgress: 1,
+        x: 1.5,
+        y: 1.5,
+        speedCellsPerSec: 0,
+        abilityTimerSec: 10,
+        lastAttackAtSec: 0,
+      }),
+    ],
+  };
+  // Tick 1: starts 0.55s telegraph
+  const afterStartTelegraph = stepSimulation(telegraphState, 0.05, DEFAULT_OUTPOST);
+  const boss1 = afterStartTelegraph.enemies[0];
+  assert.ok(boss1.telegraphUntilSec > afterStartTelegraph.simTimeSec);
+  assert.equal(boss1.telegraphTargetUnitId, targetId);
+
+  // Advance past telegraphUntilSec (~0.55s)
+  const afterStrike = advanceSim(afterStartTelegraph, 0.6, 0.05);
+  assert.equal(
+    afterStrike.units[0].hp,
+    afterStrike.units[0].maxHp - ENEMY_MAP['omega-spire'].attackDamage
+  );
+  assert.equal(afterStrike.enemies[0].telegraphUntilSec, 0);
+  assert.equal(afterStrike.enemies[0].telegraphTargetUnitId, null);
+  assert.ok(afterStrike.projectiles.some((p) => p.kind === 'enemy-boss'));
+
+  // 3) Drop-Pod units initialize hp/maxHp and suffer 0 coin penalty on destruction
+  let podState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  podState = { ...podState, funds: 250, status: 'playing', waveActive: true, supportEnergy: 100 };
+  podState = triggerSupportSkill(podState, 'drop-pod', { x: 0.5, y: 1.5 }).state;
+  const pods = podState.units.filter((u) => u.isTemporaryDropPod);
+  assert.ok(pods.length >= 1);
+  const expectedPodHp = getUnitMaxHp('alpha-squad', 2);
+  assert.equal(pods[0].hp, expectedPodHp);
+  assert.equal(pods[0].maxHp, expectedPodHp);
+
+  const victimPod = pods[0];
+  const podDestroyState: SteelFrontGameState = {
+    ...podState,
+    simTimeSec: 3.0,
+    units: [{ ...victimPod, hp: 5, cooldownSec: 99 }],
+    enemies: [
+      makeEnemyOnMap('s-curve', 'carapace-brute', {
+        pathProgress: 1,
+        x: 1.5,
+        y: 1.5,
+        speedCellsPerSec: 0,
+        lastAttackAtSec: 0,
+      }),
+    ],
+  };
+  const afterPodDestroy = stepSimulation(podDestroyState, 0.05, DEFAULT_OUTPOST);
+  assert.equal(afterPodDestroy.units.length, 0);
+  assert.equal(afterPodDestroy.funds, 250, 'Temporary drop-pod destruction must incur 0 coin penalty');
 });

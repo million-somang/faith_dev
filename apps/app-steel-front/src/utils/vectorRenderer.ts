@@ -23,6 +23,59 @@ import {
 
 const OUTLINE = '#1E1B18';
 
+let flashCanvas: HTMLCanvasElement | null = null;
+let flashCtx: CanvasRenderingContext2D | null = null;
+
+function getWhiteFlashCanvas(width: number, height: number): {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+} | null {
+  if (typeof document === 'undefined') return null;
+  if (!flashCanvas) {
+    flashCanvas = document.createElement('canvas');
+    flashCtx = flashCanvas.getContext('2d');
+  }
+  if (!flashCanvas || !flashCtx) return null;
+  const w = Math.max(1, Math.ceil(width));
+  const h = Math.max(1, Math.ceil(height));
+  if (flashCanvas.width !== w || flashCanvas.height !== h) {
+    flashCanvas.width = w;
+    flashCanvas.height = h;
+  } else {
+    flashCtx.clearRect(0, 0, w, h);
+  }
+  return { canvas: flashCanvas, ctx: flashCtx };
+}
+
+function drawWhiteFlashForImage(
+  ctx: CanvasRenderingContext2D,
+  sprite: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number
+): void {
+  const scratch = getWhiteFlashCanvas(w, h);
+  if (scratch) {
+    const cw = scratch.canvas.width;
+    const ch = scratch.canvas.height;
+    scratch.ctx.save();
+    scratch.ctx.globalCompositeOperation = 'source-over';
+    scratch.ctx.drawImage(sprite, 0, 0, cw, ch);
+    scratch.ctx.globalCompositeOperation = 'source-in';
+    scratch.ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
+    scratch.ctx.fillRect(0, 0, cw, ch);
+    scratch.ctx.restore();
+    ctx.drawImage(scratch.canvas, x, y, w, h);
+  } else {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.72;
+    ctx.drawImage(sprite, x, y, w, h);
+    ctx.restore();
+  }
+}
+
 interface BiomePalette {
   readonly skyBase: string;
   readonly terrainTint: string;
@@ -129,8 +182,6 @@ export function drawCartoonBiomeBackground(
 
   if (bgImg) {
     ctx.drawImage(bgImg, 0, 0, width, height);
-    ctx.fillStyle = 'rgba(250, 248, 245, 0.14)';
-    ctx.fillRect(0, 0, width, height);
     return;
   }
 
@@ -485,11 +536,18 @@ function renderUnitOnGrid(
   unit: PlacedUnit,
   cellW: number,
   cellH: number,
-  isSelected: boolean
+  isSelected: boolean,
+  simTimeSec: number
 ): void {
   const cx = (unit.col + 0.5) * cellW;
   const cy = (unit.row + 0.5) * cellH;
   const drawSize = Math.min(cellW, cellH) * 0.84;
+
+  const isRecoiling = unit.recoilUntilSec > simTimeSec;
+  const recoilShift = isRecoiling ? 3 : 0;
+  const drawCx = cx - Math.cos(unit.aimAngleRad) * recoilShift;
+  const drawCy = cy - Math.sin(unit.aimAngleRad) * recoilShift;
+  const isHitFlashing = unit.hitFlashUntilSec > simTimeSec;
 
   if (isSelected) {
     ctx.save();
@@ -506,13 +564,46 @@ function renderUnitOnGrid(
   const sprite = getSteelFrontAsset(getUnitAssetKey(unit.unitId));
   if (sprite) {
     ctx.save();
-    ctx.translate(cx, cy);
+    ctx.translate(drawCx, drawCy);
     ctx.rotate(unit.aimAngleRad + Math.PI / 2);
     ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+    if (isHitFlashing) {
+      drawWhiteFlashForImage(ctx, sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+    }
     ctx.restore();
   } else {
-    drawUnitVectorSprite(ctx, unit.unitId, cx, cy, drawSize, unit.aimAngleRad);
+    drawUnitVectorSprite(ctx, unit.unitId, drawCx, drawCy, drawSize, unit.aimAngleRad);
+    if (isHitFlashing) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.beginPath();
+      ctx.arc(drawCx, drawCy, drawSize * 0.36, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
   }
+
+  // 디펜서 HP 바 (가득 찬 상태는 은은하게, 손상 시 앰버/로즈 강조)
+  const fallbackHp = UNIT_MAP[unit.unitId].baseHp;
+  const maxHp = Math.max(1, Number.isFinite(unit.maxHp) ? unit.maxHp : fallbackHp);
+  const hp = Math.max(0, Math.min(maxHp, Number.isFinite(unit.hp) ? unit.hp : maxHp));
+  const hpRatio = hp / maxHp;
+  const isDamaged = hp < maxHp;
+  const barW = Math.max(22, cellW * 0.62);
+  const barH = 4;
+  const barX = cx - barW / 2;
+  const barY = cy + drawSize * 0.42;
+
+  ctx.save();
+  ctx.globalAlpha = isDamaged ? 1 : 0.45;
+  ctx.fillStyle = '#FFFFFF';
+  ctx.strokeStyle = OUTLINE;
+  ctx.lineWidth = 1.2;
+  ctx.fillRect(barX, barY, barW, barH);
+  ctx.strokeRect(barX, barY, barW, barH);
+  ctx.fillStyle = !isDamaged ? '#10B981' : hpRatio > 0.4 ? '#F59E0B' : '#E11D48';
+  ctx.fillRect(barX + 0.5, barY + 0.5, (barW - 1) * hpRatio, barH - 1);
+  ctx.restore();
 
   // 레벨 배지 (우상단) 또는 임시 드롭 포드 표시
   ctx.save();
@@ -545,31 +636,140 @@ function renderEnemyOnGrid(
   enemy: ActiveEnemy,
   cellW: number,
   cellH: number,
-  simTimeSec: number
+  simTimeSec: number,
+  forwardAngleRad: number
 ): void {
   const cx = enemy.x * cellW;
   const cy = enemy.y * cellH;
   const def = ENEMY_MAP[enemy.enemyId];
-  const scale = def.tier === 'boss' ? 1.15 : def.tier === 'miniboss' ? 1.05 : 0.78;
+  const scale =
+    enemy.enemyId === 'omega-spire'
+      ? 1.65
+      : enemy.enemyId === 'avalanche-titan'
+        ? 1.45
+        : 0.78;
   const drawSize = Math.min(cellW, cellH) * scale;
 
-  const sprite = getSteelFrontAsset(getEnemyAssetKey(enemy.enemyId));
-  if (sprite && !enemy.isBurrowed) {
+  const isStunned = enemy.stunUntilSec > simTimeSec;
+  const walkPhase = Number.isFinite(enemy.walkPhase) ? enemy.walkPhase : 0;
+  const bounceY =
+    isStunned || enemy.isBurrowed ? 0 : Math.abs(Math.sin(walkPhase)) * cellH * 0.08;
+  const wobbleRad =
+    isStunned || enemy.isBurrowed ? 0 : Math.sin(walkPhase) * 0.12;
+
+  const altCells = Number.isFinite(def.altitudeCells) ? def.altitudeCells : 0;
+  const altPx = altCells * cellH;
+
+  const isLunging = enemy.attackLungeUntilSec > simTimeSec;
+  const lungeScale = isLunging ? 1.12 : 1;
+  const lungeShift = isLunging ? Math.min(cellW, cellH) * 0.12 : 0;
+  const bodyX = cx + Math.cos(forwardAngleRad) * lungeShift;
+  const bodyY = cy - altPx - bounceY + Math.sin(forwardAngleRad) * lungeShift;
+
+  // 접지 그림자 vs 비행체 고도 그림자
+  ctx.save();
+  const shadowScale = altCells > 0 ? 0.78 : 0.92;
+  ctx.fillStyle = altCells > 0 ? 'rgba(30, 27, 24, 0.18)' : 'rgba(30, 27, 24, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(
+    cx,
+    cy + drawSize * (0.28 + altCells),
+    drawSize * 0.34 * shadowScale,
+    drawSize * 0.16 * shadowScale,
+    0,
+    0,
+    Math.PI * 2
+  );
+  ctx.fill();
+  ctx.restore();
+
+  // 보스 맥동 오라 & 페이즈 링
+  const isBoss =
+    enemy.enemyId === 'avalanche-titan' || enemy.enemyId === 'omega-spire';
+  if (isBoss) {
+    const isPhase3 = enemy.bossPhase === 3;
+    const isPhase2 = enemy.bossPhase === 2;
+    const pulseFreq = isPhase3 ? 9 : isPhase2 ? 5.5 : 3.2;
+    const pulse = 0.5 + 0.5 * Math.sin(simTimeSec * pulseFreq);
+
     ctx.save();
-    ctx.drawImage(sprite, cx - drawSize / 2, cy - drawSize / 2, drawSize, drawSize);
+    ctx.fillStyle = isPhase3
+      ? 'rgba(225, 29, 72, 0.24)'
+      : isPhase2
+        ? 'rgba(245, 158, 11, 0.20)'
+        : enemy.enemyId === 'avalanche-titan'
+          ? 'rgba(56, 189, 248, 0.20)'
+          : 'rgba(244, 63, 94, 0.20)';
+    ctx.beginPath();
+    ctx.arc(bodyX, bodyY, drawSize * (0.56 + pulse * 0.08), 0, Math.PI * 2);
+    ctx.fill();
+
+    if (isPhase3) {
+      ctx.strokeStyle = '#E11D48';
+      ctx.lineWidth = 2.8;
+      ctx.beginPath();
+      ctx.arc(bodyX, bodyY, drawSize * (0.56 + pulse * 0.09), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FACC15';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(bodyX, bodyY, drawSize * (0.47 + (1 - pulse) * 0.06), 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (isPhase2) {
+      ctx.strokeStyle = '#F59E0B';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(bodyX, bodyY, drawSize * (0.54 + pulse * 0.07), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FB7185';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.arc(bodyX, bodyY, drawSize * (0.46 + pulse * 0.04), 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = enemy.enemyId === 'avalanche-titan' ? '#38BDF8' : '#FB7185';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(bodyX, bodyY, drawSize * (0.52 + pulse * 0.06), 0, Math.PI * 2);
+      ctx.stroke();
+    }
     ctx.restore();
-  } else {
-    drawEnemyVectorSprite(ctx, enemy.enemyId, cx, cy, drawSize, enemy.isBurrowed);
   }
 
+  const isHitFlashing = enemy.hitFlashUntilSec > simTimeSec;
+  const sprite = getSteelFrontAsset(getEnemyAssetKey(enemy.enemyId));
+
+  ctx.save();
+  ctx.translate(bodyX, bodyY);
+  ctx.rotate(wobbleRad);
+  ctx.scale(lungeScale, lungeScale);
+  if (sprite && !enemy.isBurrowed) {
+    ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+    if (isHitFlashing) {
+      drawWhiteFlashForImage(ctx, sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+    }
+  } else {
+    drawEnemyVectorSprite(ctx, enemy.enemyId, 0, 0, drawSize, enemy.isBurrowed);
+    if (isHitFlashing) {
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.beginPath();
+      ctx.arc(0, 0, drawSize * 0.34, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.restore();
+
   // 상태 효과 링 (EMP 스턴 / 빙결 / 화상)
-  if (enemy.stunUntilSec > simTimeSec) {
+  if (isStunned) {
     ctx.save();
     ctx.strokeStyle = '#6366F1';
     ctx.lineWidth = 2;
     ctx.setLineDash([4, 3]);
     ctx.beginPath();
-    ctx.arc(cx, cy, drawSize * 0.45, 0, Math.PI * 2);
+    ctx.arc(bodyX, bodyY, drawSize * 0.45, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   } else if (enemy.slowUntilSec > simTimeSec) {
@@ -577,16 +777,16 @@ function renderEnemyOnGrid(
     ctx.strokeStyle = '#06B6D4';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(cx, cy, drawSize * 0.44, 0, Math.PI * 2);
+    ctx.arc(bodyX, bodyY, drawSize * 0.44, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
   }
 
   // HP + Shield 바
-  const barW = Math.max(24, cellW * (def.tier === 'boss' ? 0.85 : 0.65));
+  const barW = Math.max(24, cellW * (isBoss ? 0.88 : 0.65));
   const barH = 5;
-  const barX = cx - barW / 2;
-  const barY = cy - drawSize * 0.48 - 6;
+  const barX = bodyX - barW / 2;
+  const barY = bodyY - drawSize * 0.48 - 6;
 
   ctx.save();
   ctx.fillStyle = '#FFFFFF';
@@ -596,7 +796,7 @@ function renderEnemyOnGrid(
   ctx.strokeRect(barX, barY, barW, barH);
 
   const hpRatio = Math.max(0, Math.min(1, enemy.hp / Math.max(1, enemy.maxHp)));
-  ctx.fillStyle = def.tier === 'boss' || def.tier === 'miniboss' ? '#E11D48' : '#EF4444';
+  ctx.fillStyle = isBoss ? '#E11D48' : '#EF4444';
   ctx.fillRect(barX + 0.5, barY + 0.5, (barW - 1) * hpRatio, barH - 1);
 
   if (enemy.shield > 0 && enemy.maxShield > 0) {
@@ -604,6 +804,68 @@ function renderEnemyOnGrid(
     ctx.fillStyle = '#38BDF8';
     ctx.fillRect(barX, barY - 4, barW * shieldRatio, 2.5);
   }
+  ctx.restore();
+}
+
+function renderBossTelegraphLaser(
+  ctx: CanvasRenderingContext2D,
+  enemy: ActiveEnemy,
+  cellW: number,
+  cellH: number,
+  simTimeSec: number
+): void {
+  const def = ENEMY_MAP[enemy.enemyId];
+  const altCells = Number.isFinite(def.altitudeCells) ? def.altitudeCells : 0;
+  const startX = enemy.x * cellW;
+  const startY = enemy.y * cellH - altCells * cellH;
+  const targetX = enemy.telegraphTargetX * cellW;
+  const targetY = enemy.telegraphTargetY * cellH;
+  const pulse = 0.5 + 0.5 * Math.sin(simTimeSec * 24);
+
+  ctx.save();
+  // 외곽 경고 레이저선
+  ctx.strokeStyle = `rgba(225, 29, 72, ${0.58 + pulse * 0.36})`;
+  ctx.lineWidth = 4 + pulse * 2.5;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.lineTo(targetX, targetY);
+  ctx.stroke();
+
+  // 중심 앰버/옐로우 맥동 코어
+  ctx.strokeStyle = '#FEF08A';
+  ctx.lineWidth = 1.8;
+  ctx.setLineDash([8, 4]);
+  ctx.beginPath();
+  ctx.moveTo(startX, startY);
+  ctx.lineTo(targetX, targetY);
+  ctx.stroke();
+
+  // 타겟 조준 레티클
+  ctx.setLineDash([]);
+  const reticleR = Math.min(cellW, cellH) * (0.26 + pulse * 0.06);
+  ctx.strokeStyle = '#E11D48';
+  ctx.lineWidth = 2.2;
+  ctx.beginPath();
+  ctx.arc(targetX, targetY, reticleR, 0, Math.PI * 2);
+  ctx.stroke();
+
+  const cross = reticleR * 1.35;
+  ctx.beginPath();
+  ctx.moveTo(targetX - cross, targetY);
+  ctx.lineTo(targetX - reticleR * 0.45, targetY);
+  ctx.moveTo(targetX + reticleR * 0.45, targetY);
+  ctx.lineTo(targetX + cross, targetY);
+  ctx.moveTo(targetX, targetY - cross);
+  ctx.lineTo(targetX, targetY - reticleR * 0.45);
+  ctx.moveTo(targetX, targetY + reticleR * 0.45);
+  ctx.lineTo(targetX, targetY + cross);
+  ctx.stroke();
+
+  ctx.fillStyle = '#FACC15';
+  ctx.beginPath();
+  ctx.arc(targetX, targetY, 3.5, 0, Math.PI * 2);
+  ctx.fill();
   ctx.restore();
 }
 
@@ -618,11 +880,22 @@ export function renderBattlefieldCanvas(
   const cellH = height / GRID_ROWS;
   const mapDef = getMapDefinition(state.mapId);
   const palette = BIOME_PALETTES[state.biome];
+  const hasBgImg = getSteelFrontAsset(getBiomeAssetKey(state.biome)) !== null;
+
+  ctx.save();
+
+  // 화면 흔들림 (결정론적 사인/코사인 진동)
+  if (Number.isFinite(state.screenShakeIntensity) && state.screenShakeIntensity > 0.01) {
+    const amp = Math.min(1, Math.max(0, state.screenShakeIntensity)) * 6;
+    const shakeX = Math.sin(state.simTimeSec * 97) * amp;
+    const shakeY = Math.cos(state.simTimeSec * 113) * amp;
+    ctx.translate(shakeX, shakeY);
+  }
 
   // 1. 지형 배경
   drawCartoonBiomeBackground(ctx, width, height, state.biome);
 
-  // 2. 타일 그리드 (길 / 배치 거점 / 스폰 / 하단 방벽)
+  // 2. 타일 그리드 (투명 오버레이 vs 오프라인 벡터 폴백)
   for (let row = 0; row < GRID_ROWS; row += 1) {
     for (let col = 0; col < GRID_COLS; col += 1) {
       const kind = mapDef.tiles[row][col];
@@ -631,48 +904,93 @@ export function renderBattlefieldCanvas(
       const pad = 2.5;
 
       if (kind === 'road' || kind === 'spawn') {
-        ctx.fillStyle = palette.roadFill;
-        ctx.strokeStyle = palette.roadBorder;
-        ctx.lineWidth = 1.5;
-        drawRoundedRect(ctx, tx + 1, ty + 1, cellW - 2, cellH - 2, 6);
-        ctx.fill();
-        ctx.stroke();
-
-        if (kind === 'spawn') {
-          ctx.fillStyle = '#E11D48';
-          ctx.strokeStyle = OUTLINE;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(tx + cellW / 2, ty + cellH / 2, Math.min(cellW, cellH) * 0.24, 0, Math.PI * 2);
+        if (!hasBgImg) {
+          ctx.fillStyle = palette.roadFill;
+          ctx.strokeStyle = palette.roadBorder;
+          ctx.lineWidth = 1.5;
+          drawRoundedRect(ctx, tx + 1, ty + 1, cellW - 2, cellH - 2, 6);
           ctx.fill();
           ctx.stroke();
         }
+
+        if (kind === 'spawn') {
+          const sx = tx + cellW / 2;
+          const sy = ty + cellH / 2;
+          const portalR = Math.min(cellW, cellH) * 0.26;
+          ctx.save();
+          ctx.fillStyle = hasBgImg ? 'rgba(225, 29, 72, 0.24)' : '#E11D48';
+          ctx.strokeStyle = hasBgImg ? '#FB7185' : OUTLINE;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(sx, sy, portalR, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+
+          if (hasBgImg) {
+            ctx.fillStyle = '#E11D48';
+            ctx.strokeStyle = '#FFFFFF';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(sx, sy, portalR * 0.52, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+          }
+          ctx.restore();
+        }
       } else if (kind === 'deploy') {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-        ctx.strokeStyle = palette.deployBorder;
-        ctx.lineWidth = 1.5;
+        ctx.save();
+        if (hasBgImg) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+          ctx.strokeStyle = 'rgba(255, 255, 255, 0.16)';
+          ctx.lineWidth = 1.5;
+          ctx.setLineDash([4, 4]);
+        } else {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          ctx.strokeStyle = palette.deployBorder;
+          ctx.lineWidth = 1.5;
+        }
         drawRoundedRect(ctx, tx + pad, ty + pad, cellW - pad * 2, cellH - pad * 2, 8);
         ctx.fill();
         ctx.stroke();
+        ctx.restore();
       } else if (kind === 'wall') {
-        ctx.fillStyle = palette.wallFill;
-        ctx.strokeStyle = OUTLINE;
-        ctx.lineWidth = 2;
-        drawRoundedRect(ctx, tx + 1.5, ty + 3, cellW - 3, cellH - 5, 6);
-        ctx.fill();
-        ctx.stroke();
+        const isWallGate =
+          row === mapDef.wallPoint.row && col === mapDef.wallPoint.col;
+        ctx.save();
+        if (hasBgImg) {
+          ctx.fillStyle = isWallGate
+            ? 'rgba(51, 65, 85, 0.62)'
+            : 'rgba(100, 116, 139, 0.34)';
+          ctx.strokeStyle = isWallGate
+            ? 'rgba(255, 255, 255, 0.68)'
+            : 'rgba(255, 255, 255, 0.32)';
+          ctx.lineWidth = isWallGate ? 2 : 1.5;
+          drawRoundedRect(ctx, tx + 1.5, ty + 3, cellW - 3, cellH - 5, 6);
+          ctx.fill();
+          ctx.stroke();
 
-        // 방벽 장갑 슬릿 디테일
-        ctx.fillStyle = '#E2E8F0';
-        ctx.fillRect(tx + cellW * 0.2, ty + cellH * 0.38, cellW * 0.6, cellH * 0.16);
+          ctx.fillStyle = isWallGate ? '#F8FAFC' : 'rgba(226, 232, 240, 0.72)';
+          ctx.fillRect(tx + cellW * 0.2, ty + cellH * 0.38, cellW * 0.6, cellH * 0.16);
+        } else {
+          ctx.fillStyle = palette.wallFill;
+          ctx.strokeStyle = OUTLINE;
+          ctx.lineWidth = 2;
+          drawRoundedRect(ctx, tx + 1.5, ty + 3, cellW - 3, cellH - 5, 6);
+          ctx.fill();
+          ctx.stroke();
+
+          ctx.fillStyle = '#E2E8F0';
+          ctx.fillRect(tx + cellW * 0.2, ty + cellH * 0.38, cellW * 0.6, cellH * 0.16);
+        }
+        ctx.restore();
       }
     }
   }
 
-  // 3. 진행 방향 화살표 가이드 (연한 카툰 도트)
+  // 3. 진행 방향 가이드 (반투명 점선 + 방향 셰브론 도트)
   ctx.save();
-  ctx.strokeStyle = 'rgba(45, 42, 38, 0.22)';
-  ctx.lineWidth = 3;
+  ctx.strokeStyle = hasBgImg ? 'rgba(255, 255, 255, 0.28)' : 'rgba(45, 42, 38, 0.22)';
+  ctx.lineWidth = hasBgImg ? 2.5 : 3;
   ctx.setLineDash([6, 6]);
   for (const path of mapDef.paths) {
     ctx.beginPath();
@@ -683,6 +1001,29 @@ export function renderBattlefieldCanvas(
       else ctx.lineTo(px, py);
     });
     ctx.stroke();
+  }
+
+  ctx.setLineDash([]);
+  ctx.fillStyle = hasBgImg ? 'rgba(255, 255, 255, 0.45)' : 'rgba(45, 42, 38, 0.32)';
+  for (const path of mapDef.paths) {
+    for (let i = 0; i < path.length - 1; i += 2) {
+      const a = path[i];
+      const b = path[i + 1];
+      const mx = ((a.col + b.col) * 0.5 + 0.5) * cellW;
+      const my = ((a.row + b.row) * 0.5 + 0.5) * cellH;
+      const ang = Math.atan2((b.row - a.row) * cellH, (b.col - a.col) * cellW);
+      ctx.save();
+      ctx.translate(mx, my);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.moveTo(4.5, 0);
+      ctx.lineTo(-3, -3);
+      ctx.lineTo(-1.5, 0);
+      ctx.lineTo(-3, 3);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
   }
   ctx.restore();
 
@@ -743,26 +1084,76 @@ export function renderBattlefieldCanvas(
 
   // 7. 배치 유닛 렌더링
   for (const unit of state.units) {
-    renderUnitOnGrid(ctx, unit, cellW, cellH, unit.instanceId === options.selectedUnitInstanceId);
+    renderUnitOnGrid(
+      ctx,
+      unit,
+      cellW,
+      cellH,
+      unit.instanceId === options.selectedUnitInstanceId,
+      state.simTimeSec
+    );
   }
 
   // 8. 크리살리스 적군 렌더링
   for (const enemy of state.enemies) {
-    renderEnemyOnGrid(ctx, enemy, cellW, cellH, state.simTimeSec);
+    const path = mapDef.paths[enemy.pathIndex % mapDef.paths.length];
+    let forwardAngleRad = Math.PI / 2;
+    if (path && path.length >= 2) {
+      const segIdx = Math.max(0, Math.min(path.length - 2, Math.floor(enemy.pathProgress)));
+      const a = path[segIdx];
+      const b = path[segIdx + 1];
+      forwardAngleRad = Math.atan2((b.row - a.row) * cellH, (b.col - a.col) * cellW);
+    }
+    renderEnemyOnGrid(ctx, enemy, cellW, cellH, state.simTimeSec, forwardAngleRad);
   }
 
-  // 9. 탄환/레이저/화염/냉기 투사체
+  // 8.5. 보스 공격 예고 레이저선 (Telegraph)
+  for (const enemy of state.enemies) {
+    if (enemy.telegraphUntilSec > state.simTimeSec) {
+      renderBossTelegraphLaser(ctx, enemy, cellW, cellH, state.simTimeSec);
+    }
+  }
+
+  // 9. 탄환/레이저/화염/냉기/적 반격 투사체
   for (const p of state.projectiles) {
     const px = (p.fromX + (p.toX - p.fromX) * p.progress) * cellW;
     const py = (p.fromY + (p.toY - p.fromY) * p.progress) * cellH;
     ctx.save();
-    if (p.kind === 'laser') {
+    if (p.kind === 'enemy-boss') {
+      ctx.strokeStyle = p.colorHex || '#E11D48';
+      ctx.lineWidth = 6;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(p.fromX * cellW, p.fromY * cellH);
+      ctx.lineTo(p.toX * cellW, p.toY * cellH);
+      ctx.stroke();
+
+      ctx.strokeStyle = '#FEF08A';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(p.fromX * cellW, p.fromY * cellH);
+      ctx.lineTo(p.toX * cellW, p.toY * cellH);
+      ctx.stroke();
+    } else if (p.kind === 'laser') {
       ctx.strokeStyle = p.colorHex;
       ctx.lineWidth = 3.5;
       ctx.beginPath();
       ctx.moveTo(p.fromX * cellW, p.fromY * cellH);
       ctx.lineTo(p.toX * cellW, p.toY * cellH);
       ctx.stroke();
+    } else if (p.kind === 'enemy-acid') {
+      ctx.fillStyle = p.colorHex || '#84CC16';
+      ctx.strokeStyle = OUTLINE;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(px, py, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#ECFCCB';
+      ctx.beginPath();
+      ctx.arc(px - 1, py - 1, 2, 0, Math.PI * 2);
+      ctx.fill();
     } else {
       ctx.fillStyle = p.colorHex;
       ctx.strokeStyle = OUTLINE;
@@ -775,13 +1166,14 @@ export function renderBattlefieldCanvas(
     ctx.restore();
   }
 
-  // 10. 폭발 & 전술 지원 이펙트
+  // 10. 폭발 & 다층 파티클 & 전술 지원 이펙트
   for (const exp of state.explosions) {
     const t = Math.max(0, Math.min(1, exp.elapsedSec / Math.max(0.01, exp.durationSec)));
     const alpha = 1 - t;
+    const sizeScale = exp.sizeScale ?? 1;
     ctx.save();
-    ctx.globalAlpha = alpha;
     if (exp.kind === 'airstrike' && exp.endX !== undefined && exp.endY !== undefined) {
+      ctx.globalAlpha = alpha;
       ctx.strokeStyle = exp.colorHex;
       ctx.lineWidth = exp.radiusCells * Math.min(cellW, cellH) * 0.75;
       ctx.lineCap = 'round';
@@ -789,8 +1181,89 @@ export function renderBattlefieldCanvas(
       ctx.moveTo(exp.x * cellW, exp.y * cellH);
       ctx.lineTo(exp.endX * cellW, exp.endY * cellH);
       ctx.stroke();
+    } else if (exp.kind === 'explosion' || exp.kind === 'unit-destroy') {
+      const rPx = exp.radiusCells * Math.min(cellW, cellH) * (0.45 + 0.65 * t) * sizeScale;
+      const ex = exp.x * cellW;
+      const ey = exp.y * cellH;
+      ctx.globalAlpha = alpha;
+      // 외곽 레드
+      ctx.fillStyle = '#DC2626';
+      ctx.beginPath();
+      ctx.arc(ex, ey, rPx, 0, Math.PI * 2);
+      ctx.fill();
+      // 중간 오렌지
+      ctx.fillStyle = '#F97316';
+      ctx.beginPath();
+      ctx.arc(ex, ey, rPx * 0.72, 0, Math.PI * 2);
+      ctx.fill();
+      // 중심 옐로우 화이트
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(ex, ey, rPx * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (exp.kind === 'smoke') {
+      const rPx = exp.radiusCells * Math.min(cellW, cellH) * (0.35 + 0.85 * t) * sizeScale;
+      ctx.strokeStyle = `rgba(87, 83, 78, ${alpha * 0.72})`;
+      ctx.lineWidth = Math.max(1.5, alpha * 6);
+      ctx.beginPath();
+      ctx.arc(exp.x * cellW, exp.y * cellH, rPx, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (exp.kind === 'shard') {
+      const sx = (exp.x + (exp.vx ?? 0) * exp.elapsedSec) * cellW;
+      const sy = (exp.y + (exp.vy ?? 0) * exp.elapsedSec) * cellH;
+      const rot = (exp.angleRad ?? 0) + exp.elapsedSec * 12;
+      const sSize = Math.max(
+        3,
+        exp.radiusCells * Math.min(cellW, cellH) * sizeScale * (1 - 0.35 * t)
+      );
+      ctx.globalAlpha = alpha;
+      ctx.translate(sx, sy);
+      ctx.rotate(rot);
+      ctx.fillStyle = exp.colorHex || '#F59E0B';
+      ctx.strokeStyle = OUTLINE;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, -sSize);
+      ctx.lineTo(sSize * 0.6, 0);
+      ctx.lineTo(0, sSize);
+      ctx.lineTo(-sSize * 0.6, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (exp.kind === 'dust') {
+      const dx = (exp.x + (exp.vx ?? 0) * exp.elapsedSec) * cellW;
+      const dy = (exp.y + (exp.vy ?? 0) * exp.elapsedSec) * cellH;
+      const rPx = exp.radiusCells * Math.min(cellW, cellH) * (0.4 + 0.6 * t) * sizeScale;
+      ctx.fillStyle = `rgba(214, 203, 185, ${alpha * 0.65})`;
+      ctx.beginPath();
+      ctx.arc(dx, dy, rPx, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (exp.kind === 'muzzle') {
+      const mx = exp.x * cellW;
+      const my = exp.y * cellH;
+      const ang = exp.angleRad ?? -Math.PI / 2;
+      const len = Math.max(
+        8,
+        exp.radiusCells * Math.min(cellW, cellH) * sizeScale * (1 - 0.3 * t)
+      );
+      ctx.globalAlpha = alpha;
+      ctx.translate(mx, my);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#F59E0B';
+      ctx.beginPath();
+      ctx.moveTo(len * 1.35, 0);
+      ctx.lineTo(-len * 0.25, -len * 0.48);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-len * 0.25, len * 0.48);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#FEF9C3';
+      ctx.beginPath();
+      ctx.arc(len * 0.25, 0, len * 0.32, 0, Math.PI * 2);
+      ctx.fill();
     } else {
-      const rPx = exp.radiusCells * Math.min(cellW, cellH) * (0.45 + 0.65 * t);
+      ctx.globalAlpha = alpha;
+      const rPx = exp.radiusCells * Math.min(cellW, cellH) * (0.45 + 0.65 * t) * sizeScale;
       ctx.fillStyle = exp.colorHex;
       ctx.beginPath();
       ctx.arc(exp.x * cellW, exp.y * cellH, rPx, 0, Math.PI * 2);
@@ -894,4 +1367,6 @@ export function renderBattlefieldCanvas(
     ctx.fillText(ft.valueText, ft.x * cellW, ft.y * cellH);
     ctx.restore();
   }
+
+  ctx.restore();
 }

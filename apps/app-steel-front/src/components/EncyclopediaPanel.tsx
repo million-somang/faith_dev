@@ -91,7 +91,7 @@ export function EncyclopediaPanel({ meta }: EncyclopediaPanelProps) {
                     </span>
                   </div>
                   <p className="text-[10px] font-bold text-indigo-700">
-                    {unit.roleLabel} · 비용 {unit.deployCost}G · 공격 {unit.baseDamage} · 사거리 {unit.rangeCells}
+                    {unit.roleLabel} · 비용 {unit.deployCost}G · HP {unit.baseHp} · 공격 {unit.baseDamage} · 사거리 {unit.rangeCells}
                   </p>
                   <p className="text-[11px] text-[#7A756D] leading-relaxed">{unit.summary}</p>
                 </div>
@@ -173,7 +173,7 @@ export function EncyclopediaPanel({ meta }: EncyclopediaPanelProps) {
                   </span>
                 </div>
                 <p className="text-[10px] font-bold text-rose-700 font-mono-num">
-                  HP {enemy.baseHp} · 장갑 {Math.round(enemy.baseArmor * 100)}% · 실드 {enemy.baseShield}
+                  HP {enemy.baseHp} · 장갑 {Math.round(enemy.baseArmor * 100)}% · 실드 {enemy.baseShield} · 반격 {enemy.attackDamage}
                 </p>
                 <p className="text-[11px] text-[#7A756D] leading-relaxed">{enemy.abilitySummary}</p>
               </div>

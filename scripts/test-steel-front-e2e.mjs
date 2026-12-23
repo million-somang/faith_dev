@@ -97,7 +97,11 @@ async function setupInterception(page, { abortAssets = false } = {}) {
 
   page.on('console', (msg) => {
     if (msg.type() === 'error') {
-      consoleErrors.push(msg.text());
+      const text = msg.text();
+      if (abortAssets && text.includes('ERR_FAILED')) {
+        return;
+      }
+      consoleErrors.push(text);
     }
   });
   page.on('pageerror', (err) => {
@@ -134,7 +138,6 @@ async function setupInterception(page, { abortAssets = false } = {}) {
       });
       return;
     }
-    // Stub external veranex.app logo cleanly with a 1x1 transparent PNG to avoid offline net errors in sandbox
     if (url === 'https://veranex.app/logo-192.png') {
       const png1x1 = Buffer.from(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
@@ -153,6 +156,99 @@ async function setupInterception(page, { abortAssets = false } = {}) {
   return { consoleErrors, pageErrors, assetStatuses };
 }
 
+async function measureBattleViewport(page) {
+  return page.evaluate(() => {
+    const doc = document.documentElement;
+    const header = document.querySelector('header[aria-label="전투 상태 HUD"]');
+    const mainEl = document.querySelector('main.battle-stage-area');
+    const boxEl = document.querySelector('.battle-canvas-box');
+    const canvas = document.querySelector('canvas[aria-label="6×8 전술 전장 캔버스"]');
+    const tray = document.querySelector('section[aria-label="출격 덱 및 전술 지원 트레이"]');
+    const headerRect = header?.getBoundingClientRect();
+    const mainRect = mainEl?.getBoundingClientRect();
+    const boxRect = boxEl?.getBoundingClientRect();
+    const canvasRect = canvas?.getBoundingClientRect();
+    const trayRect = tray?.getBoundingClientRect();
+
+    const nestedScrolls = [];
+    for (const el of document.querySelectorAll('*')) {
+      if (el.closest('[role="dialog"]')) continue;
+      const tag = el.tagName.toLowerCase();
+      if (tag === 'html' || tag === 'body') continue;
+      const cs = getComputedStyle(el);
+      if (
+        (cs.overflowY === 'auto' || cs.overflowY === 'scroll') &&
+        el.scrollHeight > el.clientHeight + 2
+      ) {
+        nestedScrolls.push({ tag, cls: el.className });
+      }
+    }
+
+    const hudItems = Array.from(header?.children ?? []).map((c) => {
+      const r = c.getBoundingClientRect();
+      return { top: Math.round(r.top), bottom: Math.round(r.bottom), height: Math.round(r.height) };
+    });
+    const hudMaxTop = hudItems.length > 0 ? Math.max(...hudItems.map((i) => i.top)) : 0;
+    const hudMinTop = hudItems.length > 0 ? Math.min(...hudItems.map((i) => i.top)) : 0;
+
+    const ratio = canvasRect && canvasRect.height > 0 ? canvasRect.width / canvasRect.height : 0;
+
+    return {
+      scrollHeight: doc.scrollHeight,
+      clientHeight: doc.clientHeight,
+      scrollWidth: doc.scrollWidth,
+      clientWidth: doc.clientWidth,
+      nestedScrollCount: nestedScrolls.length,
+      nestedScrolls,
+      headerHeight: headerRect ? Math.round(headerRect.height) : 0,
+      headerScrollWidth: header ? header.scrollWidth : 0,
+      headerClientWidth: header ? header.clientWidth : 0,
+      hudVerticalSpread: hudMaxTop - hudMinTop,
+      mainRect: mainRect ? { w: Math.round(mainRect.width), h: Math.round(mainRect.height) } : null,
+      boxRect: boxRect ? { w: Math.round(boxRect.width), h: Math.round(boxRect.height) } : null,
+      canvasWidth: canvasRect ? Math.round(canvasRect.width) : 0,
+      canvasHeight: canvasRect ? Math.round(canvasRect.height) : 0,
+      canvasAspectRatio: Number(ratio.toFixed(4)),
+      trayBottom: trayRect ? Math.round(trayRect.bottom) : 0,
+      hasCanvas: Boolean(canvas),
+      rootHtmlClass: document.querySelector('[data-screenshot-point="result"]')?.className ?? null,
+      bodyText: !canvas ? document.body.innerText.slice(0, 300) : undefined,
+    };
+  });
+}
+
+function assertBattleZeroScroll(metrics, label) {
+  assert.ok(
+    metrics.scrollHeight <= metrics.clientHeight,
+    `${label}: vertical scroll detected (${metrics.scrollHeight} > ${metrics.clientHeight})`
+  );
+  assert.ok(
+    metrics.scrollWidth <= metrics.clientWidth,
+    `${label}: horizontal overflow detected (${metrics.scrollWidth} > ${metrics.clientWidth})`
+  );
+  assert.equal(
+    metrics.nestedScrollCount,
+    0,
+    `${label}: nested scrolls found: ${JSON.stringify(metrics.nestedScrolls)}`
+  );
+  assert.ok(
+    metrics.canvasWidth > 120 && metrics.canvasHeight > 160,
+    `${label}: canvas too small (${metrics.canvasWidth}x${metrics.canvasHeight}) metrics=${JSON.stringify(metrics)}`
+  );
+  assert.ok(
+    Math.abs(metrics.canvasAspectRatio - 0.75) < 0.03,
+    `${label}: canvas aspect ratio ${metrics.canvasAspectRatio} is not 3:4 (0.75)`
+  );
+  assert.ok(
+    metrics.headerScrollWidth <= metrics.headerClientWidth + 1,
+    `${label}: HUD horizontal overflow (${metrics.headerScrollWidth} > ${metrics.headerClientWidth})`
+  );
+  assert.ok(
+    metrics.headerHeight > 0 && metrics.headerHeight <= 48 && metrics.hudVerticalSpread <= 14,
+    `${label}: HUD wrapped or too tall (height=${metrics.headerHeight}, spread=${metrics.hudVerticalSpread})`
+  );
+}
+
 async function main() {
   if (await isPortOpen(5047)) {
     throw new Error('Port 5047 is already in use before starting E2E test');
@@ -162,14 +258,6 @@ async function main() {
   const viteProc = spawn(process.execPath, [VITE_BIN, '--port', '5047', '--strictPort'], {
     cwd: APP_DIR,
     stdio: ['ignore', 'pipe', 'pipe'],
-  });
-
-  let viteLogs = '';
-  viteProc.stdout.on('data', (d) => {
-    viteLogs += d.toString();
-  });
-  viteProc.stderr.on('data', (d) => {
-    viteLogs += d.toString();
   });
 
   let browser;
@@ -183,7 +271,7 @@ async function main() {
     });
 
     // -----------------------------------------------------------------------
-    // (a) 4,000ms Splash on 450x850 without ?quick=1
+    // 1. Splash 4,000ms verification (450x850, no ?quick=1) -> Lobby
     // -----------------------------------------------------------------------
     {
       const context = await browser.createBrowserContext();
@@ -208,7 +296,6 @@ async function main() {
           opacity: cs?.opacity ?? null,
           progressText: prog?.textContent ?? null,
           adVisible: Boolean(adRect && adRect.height > 0 && adRect.bottom <= 850),
-          adBottom: adRect ? Math.round(adRect.bottom) : null,
         };
       });
 
@@ -230,6 +317,7 @@ async function main() {
       const elapsedMs = Date.now() - navStart;
       assert.ok(elapsedMs >= 3500, `Splash disappeared too early (${elapsedMs}ms)`);
 
+      await page.waitForSelector('nav[aria-label="주요 메뉴"]', { timeout: 3000 });
       assert.deepEqual(consoleErrors, [], `Console errors during splash: ${consoleErrors.join('; ')}`);
       assert.deepEqual(pageErrors, [], `Page errors during splash: ${pageErrors.join('; ')}`);
       report.splash = { ...splashMetrics, midProgress, elapsedMs };
@@ -237,7 +325,8 @@ async function main() {
     }
 
     // -----------------------------------------------------------------------
-    // (b) ?quick=1 Mobile 450x850 + (d) Core Gameplay E2E + All 26 Assets
+    // 2. ?quick=1 Lobby -> Battle Transition, Zero-Scroll (450x850 & 1280x800),
+    //    26 Assets, Coin Economy, Counter-Attack, Repair, Upgrade & Sell
     // -----------------------------------------------------------------------
     {
       const context = await browser.createBrowserContext();
@@ -246,12 +335,12 @@ async function main() {
       const { consoleErrors, pageErrors, assetStatuses } = await setupInterception(page);
 
       await page.goto(`${BASE_URL}?quick=1`, { waitUntil: 'networkidle0' });
-      await page.waitForSelector('canvas[aria-label="6×8 전술 전장 캔버스"]', { timeout: 5000 });
+      await page.waitForSelector('nav[aria-label="주요 메뉴"]', { timeout: 5000 });
 
       const splashCount = await page.$$eval('[data-testid="splash-screen"]', (els) => els.length);
       assert.equal(splashCount, 0, '?quick=1 must bypass splash screen immediately');
 
-      // Check all 26 PNG assets return 200 OK
+      // Verify all 26 PNG assets return HTTP 200
       const fetchedAssetChecks = await page.evaluate(async (keys) => {
         const results = [];
         for (const k of keys) {
@@ -263,209 +352,68 @@ async function main() {
       const failedAssets = fetchedAssetChecks.filter((a) => !a.ok);
       assert.equal(failedAssets.length, 0, `Failed assets: ${JSON.stringify(failedAssets)}`);
 
-      // Mobile layout & 680px above-the-fold + VeraNex header + zero nested scroll
-      const mobileLayout = await page.evaluate(() => {
-        const doc = document.documentElement;
-        const canvas = document.querySelector('canvas[aria-label="6×8 전술 전장 캔버스"]');
-        const tray = document.querySelector('section[aria-label="출격 덱 및 전술 지원 트레이"]');
+      // Lobby verification: Header, 6 tabs, map selector, callsign input, [작전 출격] CTA, Empty State
+      const lobbyCheck = await page.evaluate(() => {
+        const navBtns = Array.from(document.querySelectorAll('nav[aria-label="주요 메뉴"] button')).map(
+          (b) => b.textContent?.trim() ?? ''
+        );
         const header = document.querySelector('header');
-        const canvasRect = canvas?.getBoundingClientRect();
-        const trayRect = tray?.getBoundingClientRect();
-
-        const nestedScrolls = [];
-        for (const el of document.querySelectorAll('*')) {
-          if (el.closest('[role="dialog"]')) continue;
-          const tag = el.tagName.toLowerCase();
-          if (tag === 'html' || tag === 'body') continue;
-          const cs = getComputedStyle(el);
-          if (
-            (cs.overflowY === 'auto' || cs.overflowY === 'scroll') &&
-            el.scrollHeight > el.clientHeight + 2
-          ) {
-            nestedScrolls.push({ tag, cls: el.className });
-          }
-        }
-
         const headerText = header?.textContent ?? '';
-        const portalLink = header?.querySelector('a[href="https://veranex.app"]');
-        const shareBtn = header?.querySelector('button[aria-label="게임 링크 공유"]');
-        const fsBtn = header?.querySelector('button[aria-label*="전체화면"]');
-        const headerButtons = Array.from(header?.querySelectorAll('button') ?? []).map((b) =>
-          b.getAttribute('aria-label')
-        );
-        const hasMuteOrHelpInHeader = headerButtons.some(
-          (l) => l && (l.includes('음소거') || l.includes('소리') || l.includes('도움말'))
-        );
-
+        const hasCallsignInput = Boolean(document.querySelector('[data-screenshot-input]'));
+        const actionBtn = document.querySelector('[data-screenshot-click="action"]');
+        const hasSCurve = document.body.innerText.includes('S-커브 협곡 전선');
+        const hasYBranch = document.body.innerText.includes('Y-분기 합류 전선');
         return {
-          scrollWidth: doc.scrollWidth,
-          clientWidth: doc.clientWidth,
-          canvasBottom: canvasRect ? Math.round(canvasRect.bottom) : null,
-          trayBottom: trayRect ? Math.round(trayRect.bottom) : null,
-          nestedScrollCount: nestedScrolls.length,
+          navBtns,
           hasVeranex: headerText.includes('VERANEX'),
-          hasPortalHome: headerText.includes('PORTAL HOME') && Boolean(portalLink),
           hasBadge: headerText.includes('베라 디펜스'),
-          hasShareBtn: Boolean(shareBtn),
-          hasFsBtn: Boolean(fsBtn),
-          hasMuteOrHelpInHeader,
+          hasCallsignInput,
+          actionText: actionBtn?.textContent?.trim() ?? '',
+          hasSCurve,
+          hasYBranch,
         };
       });
 
-      assert.ok(
-        mobileLayout.scrollWidth <= mobileLayout.clientWidth,
-        `Mobile horizontal overflow: ${mobileLayout.scrollWidth} > ${mobileLayout.clientWidth}`
-      );
-      assert.ok(
-        mobileLayout.trayBottom !== null && mobileLayout.trayBottom <= 680,
-        `Tray bottom ${mobileLayout.trayBottom}px exceeds 680px mobile budget`
-      );
-      assert.equal(mobileLayout.nestedScrollCount, 0, 'Zero nested vertical scrolls allowed');
-      assert.equal(mobileLayout.hasVeranex, true);
-      assert.equal(mobileLayout.hasPortalHome, true);
-      assert.equal(mobileLayout.hasBadge, true);
-      assert.equal(mobileLayout.hasShareBtn, true);
-      assert.equal(mobileLayout.hasFsBtn, true);
-      assert.equal(mobileLayout.hasMuteOrHelpInHeader, false);
+      assert.equal(lobbyCheck.navBtns.length, 6, `Expected 6 lobby tabs, got ${lobbyCheck.navBtns}`);
+      for (const expected of ['작전 출격', '전초기지', '도감', '명예의전당', '사용방법', 'FAQ']) {
+        assert.ok(
+          lobbyCheck.navBtns.some((t) => t.includes(expected)),
+          `Missing lobby tab: ${expected}`
+        );
+      }
+      assert.equal(lobbyCheck.hasVeranex, true);
+      assert.equal(lobbyCheck.hasBadge, true);
+      assert.equal(lobbyCheck.hasCallsignInput, true);
+      assert.ok(lobbyCheck.actionText.includes('작전 출격'));
+      assert.equal(lobbyCheck.hasSCurve, true);
+      assert.equal(lobbyCheck.hasYBranch, true);
 
-      // 3-step screenshot selectors check & input test
-      const screenshotSelectors = await page.evaluate(() => ({
-        actionCount: document.querySelectorAll('[data-screenshot-click="action"]').length,
-        inputCount: document.querySelectorAll('[data-screenshot-input]').length,
-        resultClickCount: document.querySelectorAll('[data-screenshot-click="result"]').length,
-        resultPointCount: document.querySelectorAll('[data-screenshot-point="result"]').length,
-      }));
-      assert.ok(screenshotSelectors.actionCount >= 1);
-      assert.ok(screenshotSelectors.inputCount >= 1);
-      assert.ok(screenshotSelectors.resultClickCount >= 1);
-      assert.ok(screenshotSelectors.resultPointCount >= 1);
-
+      // Type callsign & test map selector toggle (Y-branch -> S-curve)
       await page.click('[data-screenshot-input]');
-      await page.keyboard.type(' 테스트');
-      const reportCallsign = await page.$eval(
-        'aside[aria-label="실시간 전술 리포트"]',
-        (el) => el.textContent ?? ''
-      );
-      assert.ok(reportCallsign.includes('테스트'));
-
-      // 2-tap unit placement: click slot 1 (alpha-squad) -> click deploy tile (0, 1) on canvas
-      await page.click('[data-screenshot-click="action"]');
-      const canvasRect = await page.$eval('canvas[aria-label="6×8 전술 전장 캔버스"]', (c) => {
-        const r = c.getBoundingClientRect();
-        return { left: r.left, top: r.top, width: r.width, height: r.height };
-      });
-      const tile01X = canvasRect.left + (0.5 / 6) * canvasRect.width;
-      const tile01Y = canvasRect.top + (1.5 / 8) * canvasRect.height;
-      await page.mouse.click(tile01X, tile01Y);
-
-      await page.waitForFunction(
-        () => document.body.innerText.includes('배치 부대 현황 (1기)'),
-        { timeout: 3000 }
-      );
-
-      // Pointer drag placement (+44px offset preview): drag slot 2 (iron-fang) to tile (0, 2) -> pointerup at tile02Y + 44
-      const slot2Rect = await page.evaluate(() => {
-        const tray = document.querySelector('section[aria-label="출격 덱 및 전술 지원 트레이"]');
-        const btns = tray?.querySelectorAll('div.grid button') ?? [];
-        const r = btns[1]?.getBoundingClientRect();
-        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
-      });
-      assert.ok(slot2Rect, 'Slot 2 button not found');
-      const tile02X = canvasRect.left + (0.5 / 6) * canvasRect.width;
-      const tile02Y = canvasRect.top + (2.5 / 8) * canvasRect.height;
-
-      await page.mouse.move(slot2Rect.x, slot2Rect.y);
-      await page.mouse.down();
-      await page.mouse.move(slot2Rect.x, slot2Rect.y - 16, { steps: 4 });
-      await page.mouse.move(tile02X, tile02Y + 44, { steps: 8 });
-      const dragBadgeVisible = await page.evaluate(() =>
-        document.body.innerText.includes('배치 위치로 드롭')
-      );
-      assert.equal(dragBadgeVisible, true, 'Drag +44px offset badge should appear');
-      await page.mouse.up();
-
-      await page.waitForFunction(
-        () => document.body.innerText.includes('배치 부대 현황 (2기)'),
-        { timeout: 3000 }
-      );
-
-      // Start Wave & observe combat damage
-      await page.click('[data-screenshot-click="result"]');
-      await page.waitForFunction(
-        () => {
-          const m = document.body.innerText.match(/누적\s+([\d,]+)\s+DMG/);
-          return Boolean(m && Number(m[1].replace(/,/g, '')) > 0);
-        },
-        { timeout: 7000 }
-      );
-
-      // Trigger Tactical Support: FX-22 Airstrike (button Q / index 4 in 6-col tray)
-      const fxBtn = await page.evaluateHandle(() => {
-        const tray = document.querySelector('section[aria-label="출격 덱 및 전술 지원 트레이"]');
-        const btns = tray?.querySelectorAll('div.grid button') ?? [];
-        return btns[4];
-      });
-      await fxBtn.asElement().click();
-      // Drag airstrike across top road (1.5, 1.5) -> (3.5, 1.5)
-      await page.mouse.move(
-        canvasRect.left + (1.5 / 6) * canvasRect.width,
-        canvasRect.top + (1.5 / 8) * canvasRect.height
-      );
-      await page.mouse.down();
-      await page.mouse.move(
-        canvasRect.left + (3.5 / 6) * canvasRect.width,
-        canvasRect.top + (1.5 / 8) * canvasRect.height,
-        { steps: 5 }
-      );
-      await page.mouse.up();
-      await page.waitForFunction(
-        () => {
-          const tray = document.querySelector('section[aria-label="출격 덱 및 전술 지원 트레이"]');
-          return Boolean(tray?.textContent?.match(/\d+s/));
-        },
-        { timeout: 3000 }
-      );
-
-      // Unit Upgrade Lv.1 -> Lv.2: click placed unit at (0, 1) -> click 강화 button
-      await page.mouse.click(tile01X, tile01Y);
-      const upgradeClicked = await page.evaluate(() => {
-        const btn = Array.from(document.querySelectorAll('button')).find((b) =>
-          b.textContent?.includes('강화 ')
+      await page.keyboard.type(' 알파');
+      await page.evaluate(() => {
+        const yBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('Y-분기 합류 전선')
         );
-        if (!btn) return false;
-        btn.click();
-        return true;
+        yBtn?.click();
       });
-      assert.equal(upgradeClicked, true, 'Upgrade button should appear for selected placed unit');
-      await page.waitForFunction(
-        () => document.body.innerText.includes('(Lv.2)'),
-        { timeout: 3000 }
-      );
-
-      // 1-time Emergency Recovery
-      const emergencyClicked = await page.evaluate(() => {
-        const btn = Array.from(document.querySelectorAll('button')).find((b) =>
-          b.textContent?.includes('비상복구')
+      await sleep(80);
+      await page.evaluate(() => {
+        const sBtn = Array.from(document.querySelectorAll('button')).find((b) =>
+          b.textContent?.includes('S-커브 협곡 전선')
         );
-        if (!btn) return false;
-        btn.click();
-        return true;
+        sBtn?.click();
       });
-      assert.equal(emergencyClicked, true);
-      await page.waitForFunction(
-        () => document.body.innerText.includes('복구됨'),
-        { timeout: 3000 }
-      );
 
-      // Switch through all tabs & verify honest Empty State on 명예의전당
+      // Switch through tabs & verify honest Empty State on 명예의전당
       for (const tabLabel of ['전초기지', '도감', '명예의전당', '사용방법', 'FAQ']) {
         await page.evaluate((label) => {
-          const btn = Array.from(document.querySelectorAll('nav button')).find((b) =>
-            b.textContent?.includes(label)
+          const btn = Array.from(document.querySelectorAll('nav[aria-label="주요 메뉴"] button')).find(
+            (b) => b.textContent?.includes(label)
           );
           btn?.click();
         }, tabLabel);
-        await sleep(150);
+        await sleep(120);
         if (tabLabel === '명예의전당') {
           await page.waitForFunction(
             () => document.body.innerText.includes('아직 등록된 기록이 없습니다.'),
@@ -474,54 +422,377 @@ async function main() {
         }
       }
 
-      // (c) Desktop 1280x800 check on battle tab
+      // Return to 작전 출격 tab and click [작전 출격] -> battle screen
       await page.evaluate(() => {
-        const btn = Array.from(document.querySelectorAll('nav button')).find((b) =>
-          b.textContent?.includes('전투')
+        const btn = Array.from(document.querySelectorAll('nav[aria-label="주요 메뉴"] button')).find(
+          (b) => b.textContent?.includes('작전 출격')
         );
         btn?.click();
       });
-      await page.setViewport({ width: 1280, height: 800, isMobile: false, hasTouch: false });
-      await sleep(200);
-      const desktopLayout = await page.evaluate(() => {
-        const doc = document.documentElement;
-        const gridEl = document.querySelector('[data-screenshot-point="result"]');
-        const cs = gridEl ? getComputedStyle(gridEl) : null;
-        const cols = cs ? cs.gridTemplateColumns.split(' ').filter(Boolean) : [];
-        return {
-          scrollWidth: doc.scrollWidth,
-          clientWidth: doc.clientWidth,
-          display: cs?.display ?? null,
-          columnCount: cols.length,
-        };
+      await page.waitForSelector('[data-screenshot-click="action"]', { timeout: 3000 });
+      await page.click('[data-screenshot-click="action"]');
+
+      await page.waitForSelector('[data-screenshot-point="result"]', { timeout: 3000 });
+      await page.waitForSelector('canvas[aria-label="6×8 전술 전장 캔버스"]', { timeout: 3000 });
+
+      // Battle 3-step screenshot selectors check
+      const battleSelectors = await page.evaluate(() => ({
+        actionCount: document.querySelectorAll('[data-screenshot-click="action"]').length,
+        resultClickCount: document.querySelectorAll('[data-screenshot-click="result"]').length,
+        resultPointCount: document.querySelectorAll('[data-screenshot-point="result"]').length,
+      }));
+      assert.ok(battleSelectors.actionCount >= 1);
+      assert.ok(battleSelectors.resultClickCount >= 1);
+      assert.ok(battleSelectors.resultPointCount >= 1);
+
+      // Mobile 450x850 zero-scroll & aspect-[3/4] check
+      const mobileMetrics = await measureBattleViewport(page);
+      assertBattleZeroScroll(mobileMetrics, 'Mobile 450x850');
+
+      // Initial starting coins = 150G
+      const initialCoins = await page.$eval('[data-testid="hud-coins"]', (el) => el.textContent?.trim());
+      assert.equal(initialCoins, '150G', `Expected initial coins 150G, got ${initialCoins}`);
+
+      // 2-tap placement: slot 1 (alpha-squad, 100G) -> tile (2, 2)
+      await page.click('[data-screenshot-click="action"]');
+      const canvasRect = await page.$eval('canvas[aria-label="6×8 전술 전장 캔버스"]', (c) => {
+        const r = c.getBoundingClientRect();
+        return { left: r.left, top: r.top, width: r.width, height: r.height };
       });
-      assert.equal(desktopLayout.display, 'grid');
-      assert.equal(desktopLayout.columnCount, 2, 'Desktop 1280px must render 2-column layout');
-      assert.ok(desktopLayout.scrollWidth <= desktopLayout.clientWidth);
+      const tile22X = canvasRect.left + (2.5 / 6) * canvasRect.width;
+      const tile22Y = canvasRect.top + (2.5 / 8) * canvasRect.height;
+      await page.mouse.click(tile22X, tile22Y);
+
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="hud-coins"]')?.textContent?.trim() === '50G',
+        { timeout: 3000 }
+      );
+
+      // Unaffordable unit card click (slot 2: iron-fang 140G when 50G left -> -90G deficit + toast)
+      const slot2Check = await page.evaluate(() => {
+        const tray = document.querySelector('section[aria-label="출격 덱 및 전술 지원 트레이"]');
+        const btns = tray?.querySelectorAll('div.grid button') ?? [];
+        const slot2 = btns[1];
+        const text = slot2?.textContent ?? '';
+        slot2?.click();
+        return text;
+      });
+      assert.ok(slot2Check.includes('-90G'), `Expected -90G deficit badge on iron-fang, got "${slot2Check}"`);
+      await page.waitForFunction(
+        () => {
+          const toast = document.querySelector('div[role="status"]');
+          return Boolean(toast?.textContent?.includes('코인이 부족합니다') && toast?.textContent?.includes('90G 부족'));
+        },
+        { timeout: 3000 }
+      );
+
+      // Zero-scroll check with non-flow toast visible
+      const mobileWithToast = await measureBattleViewport(page);
+      assertBattleZeroScroll(mobileWithToast, 'Mobile 450x850 + Toast');
+
+      // Select placed unit at (2, 2) -> verify inspector bar & zero-scroll -> test Sell (+70G -> 120G)
+      await page.mouse.click(tile22X, tile22Y);
+      await page.waitForSelector('[data-testid="unit-inspector-bar"]', { timeout: 3000 });
+      const mobileWithInspector = await measureBattleViewport(page);
+      assertBattleZeroScroll(mobileWithInspector, 'Mobile 450x850 + Inspector');
+
+      await page.evaluate(() => {
+        const bar = document.querySelector('[data-testid="unit-inspector-bar"]');
+        const sellBtn = Array.from(bar?.querySelectorAll('button') ?? []).find((b) =>
+          b.textContent?.includes('철거')
+        );
+        sellBtn?.click();
+      });
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="hud-coins"]')?.textContent?.trim() === '120G',
+        { timeout: 3000 }
+      );
+
+      // +44px Pointer drag placement: drag slot 1 (alpha-squad, 100G) to tile (2, 2) -> 20G
+      const slot1Rect = await page.evaluate(() => {
+        const tray = document.querySelector('section[aria-label="출격 덱 및 전술 지원 트레이"]');
+        const btns = tray?.querySelectorAll('div.grid button') ?? [];
+        const r = btns[0]?.getBoundingClientRect();
+        return r ? { x: r.left + r.width / 2, y: r.top + r.height / 2 } : null;
+      });
+      assert.ok(slot1Rect, 'Slot 1 button not found');
+      await page.mouse.move(slot1Rect.x, slot1Rect.y);
+      await page.mouse.down();
+      await page.mouse.move(slot1Rect.x, slot1Rect.y - 16, { steps: 4 });
+      await page.mouse.move(tile22X, tile22Y + 44, { steps: 8 });
+      const dragBadgeVisible = await page.evaluate(() =>
+        document.body.innerText.includes('배치 위치로 드롭')
+      );
+      assert.equal(dragBadgeVisible, true, 'Drag +44px offset badge should appear');
+      await page.mouse.up();
+
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="hud-coins"]')?.textContent?.trim() === '20G',
+        { timeout: 3000 }
+      );
+
+      // Start Wave 1 + toggle 2x speed -> observe enemy counter-attack damaging unit at (2, 2)
+      await page.click('button[aria-label="배속 전환"]');
+      await page.click('[data-screenshot-click="result"]');
+
+      // Select unit at (2, 2) and wait until counter-attack reduces HP below 210 and funds >= repair cost
+      await page.mouse.click(tile22X, tile22Y);
+      await page.waitForSelector('[data-testid="unit-inspector-bar"]', { timeout: 3000 });
+      await page.waitForFunction(
+        () => {
+          const bar = document.querySelector('[data-testid="unit-inspector-bar"]');
+          if (!bar) return false;
+          const text = bar.textContent ?? '';
+          const repairBtn = Array.from(bar.querySelectorAll('button')).find((b) =>
+            b.textContent?.includes('수리 (')
+          );
+          if (!repairBtn || repairBtn.disabled) return false;
+          const m = repairBtn.textContent?.match(/수리 \((\d+)G\)/);
+          const cost = m ? Number(m[1]) : 999;
+          const coinsText = document.querySelector('[data-testid="hud-coins"]')?.textContent ?? '0';
+          const funds = parseInt(coinsText, 10);
+          return text.includes('/210') && !text.includes('210/210') && funds >= cost;
+        },
+        { timeout: 10000 }
+      );
+
+      // Click [수리 (XG)] -> verifies HP restores to 210/210 & coins deducted
+      const preRepairFunds = await page.$eval('[data-testid="hud-coins"]', (el) =>
+        parseInt(el.textContent ?? '0', 10)
+      );
+      const repairCost = await page.evaluate(() => {
+        const bar = document.querySelector('[data-testid="unit-inspector-bar"]');
+        const repairBtn = Array.from(bar?.querySelectorAll('button') ?? []).find((b) =>
+          b.textContent?.includes('수리 (')
+        );
+        const m = repairBtn?.textContent?.match(/수리 \((\d+)G\)/);
+        repairBtn?.click();
+        return m ? Number(m[1]) : 0;
+      });
+      await page.waitForFunction(
+        () => {
+          const bar = document.querySelector('[data-testid="unit-inspector-bar"]');
+          return Boolean(bar?.textContent?.includes('210/210'));
+        },
+        { timeout: 3000 }
+      );
+      const postRepairFunds = await page.$eval('[data-testid="hud-coins"]', (el) =>
+        parseInt(el.textContent ?? '0', 10)
+      );
+      assert.equal(postRepairFunds, preRepairFunds - repairCost);
+
+      // Wait for enough coins (>= 90G) from W1 kills/clear bonus, then upgrade unit Lv.1 -> Lv.2
+      await page.waitForFunction(
+        () => {
+          const coinsText = document.querySelector('[data-testid="hud-coins"]')?.textContent ?? '0';
+          return parseInt(coinsText, 10) >= 90;
+        },
+        { timeout: 12000 }
+      );
+      await page.evaluate(() => {
+        const bar = document.querySelector('[data-testid="unit-inspector-bar"]');
+        const upgBtn = Array.from(bar?.querySelectorAll('button') ?? []).find((b) =>
+          b.textContent?.includes('강화 (')
+        );
+        upgBtn?.click();
+      });
+      await page.waitForFunction(
+        () => Boolean(document.querySelector('[data-testid="unit-inspector-bar"]')?.textContent?.includes('Lv.2')),
+        { timeout: 3000 }
+      );
+
+      // Mobile 450x850 zero-scroll & aspect-[3/4] verification after upgrade
+      const mobilePostUpgrade = await measureBattleViewport(page);
+      assertBattleZeroScroll(mobilePostUpgrade, 'Mobile 450x850 + Post-Upgrade');
 
       assert.deepEqual(consoleErrors, [], `Console errors: ${consoleErrors.join('; ')}`);
       assert.deepEqual(pageErrors, [], `Page errors: ${pageErrors.join('; ')}`);
 
-      report.mobileAndGameplay = {
-        mobileLayout,
-        desktopLayout,
-        screenshotSelectors,
+      report.mobileLobbyAndBattle = {
         assetsVerifiedCount: fetchedAssetChecks.length,
         assetStatusesRecorded: assetStatuses.size,
+        mobileMetrics,
+        mobilePostUpgrade,
+        repairVerified: { preRepairFunds, repairCost, postRepairFunds },
       };
       await context.close();
     }
 
     // -----------------------------------------------------------------------
-    // (e) Vector Fallback Probe (abort all /assets/*.png)
+    // 2b. Desktop 1280x800 Zero-Scroll & Layout Verification (Lobby -> Battle)
+    // -----------------------------------------------------------------------
+    {
+      const context = await browser.createBrowserContext();
+      const page = await context.newPage();
+      await page.setViewport({ width: 1280, height: 800, isMobile: false, hasTouch: false });
+      const { consoleErrors, pageErrors } = await setupInterception(page);
+
+      await page.goto(`${BASE_URL}?quick=1`, { waitUntil: 'networkidle0' });
+      await page.waitForSelector('[data-screenshot-click="action"]', { timeout: 5000 });
+      await page.click('[data-screenshot-click="action"]');
+      await page.waitForSelector('[data-screenshot-point="result"]', { timeout: 5000 });
+      await page.waitForSelector('canvas[aria-label="6×8 전술 전장 캔버스"]', { timeout: 5000 });
+
+      const desktopInitial = await measureBattleViewport(page);
+      assertBattleZeroScroll(desktopInitial, 'Desktop 1280x800 Initial');
+
+      // Place alpha-squad on (2, 2) & select it so inspector bar is open during desktop check
+      await page.click('[data-screenshot-click="action"]');
+      const canvasRect = await page.$eval('canvas[aria-label="6×8 전술 전장 캔버스"]', (c) => {
+        const r = c.getBoundingClientRect();
+        return { left: r.left, top: r.top, width: r.width, height: r.height };
+      });
+      const tile22X = canvasRect.left + (2.5 / 6) * canvasRect.width;
+      const tile22Y = canvasRect.top + (2.5 / 8) * canvasRect.height;
+      await page.mouse.click(tile22X, tile22Y);
+      await page.waitForFunction(
+        () => document.querySelector('[data-testid="hud-coins"]')?.textContent?.trim() === '50G',
+        { timeout: 3000 }
+      );
+      await page.mouse.click(tile22X, tile22Y);
+      await page.waitForSelector('[data-testid="unit-inspector-bar"]', { timeout: 3000 });
+
+      const desktopWithInspector = await measureBattleViewport(page);
+      assertBattleZeroScroll(desktopWithInspector, 'Desktop 1280x800 + Inspector');
+
+      assert.deepEqual(consoleErrors, [], `Desktop console errors: ${consoleErrors.join('; ')}`);
+      assert.deepEqual(pageErrors, [], `Desktop page errors: ${pageErrors.join('; ')}`);
+      report.desktopBattle = { desktopInitial, desktopWithInspector };
+      await context.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // 3. Boss Wave Top Bar Verification (W1 -> W5 Avalanche Titan at 2x speed)
     // -----------------------------------------------------------------------
     {
       const context = await browser.createBrowserContext();
       const page = await context.newPage();
       await page.setViewport({ width: 450, height: 850, isMobile: true, hasTouch: true });
-      const { pageErrors } = await setupInterception(page, { abortAssets: true });
+      const { consoleErrors, pageErrors } = await setupInterception(page);
+
+      // Pre-seed Outpost meta via localStorage so W1->W4 clears swiftly with Siege Mortar
+      await page.evaluateOnNewDocument(() => {
+        window.localStorage.setItem(
+          'vera_steel_front_meta_v1',
+          JSON.stringify({
+            rewardCores: 0,
+            unlockedUnits: [
+              'alpha-squad',
+              'iron-fang',
+              'mk4-sentinel',
+              'pyro-breacher',
+              'vanguard-sniper',
+              'aegis-radar',
+              'cryo-warden',
+              'rail-valkyrie',
+              'siege-mortar',
+            ],
+            unlockedSupports: ['fx22-airstrike', 'drop-pod'],
+            selectedDeck: ['siege-mortar', 'rail-valkyrie', 'mk4-sentinel', 'alpha-squad'],
+            selectedSupports: ['fx22-airstrike', 'drop-pod'],
+            selectedMap: 's-curve',
+            outpost: { wallDurabilityLv: 10, startingFundsLv: 10, armyFirepowerLv: 10 },
+            bestWave: 0,
+            bestScore: 0,
+            totalClears: 0,
+            isMuted: true,
+          })
+        );
+      });
+
+      await page.goto(`${BASE_URL}?quick=1`, { waitUntil: 'networkidle0' });
+      await page.waitForSelector('[data-screenshot-click="action"]', { timeout: 5000 });
+      await page.click('[data-screenshot-click="action"]');
+      await page.waitForSelector('canvas[aria-label="6×8 전술 전장 캔버스"]', { timeout: 5000 });
+
+      // Deploy Siege Mortar (320G) at (2, 2) from 350G starting coins
+      await page.click('[data-screenshot-click="action"]');
+      const canvasRect = await page.$eval('canvas[aria-label="6×8 전술 전장 캔버스"]', (c) => {
+        const r = c.getBoundingClientRect();
+        return { left: r.left, top: r.top, width: r.width, height: r.height };
+      });
+      await page.mouse.click(
+        canvasRect.left + (2.5 / 6) * canvasRect.width,
+        canvasRect.top + (2.5 / 8) * canvasRect.height
+      );
+      await page.click('button[aria-label="배속 전환"]');
+
+      // Advance waves W1 -> W5; reinforce with Rail Valkyrie at (2, 4) once affordable
+      let reinforced = false;
+      const bossWaitStart = Date.now();
+      let bossTopBarFound = false;
+
+      while (Date.now() - bossWaitStart < 60000) {
+        const hasBossBar = await page.$('[data-testid="boss-top-bar"]');
+        if (hasBossBar) {
+          bossTopBarFound = true;
+          break;
+        }
+
+        if (!reinforced) {
+          const funds = await page.$eval('[data-testid="hud-coins"]', (el) =>
+            parseInt(el.textContent ?? '0', 10)
+          );
+          if (funds >= 300) {
+            await page.evaluate(() => {
+              const tray = document.querySelector('section[aria-label="출격 덱 및 전술 지원 트레이"]');
+              const btns = tray?.querySelectorAll('div.grid button') ?? [];
+              btns[1]?.click();
+            });
+            await page.mouse.click(
+              canvasRect.left + (2.5 / 6) * canvasRect.width,
+              canvasRect.top + (4.5 / 8) * canvasRect.height
+            );
+            reinforced = true;
+          }
+        }
+
+        await page.evaluate(() => {
+          const btn = document.querySelector('[data-screenshot-click="result"]');
+          if (btn && (btn.textContent?.includes('시작') || btn.textContent?.includes('웨이브 시작'))) {
+            btn.click();
+          }
+        });
+        await sleep(250);
+      }
+
+      assert.equal(bossTopBarFound, true, 'Boss top bar must appear when Wave 5 boss spawns');
+      const bossInfo = await page.evaluate(() => {
+        const bar = document.querySelector('[data-testid="boss-top-bar"]');
+        const hpBar = bar?.querySelector('progress[aria-label="보스 체력"]');
+        const shieldBar = bar?.querySelector('progress[aria-label="보스 실드"]');
+        return {
+          text: bar?.textContent ?? '',
+          hasHpBar: Boolean(hpBar),
+          hasShieldBar: Boolean(shieldBar),
+        };
+      });
+      assert.ok(bossInfo.text.includes('애벌랜치 타이탄'));
+      assert.ok(bossInfo.text.includes('P1'));
+      assert.equal(bossInfo.hasHpBar, true);
+      assert.equal(bossInfo.hasShieldBar, true);
+
+      const mobileWithBossBar = await measureBattleViewport(page);
+      assertBattleZeroScroll(mobileWithBossBar, 'Mobile 450x850 + Boss Top Bar');
+
+      assert.deepEqual(consoleErrors, [], `Console errors in boss test: ${consoleErrors.join('; ')}`);
+      assert.deepEqual(pageErrors, [], `Page errors in boss test: ${pageErrors.join('; ')}`);
+      report.bossWave = { bossInfo, mobileWithBossBar };
+      await context.close();
+    }
+
+    // -----------------------------------------------------------------------
+    // 4. Vector Fallback Probe (abort all /assets/*.png)
+    // -----------------------------------------------------------------------
+    {
+      const context = await browser.createBrowserContext();
+      const page = await context.newPage();
+      await page.setViewport({ width: 450, height: 850, isMobile: true, hasTouch: true });
+      const { consoleErrors, pageErrors } = await setupInterception(page, { abortAssets: true });
 
       await page.goto(`${BASE_URL}?quick=1`, { waitUntil: 'domcontentloaded' });
+      await page.waitForSelector('[data-screenshot-click="action"]', { timeout: 5000 });
+      await page.click('[data-screenshot-click="action"]');
       await page.waitForSelector('canvas[aria-label="6×8 전술 전장 캔버스"]', { timeout: 5000 });
       await sleep(700);
 
@@ -541,6 +812,7 @@ async function main() {
         canvasNonEmptyPixels > 10000,
         `Vector fallback canvas should be non-blank, got ${canvasNonEmptyPixels} pixels`
       );
+      assert.deepEqual(consoleErrors, [], `Console errors during vector fallback: ${consoleErrors.join('; ')}`);
       assert.deepEqual(pageErrors, [], `Page errors during vector fallback: ${pageErrors.join('; ')}`);
       report.vectorFallback = { canvasNonEmptyPixels, pageErrors: pageErrors.length };
       await context.close();

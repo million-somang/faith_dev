@@ -38,8 +38,12 @@ const MATCHUP_ROWS: ReadonlyArray<{
 
 const FAQ_ITEMS: ReadonlyArray<{ readonly q: string; readonly a: string }> = [
   {
-    q: '전투 중 아군 유닛은 어떻게 배치하고 강화하나요?',
-    a: '하단 덱 트레이에서 유닛 카드를 꾹 눌러 전장 거점 타일로 드래그(모바일 시야 확보를 위해 손가락 위로 +44px 오프셋 표시)하거나, 카드를 1회 탭한 뒤 빈 거점 타일을 탭해 2-탭으로 배치할 수 있습니다. 배치된 유닛을 다시 탭하면 Lv.2~Lv.3 강화 및 70% 군자금 회수가 가능합니다.',
+    q: '전투 중 아군 유닛은 어떻게 배치하고 수리·강화하나요?',
+    a: '인구수 제한 없이 코인(시작 150G + 전초기지 보너스, 배치 비용 100G~350G)만 충분하면 빈 거점 타일에 자유롭게 배치할 수 있습니다. 하단 엄지 트레이에서 카드를 드래그(+44px 오프셋)하거나 2-탭으로 배치하고, 피해 입은 배치 유닛을 탭하면 [수리]로 즉시 100% 복구하거나 [강화](Lv.2~3) 및 [철거](70% 환급)를 실행할 수 있습니다.',
+  },
+  {
+    q: '적의 반격으로 아군 유닛이 파괴될 수도 있나요?',
+    a: '네. 모든 크리살리스 적은 사거리 내 아군 디펜서를 직접 반격하며, 보스는 붉은 예고 레이저 후 강력한 타격을 가합니다. 유닛 HP가 0이 되면 폭발 파괴되며 소량의 코인 손실이 발생하지만, 웨이브를 클리어할 때마다 생존한 모든 아군 유닛의 체력이 최대치의 30% 자동 복구됩니다.',
   },
   {
     q: '3종 화선 링크 시너지는 어떻게 발동하나요?',
@@ -106,19 +110,19 @@ export function GuideAndFaq({ mode }: GuideAndFaqProps) {
             <span className="inline-block px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-black">
               STEP 1 · 배치 &amp; 링크
             </span>
-            <h3 className="text-xs font-black text-[#2D2A26]">거점 타일에 부대 연결</h3>
+            <h3 className="text-xs font-black text-[#2D2A26]">무제한 거점 배치 &amp; 링크</h3>
             <p className="text-[11px] text-[#7A756D] leading-relaxed">
-              유닛을 드래그(+44px 오프셋)하거나 2-탭으로 배치하세요. 인접 배치 시 화선 링크 점선이 연결되며 공속·열충격·대갑 버프가 켜집니다.
+              인구수 제한 없이 코인(100G~350G)으로 빈 거점 타일에 유닛을 드래그(+44px) 또는 2-탭 배치하세요. 인접 배치 시 화선 링크 시너지가 켜집니다.
             </p>
           </div>
 
           <div className="rounded-2xl bg-[#F7F4EE] border border-[#E5DDD0] p-3 space-y-1">
             <span className="inline-block px-2 py-0.5 rounded-lg bg-amber-600 text-white text-[10px] font-black">
-              STEP 2 · 화력 &amp; 지원
+              STEP 2 · 반격 대응 &amp; 수리
             </span>
-            <h3 className="text-xs font-black text-[#2D2A26]">강화와 전술 지원 타이밍</h3>
+            <h3 className="text-xs font-black text-[#2D2A26]">유닛 수리·강화 및 전술 지원</h3>
             <p className="text-[11px] text-[#7A756D] leading-relaxed">
-              배치된 유닛을 눌러 Lv.3까지 강화하고, 위기 시 FX-22 직선 드래그 폭격이나 드롭 포드·비상 복구(E)로 전선을 지켜내세요.
+              적 반격과 보스 예고 레이저로 피해를 입은 유닛은 탭 후 [수리]로 100% 복구하세요. 웨이브 클리어 시 생존 유닛 HP가 30% 자동 회복됩니다.
             </p>
           </div>
 
@@ -138,7 +142,7 @@ export function GuideAndFaq({ mode }: GuideAndFaqProps) {
       <section className="bg-white rounded-3xl border border-[#EBE6DD] shadow-2xs p-4 space-y-2.5">
         <div className="flex items-center gap-2">
           <Keyboard className="w-4 h-4 text-indigo-600" />
-          <h3 className="text-sm font-black text-[#2D2A26]">키보드 단축키 (PC 지원)</h3>
+          <h3 className="text-sm font-black text-[#2D2A26]">전투 화면 키보드 단축키 (PC 지원)</h3>
         </div>
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
           {[

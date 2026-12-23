@@ -1,42 +1,37 @@
 import {
+  ArrowLeft,
   Coins,
-  Cpu,
   FastForward,
-  Map as MapIcon,
   Pause,
   Play,
-  RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  Volume2,
+  VolumeX,
   Zap,
 } from 'lucide-react';
-import { getBiomeLabel } from '../data/maps';
-import type { MapId, SteelFrontGameState } from '../types/steelFront';
+import type { SteelFrontGameState } from '../types/steelFront';
 
 interface CombatStatusStripProps {
   readonly gameState: SteelFrontGameState;
-  readonly rewardCores: number;
-  readonly callsign: string;
-  readonly onCallsignChange: (val: string) => void;
+  readonly isMuted: boolean;
+  readonly onReturnLobby: () => void;
   readonly onStartWave: () => void;
   readonly onTogglePause: () => void;
   readonly onToggleSpeed: () => void;
   readonly onEmergencyRecovery: () => void;
-  readonly onRestart: () => void;
-  readonly onSwitchMap: (mapId: MapId) => void;
+  readonly onToggleMute: () => void;
 }
 
 export function CombatStatusStrip({
   gameState,
-  rewardCores,
-  callsign,
-  onCallsignChange,
+  isMuted,
+  onReturnLobby,
   onStartWave,
   onTogglePause,
   onToggleSpeed,
   onEmergencyRecovery,
-  onRestart,
-  onSwitchMap,
+  onToggleMute,
 }: CombatStatusStripProps) {
   const wallPct = Math.max(
     0,
@@ -52,7 +47,7 @@ export function CombatStatusStrip({
 
   const waveBadge = gameState.isEndless
     ? `W${gameState.wave} ∞`
-    : `W${gameState.wave}/10`;
+    : `W${String(gameState.wave).padStart(2, '0')}/10`;
 
   const canStartWave =
     !gameState.waveActive &&
@@ -60,156 +55,141 @@ export function CombatStatusStrip({
     gameState.status !== 'victory';
 
   return (
-    <section
+    <header
       aria-label="전투 상태 HUD"
-      className="w-full bg-white rounded-2xl border border-[#EBE6DD] shadow-2xs px-2.5 py-2 space-y-1.5"
+      className="shrink-0 w-full flex items-center justify-between gap-1 px-1.5 sm:px-3 py-1 bg-white border-b border-[#EBE6DD] min-w-0"
     >
-      {/* 상단 1줄: 웨이브 · 방벽 HP · 군자금 · 코어 */}
-      <div className="flex items-center justify-between gap-1.5 flex-wrap">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <span className="px-2 py-0.5 rounded-lg bg-indigo-600 text-white font-mono-num text-[11px] font-black shrink-0">
-            {waveBadge}
-          </span>
-          <span className="hidden sm:inline-block text-[10px] font-bold text-[#7A756D] bg-[#F7F4EE] border border-[#E5DDD0] px-1.5 py-0.5 rounded-md truncate">
-            {getBiomeLabel(gameState.biome)}
-          </span>
-        </div>
+      {/* 1. 로비 복귀 */}
+      <button
+        type="button"
+        onClick={onReturnLobby}
+        aria-label="로비로 돌아가기"
+        className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#2D2A26] text-[10px] font-black whitespace-nowrap cursor-pointer active:scale-95"
+      >
+        <ArrowLeft className="w-3 h-3 shrink-0" />
+        <span>로비</span>
+      </button>
 
-        {/* 방벽 HP 게이지 */}
-        <div className="flex items-center gap-1.5 flex-1 min-w-[115px] max-w-[180px]">
-          <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-          <progress
-            className={`steel-progress ${wallProgressClass} w-full h-2.5 rounded-full block`}
-            value={wallPct}
-            max={100}
-            aria-label="방벽 체력"
-          />
-          <span className="font-mono-num text-[10px] font-black text-[#2D2A26] shrink-0">
-            {Math.ceil(gameState.wallHp)}
-          </span>
-        </div>
+      {/* 2. 웨이브 배지 */}
+      <span className="shrink-0 px-1.5 py-0.5 rounded-lg bg-indigo-600 text-white font-mono-num text-[10px] font-black whitespace-nowrap">
+        {waveBadge}
+      </span>
 
-        {/* 군자금 & 보상 코어 */}
-        <div className="flex items-center gap-1.5 shrink-0">
-          <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 font-mono-num text-[11px] font-black"
-            title="배치 및 강화 군자금"
-          >
-            <Coins className="w-3 h-3 text-amber-700" />
-            <span>{gameState.funds}</span>
-          </span>
-          <span
-            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-800 font-mono-num text-[11px] font-black"
-            title="누적 보상 코어"
-          >
-            <Cpu className="w-3 h-3 text-indigo-600" />
-            <span>{rewardCores}</span>
-          </span>
-        </div>
+      {/* 3. 방벽 HP */}
+      <div
+        className="min-w-0 shrink flex items-center gap-1"
+        title={`방벽 내구도 ${Math.ceil(gameState.wallHp)} / ${gameState.maxWallHp}`}
+      >
+        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+        <progress
+          className={`steel-progress ${wallProgressClass} w-10 sm:w-20 h-2 rounded-full block shrink-0`}
+          value={wallPct}
+          max={100}
+          aria-label="방벽 체력"
+        />
+        <span className="font-mono-num text-[10px] font-black text-[#2D2A26] whitespace-nowrap sm:hidden">
+          {Math.ceil(gameState.wallHp)}
+        </span>
+        <span className="font-mono-num text-[10px] font-black text-[#2D2A26] whitespace-nowrap hidden sm:inline">
+          {Math.ceil(gameState.wallHp)}/{gameState.maxWallHp}
+        </span>
       </div>
 
-      {/* 하단 1줄: 웨이브 시작/일시정지 · 배속 · 비상복구 · 맵 · 소대 호출부호 */}
-      <div className="flex items-center justify-between gap-1.5 flex-wrap">
-        <div className="flex items-center gap-1">
-          {canStartWave ? (
-            <button
-              type="button"
-              onClick={onStartWave}
-              data-screenshot-click="result"
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-black shadow-2xs transition-colors cursor-pointer active:scale-95"
-            >
-              <Play className="w-3 h-3 fill-current" />
-              <span>웨이브 시작</span>
-            </button>
+      {/* 4. 보유 코인 강조 */}
+      <span
+        data-testid="hud-coins"
+        className="shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-mono-num text-[10px] sm:text-xs font-black whitespace-nowrap shadow-2xs"
+        title="보유 코인 (배치 · 강화 · 수리)"
+      >
+        <Coins className="w-3 h-3 text-amber-700 shrink-0" />
+        <span>{gameState.funds}G</span>
+      </span>
+
+      {/* 5. 웨이브 시작 / 일시정지 */}
+      {canStartWave ? (
+        <button
+          type="button"
+          onClick={onStartWave}
+          data-screenshot-click="result"
+          className="shrink-0 inline-flex items-center gap-0.5 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] sm:text-[11px] font-black whitespace-nowrap shadow-2xs transition-colors cursor-pointer active:scale-95"
+        >
+          <Play className="w-3 h-3 fill-current shrink-0" />
+          <span className="sm:hidden">시작</span>
+          <span className="hidden sm:inline">웨이브 시작</span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={onTogglePause}
+          data-screenshot-click="result"
+          disabled={gameState.status === 'defeat' || gameState.status === 'victory'}
+          className="shrink-0 inline-flex items-center gap-0.5 px-1.5 sm:px-2.5 py-0.5 sm:py-1 rounded-lg bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#2D2A26] text-[10px] sm:text-[11px] font-black whitespace-nowrap transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
+        >
+          {gameState.status === 'paused' ? (
+            <>
+              <Play className="w-3 h-3 text-indigo-600 fill-current shrink-0" />
+              <span>재개</span>
+            </>
           ) : (
-            <button
-              type="button"
-              onClick={onTogglePause}
-              data-screenshot-click="result"
-              disabled={gameState.status === 'defeat' || gameState.status === 'victory'}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#2D2A26] text-[11px] font-black transition-colors cursor-pointer active:scale-95 disabled:opacity-50"
-            >
-              {gameState.status === 'paused' ? (
-                <>
-                  <Play className="w-3 h-3 text-indigo-600 fill-current" />
-                  <span>재개</span>
-                </>
-              ) : (
-                <>
-                  <Pause className="w-3 h-3 text-[#2D2A26]" />
-                  <span>일시정지</span>
-                </>
-              )}
-            </button>
+            <>
+              <Pause className="w-3 h-3 text-[#2D2A26] shrink-0" />
+              <span className="sm:hidden">정지</span>
+              <span className="hidden sm:inline">일시정지</span>
+            </>
           )}
+        </button>
+      )}
 
-          <button
-            type="button"
-            onClick={onToggleSpeed}
-            aria-label="배속 전환"
-            className={`inline-flex items-center gap-0.5 px-2 py-1 rounded-xl border text-[11px] font-mono-num font-black transition-colors cursor-pointer active:scale-95 ${
-              gameState.speedMultiplier === 2
-                ? 'bg-amber-100 border-amber-300 text-amber-900'
-                : 'bg-[#F7F4EE] border-[#E5DDD0] text-[#2D2A26] hover:bg-[#EFEAE1]'
-            }`}
-          >
-            <FastForward className="w-3 h-3" />
-            <span>{gameState.speedMultiplier}x</span>
-          </button>
+      {/* 6. 배속 전환 */}
+      <button
+        type="button"
+        onClick={onToggleSpeed}
+        aria-label="배속 전환"
+        className={`shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg border text-[10px] font-mono-num font-black whitespace-nowrap transition-colors cursor-pointer active:scale-95 ${
+          gameState.speedMultiplier === 2
+            ? 'bg-amber-100 border-amber-300 text-amber-900'
+            : 'bg-[#F7F4EE] border-[#E5DDD0] text-[#2D2A26] hover:bg-[#EFEAE1]'
+        }`}
+      >
+        <FastForward className="w-3 h-3 shrink-0" />
+        <span>{gameState.speedMultiplier}x</span>
+      </button>
 
-          <button
-            type="button"
-            onClick={onEmergencyRecovery}
-            disabled={gameState.emergencyUsed || gameState.status === 'defeat'}
-            title="방벽 HP 50% 회복 + 전장 적 3초 EMP 스턴 (판당 1회, E)"
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-xl border text-[11px] font-black transition-colors cursor-pointer active:scale-95 ${
-              gameState.emergencyUsed
-                ? 'bg-[#F7F4EE] border-[#EBE6DD] text-[#7A756D] opacity-55 cursor-not-allowed'
-                : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
-            }`}
-          >
-            {gameState.emergencyUsed ? (
-              <ShieldAlert className="w-3 h-3" />
-            ) : (
-              <Zap className="w-3 h-3 text-emerald-600" />
-            )}
-            <span>{gameState.emergencyUsed ? '복구됨' : '비상복구'}</span>
-          </button>
-        </div>
+      {/* 7. 비상복구 (E) */}
+      <button
+        type="button"
+        onClick={onEmergencyRecovery}
+        disabled={gameState.emergencyUsed || gameState.status === 'defeat'}
+        title="방벽 HP 50% 회복 + 전장 적 3초 EMP 스턴 (판당 1회, E)"
+        className={`shrink-0 inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-lg border text-[10px] font-black whitespace-nowrap transition-colors cursor-pointer active:scale-95 ${
+          gameState.emergencyUsed
+            ? 'bg-[#F7F4EE] border-[#EBE6DD] text-[#7A756D] opacity-55 cursor-not-allowed'
+            : 'bg-emerald-50 hover:bg-emerald-100 border-emerald-300 text-emerald-800'
+        }`}
+      >
+        {gameState.emergencyUsed ? (
+          <ShieldAlert className="w-3 h-3 shrink-0" />
+        ) : (
+          <Zap className="w-3 h-3 text-emerald-600 shrink-0" />
+        )}
+        <span className="sm:hidden">{gameState.emergencyUsed ? '완료' : '복구'}</span>
+        <span className="hidden sm:inline">{gameState.emergencyUsed ? '복구됨' : '비상복구'}</span>
+      </button>
 
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => onSwitchMap(gameState.mapId === 's-curve' ? 'y-branch' : 's-curve')}
-            title="전선 맵 전환 (S-커브 ↔ Y-분기)"
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[10px] font-black text-[#2D2A26] cursor-pointer"
-          >
-            <MapIcon className="w-3 h-3 text-indigo-600" />
-            <span>{gameState.mapId === 's-curve' ? 'S-커브' : 'Y-분기'}</span>
-          </button>
-
-          <input
-            type="text"
-            value={callsign}
-            onChange={(e) => onCallsignChange(e.target.value)}
-            maxLength={24}
-            aria-label="작전 소대명"
-            data-screenshot-input="강철 전선 1소대"
-            placeholder="작전 소대명"
-            className="w-24 sm:w-28 px-2 py-1 rounded-xl bg-[#F7F4EE] border border-[#E5DDD0] text-[10px] font-bold text-[#2D2A26] focus:outline-none focus:border-indigo-500"
-          />
-
-          <button
-            type="button"
-            onClick={onRestart}
-            aria-label="작전 재시작"
-            title="처음부터 재시작"
-            className="w-7 h-7 rounded-xl bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] flex items-center justify-center text-[#2D2A26] cursor-pointer active:scale-95"
-          >
-            <RotateCcw className="w-3 h-3" />
-          </button>
-        </div>
-      </div>
-    </section>
+      {/* 8. SFX 음소거 */}
+      <button
+        type="button"
+        onClick={onToggleMute}
+        aria-label={isMuted ? '효과음 켜기' : '효과음 음소거'}
+        title={isMuted ? '효과음 켜기 (M)' : '효과음 음소거 (M)'}
+        className="shrink-0 w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] flex items-center justify-center text-[#2D2A26] cursor-pointer active:scale-95"
+      >
+        {isMuted ? (
+          <VolumeX className="w-3.5 h-3.5 text-rose-600" />
+        ) : (
+          <Volume2 className="w-3.5 h-3.5 text-emerald-600" />
+        )}
+      </button>
+    </header>
   );
 }

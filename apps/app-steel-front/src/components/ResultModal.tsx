@@ -1,4 +1,4 @@
-import { CheckCircle2, Cpu, Infinity as InfinityIcon, RotateCcw, ShieldAlert, Trophy, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Cpu, Infinity as InfinityIcon, RotateCcw, ShieldAlert, Trophy, X } from 'lucide-react';
 import type { ScoreSubmitStatus } from '../hooks/useSteelFrontGame';
 import type { SteelFrontGameState } from '../types/steelFront';
 
@@ -8,6 +8,7 @@ interface ResultModalProps {
   readonly scoreSubmitStatus: ScoreSubmitStatus;
   readonly onContinueEndless: () => void;
   readonly onRestart: () => void;
+  readonly onReturnLobby: () => void;
   readonly onRetrySubmit: () => void;
   readonly onClose: () => void;
 }
@@ -18,6 +19,7 @@ export function ResultModal({
   scoreSubmitStatus,
   onContinueEndless,
   onRestart,
+  onReturnLobby,
   onRetrySubmit,
   onClose,
 }: ResultModalProps) {
@@ -149,6 +151,14 @@ export function ResultModal({
           >
             <RotateCcw className="w-4 h-4" />
             <span>새 작전 시작</span>
+          </button>
+          <button
+            type="button"
+            onClick={onReturnLobby}
+            className="w-full py-2.5 rounded-xl bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] text-[#2D2A26] text-xs font-black cursor-pointer active:scale-95 flex items-center justify-center gap-1.5"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            <span>로비 / 전초기지</span>
           </button>
         </div>
       </div>

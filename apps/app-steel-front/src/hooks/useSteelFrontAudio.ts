@@ -21,6 +21,8 @@ export interface SteelFrontAudioControls {
   readonly playDefeat: () => void;
   readonly playSynergy: () => void;
   readonly playBossRoar: () => void;
+  readonly playRepair: () => void;
+  readonly playUnitDestroy: () => void;
   readonly playClick: () => void;
   readonly playSimulationEvent: (event: SimulationAudioEvent) => void;
 }
@@ -236,6 +238,19 @@ export function useSteelFrontAudio(
     triggerHaptic([30, 30, 40]);
   }, [playNoiseBurst, playTone, triggerHaptic]);
 
+  const playRepair = useCallback(() => {
+    playTone(523.25, 783.99, 0.08, 'triangle', 0.11, 0);
+    playTone(783.99, 1046.5, 0.12, 'sine', 0.12, 0.06);
+    triggerHaptic(12);
+  }, [playTone, triggerHaptic]);
+
+  const playUnitDestroy = useCallback(() => {
+    playNoiseBurst(0.3, 360, 0.18, 0);
+    playTone(190, 52, 0.28, 'sawtooth', 0.14, 0);
+    playTone(110, 42, 0.32, 'triangle', 0.11, 0.05);
+    triggerHaptic([30, 20, 45]);
+  }, [playNoiseBurst, playTone, triggerHaptic]);
+
   const playClick = useCallback(() => {
     playTone(620, 740, 0.045, 'sine', 0.08);
   }, [playTone]);
@@ -273,6 +288,12 @@ export function useSteelFrontAudio(
         case 'defeat':
           playDefeat();
           break;
+        case 'repair':
+          playRepair();
+          break;
+        case 'unit-destroy':
+          playUnitDestroy();
+          break;
       }
     },
     [
@@ -282,8 +303,10 @@ export function useSteelFrontAudio(
       playDropPod,
       playEmp,
       playExplosion,
+      playRepair,
       playShot,
       playSynergy,
+      playUnitDestroy,
       playVictory,
       playWaveClear,
     ]
@@ -306,6 +329,8 @@ export function useSteelFrontAudio(
     playDefeat,
     playSynergy,
     playBossRoar,
+    playRepair,
+    playUnitDestroy,
     playClick,
     playSimulationEvent,
   };
