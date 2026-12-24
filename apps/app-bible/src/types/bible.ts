@@ -177,3 +177,15 @@ export interface VerseReferenceTarget {
   readonly chapter: number;
   readonly verse: number;
 }
+
+export interface AdjacentVersePreview {
+  readonly bookId: number;
+  readonly krName: string;
+  readonly enName: string;
+  readonly chapter: number;
+  readonly verse: number;
+  readonly kr: string;
+  readonly en: string;
+  readonly isBookBoundary: boolean;
+  readonly isChapterBoundary: boolean;
+}

@@ -17,6 +17,9 @@ import DiscoverTab from './components/DiscoverTab';
 import ErrorBoundary from './components/ErrorBoundary';
 import FeedTab, { type InlineStudyPanel } from './components/FeedTab';
 import GuideFaqTab from './components/GuideFaqTab';
+import ImmersiveSwipeView, {
+  type ImmersiveBottomSheet,
+} from './components/ImmersiveSwipeView';
 import LegalModal, { type LegalDocType } from './components/LegalModal';
 import SplashScreen from './components/SplashScreen';
 
@@ -30,6 +33,8 @@ export default function App() {
   const [searchInitialQuery, setSearchInitialQuery] = useState<string>('');
   const [aiModalOpen, setAiModalOpen] = useState<boolean>(false);
   const [legalDoc, setLegalDoc] = useState<LegalDocType>(null);
+  const [immersiveOpen, setImmersiveOpen] = useState<boolean>(false);
+  const [immersiveSheet, setImmersiveSheet] = useState<ImmersiveBottomSheet>(null);
   const [isGeneratingPng, setIsGeneratingPng] = useState<boolean>(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -72,7 +77,8 @@ export default function App() {
   const reader = useBibleReader(sync.state, sync.updateState, showToast);
   const fullscreen = useFullscreen({
     initialExpanded: viewMode.initialFullscreen,
-    blockEscape: searchModalOpen || aiModalOpen || legalDoc !== null,
+    blockEscape:
+      searchModalOpen || aiModalOpen || legalDoc !== null || immersiveOpen,
   });
 
   const handleCloseAllModals = useCallback(() => {
@@ -81,16 +87,63 @@ export default function App() {
     setLegalDoc(null);
   }, []);
 
+  const handleBoundaryToast = useCallback(
+    (direction: 'start' | 'end') => {
+      showToast(
+        direction === 'start'
+          ? '성경의 첫 구절(창세기 1장 1절)입니다.'
+          : '성경의 마지막 구절(요한계시록 22장 21절)입니다.'
+      );
+    },
+    [showToast]
+  );
+
+  const handleOpenImmersive = useCallback(() => {
+    if (sync.state.lastPosition.mode !== 'feed') {
+      reader.setReadingMode('feed');
+    }
+    setImmersiveOpen(true);
+  }, [reader, sync.state.lastPosition.mode]);
+
+  useEffect(() => {
+    if (activeTab !== 'feed' || sync.state.lastPosition.mode === 'chapter') {
+      setImmersiveOpen(false);
+      setImmersiveSheet(null);
+    }
+  }, [activeTab, sync.state.lastPosition.mode]);
+
+  const handleEscapePriority = useCallback(() => {
+    if (searchModalOpen || aiModalOpen || legalDoc !== null) {
+      handleCloseAllModals();
+      return;
+    }
+    if (immersiveOpen && immersiveSheet !== null) {
+      setImmersiveSheet(null);
+      return;
+    }
+    if (immersiveOpen) {
+      setImmersiveOpen(false);
+    }
+  }, [
+    aiModalOpen,
+    handleCloseAllModals,
+    immersiveOpen,
+    immersiveSheet,
+    legalDoc,
+    searchModalOpen,
+  ]);
+
   useKeyboardRelay({
     enabled:
       activeTab === 'feed' &&
       sync.state.lastPosition.mode === 'feed' &&
       !searchModalOpen &&
       !aiModalOpen &&
-      legalDoc === null,
+      legalDoc === null &&
+      immersiveSheet === null,
     onPrevVerse: () => reader.stepVerse(-1),
     onNextVerse: () => reader.stepVerse(1),
-    onEscape: handleCloseAllModals,
+    onEscape: handleEscapePriority,
   });
 
   const handleChangeTab = (tab: BibleMainTab) => {
@@ -260,12 +313,19 @@ export default function App() {
                 state={sync.state}
                 currentBookMeta={reader.currentBookMeta}
                 currentChapterData={reader.currentChapterData}
+                currentChapterVerseCount={reader.currentChapterVerseCount}
                 currentVerseEntry={reader.currentVerseEntry}
+                prevVersePreview={reader.prevVersePreview}
+                nextVersePreview={reader.nextVersePreview}
+                canStepPrev={reader.canStepPrev}
+                canStepNext={reader.canStepNext}
                 surroundingVerses={reader.surroundingVerses}
                 relatedTopicVerses={reader.relatedTopicVerses}
                 isLoading={reader.isLoadingMeta || reader.isLoadingBook}
                 loadError={reader.loadError}
                 onRetryLoad={reader.retryLoad}
+                onBoundaryToast={handleBoundaryToast}
+                onOpenImmersive={handleOpenImmersive}
                 studyPanel={studyPanel}
                 onToggleStudyPanel={handleToggleStudyPanel}
                 onOpenBrowseModal={handleOpenBrowseModal}
@@ -381,6 +441,47 @@ export default function App() {
           </footer>
         </div>
       </div>
+
+      <ImmersiveSwipeView
+        open={immersiveOpen}
+        state={sync.state}
+        currentBookMeta={reader.currentBookMeta}
+        currentVerseEntry={reader.currentVerseEntry}
+        currentChapterVerseCount={reader.currentChapterVerseCount}
+        prevVersePreview={reader.prevVersePreview}
+        nextVersePreview={reader.nextVersePreview}
+        canStepPrev={reader.canStepPrev}
+        canStepNext={reader.canStepNext}
+        surroundingVerses={reader.surroundingVerses}
+        relatedTopicVerses={reader.relatedTopicVerses}
+        isLoading={reader.isLoadingMeta || reader.isLoadingBook}
+        activeSheet={immersiveSheet}
+        onChangeSheet={setImmersiveSheet}
+        toastMsg={toastMsg}
+        onBoundaryToast={handleBoundaryToast}
+        onOpenBrowseModal={handleOpenBrowseModal}
+        onGoToVerse={(bookId, chapter, verse) =>
+          reader.goToVerse(bookId, chapter, verse, 'feed')
+        }
+        onStepVerse={reader.stepVerse}
+        onChangeTranslation={reader.setTranslation}
+        onCyclePaperTheme={reader.setPaperTheme}
+        onCycleFontSize={reader.setFontSize}
+        onToggleBookmark={() => reader.toggleBookmark()}
+        onSetHighlight={(color) => reader.setHighlight(color)}
+        onSaveNote={(text) => reader.saveNote(text)}
+        onDeleteNote={() => reader.deleteNote()}
+        ttsStatus={reader.ttsStatus}
+        ttsLang={reader.ttsLang}
+        onSpeakVerse={reader.speakVerse}
+        onTogglePauseTts={reader.togglePauseTts}
+        onStopTts={reader.stopTts}
+        onOpenAiCommentary={handleOpenAiCommentary}
+        onClose={() => {
+          setImmersiveSheet(null);
+          setImmersiveOpen(false);
+        }}
+      />
 
       <BookSearchModal
         open={searchModalOpen}

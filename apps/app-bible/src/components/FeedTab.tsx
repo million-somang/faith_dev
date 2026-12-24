@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Bookmark,
   BookOpen,
@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Download,
   Highlighter,
+  Maximize2,
   Pause,
   Play,
   RefreshCw,
@@ -30,7 +31,9 @@ import type {
   SurroundingVerseItem,
   TtsStatus,
 } from '../hooks/useBibleReader';
+import { useVerticalSwipe } from '../hooks/useVerticalSwipe';
 import type {
+  AdjacentVersePreview,
   BibleBookMeta,
   BibleChapterData,
   BibleFontSize,
@@ -41,6 +44,7 @@ import type {
   BibleTranslationMode,
   BibleVerseEntry,
 } from '../types/bible';
+import VerseSlideContent from './VerseSlideContent';
 
 export type InlineStudyPanel = 'context' | 'highlight-note' | null;
 
@@ -48,12 +52,19 @@ interface FeedTabProps {
   readonly state: BiblePersistedState;
   readonly currentBookMeta: BibleBookMeta | null;
   readonly currentChapterData: BibleChapterData | null;
+  readonly currentChapterVerseCount: number;
   readonly currentVerseEntry: BibleVerseEntry | null;
+  readonly prevVersePreview: AdjacentVersePreview | null;
+  readonly nextVersePreview: AdjacentVersePreview | null;
+  readonly canStepPrev: boolean;
+  readonly canStepNext: boolean;
   readonly surroundingVerses: readonly SurroundingVerseItem[];
   readonly relatedTopicVerses: readonly RelatedTopicMatch[];
   readonly isLoading: boolean;
   readonly loadError: string | null;
   readonly onRetryLoad: () => void;
+  readonly onBoundaryToast: (direction: 'start' | 'end') => void;
+  readonly onOpenImmersive: () => void;
   readonly studyPanel: InlineStudyPanel;
   readonly onToggleStudyPanel: (panel: Exclude<InlineStudyPanel, null>) => void;
   readonly onOpenBrowseModal: () => void;
@@ -96,12 +107,19 @@ export default function FeedTab({
   state,
   currentBookMeta,
   currentChapterData,
+  currentChapterVerseCount,
   currentVerseEntry,
+  prevVersePreview,
+  nextVersePreview,
+  canStepPrev,
+  canStepNext,
   surroundingVerses,
   relatedTopicVerses,
   isLoading,
   loadError,
   onRetryLoad,
+  onBoundaryToast,
+  onOpenImmersive,
   studyPanel,
   onToggleStudyPanel,
   onOpenBrowseModal,
@@ -134,7 +152,16 @@ export default function FeedTab({
   const [quickInput, setQuickInput] = useState<string>('');
   const [noteDraft, setNoteDraft] = useState<string>('');
 
-  const touchOriginRef = useRef<{ readonly x: number; readonly y: number } | null>(null);
+  const swipe = useVerticalSwipe({
+    verseKey: `${pos.bookId}:${pos.chapter}:${pos.verse}`,
+    enabled: pos.mode === 'feed' && !isLoading,
+    canPrev: canStepPrev,
+    canNext: canStepNext,
+    enableWheel: false,
+    enableMouseDrag: false,
+    onStepVerse,
+    onBoundaryHit: onBoundaryToast,
+  });
 
   const isBookmarked = state.bookmarks.some(
     (b) => b.bookId === pos.bookId && b.chapter === pos.chapter && b.verse === pos.verse
@@ -151,25 +178,6 @@ export default function FeedTab({
     setNoteDraft(activeNote?.text ?? '');
   }, [activeNote?.text, pos.bookId, pos.chapter, pos.verse]);
 
-  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    const touch = e.touches[0];
-    if (!touch) return;
-    touchOriginRef.current = { x: touch.clientX, y: touch.clientY };
-  };
-
-  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    const start = touchOriginRef.current;
-    touchOriginRef.current = null;
-    if (!start) return;
-    const touch = e.changedTouches[0];
-    if (!touch) return;
-    const dy = touch.clientY - start.y;
-    const dx = touch.clientX - start.x;
-    if (Math.abs(dy) >= 40 && Math.abs(dy) > Math.abs(dx) * 1.2) {
-      onStepVerse(dy < 0 ? 1 : -1);
-    }
-  };
-
   const handleNextPaper = () => {
     const idx = PAPER_THEME_ORDER.indexOf(state.theme);
     const next = PAPER_THEME_ORDER[(idx + 1) % PAPER_THEME_ORDER.length];
@@ -185,10 +193,66 @@ export default function FeedTab({
   const krBookName = currentBookMeta?.krName ?? `${pos.bookId}권`;
   const enBookName = currentBookMeta?.enName ?? `Book ${pos.bookId}`;
   const verseBadge = `${String(pos.chapter).padStart(2, '0')}:${String(pos.verse).padStart(2, '0')}`;
-  const highlightStyle = activeHighlight ? HIGHLIGHT_STYLES[activeHighlight.color] : null;
 
   const showKr = pos.translation === 'kr' || pos.translation === 'parallel';
   const showEn = pos.translation === 'en' || pos.translation === 'parallel';
+
+  const currentSlideVerse = currentVerseEntry
+    ? {
+        bookId: pos.bookId,
+        krName: krBookName,
+        enName: enBookName,
+        chapter: pos.chapter,
+        verse: pos.verse,
+        kr: currentVerseEntry.kr,
+        en: currentVerseEntry.en,
+      }
+    : null;
+
+  const prevHighlight = prevVersePreview
+    ? state.highlights.find(
+        (h) =>
+          h.bookId === prevVersePreview.bookId &&
+          h.chapter === prevVersePreview.chapter &&
+          h.verse === prevVersePreview.verse
+      )
+    : undefined;
+  const prevNote = prevVersePreview
+    ? state.notes.find(
+        (n) =>
+          n.bookId === prevVersePreview.bookId &&
+          n.chapter === prevVersePreview.chapter &&
+          n.verse === prevVersePreview.verse
+      )
+    : undefined;
+
+  const nextHighlight = nextVersePreview
+    ? state.highlights.find(
+        (h) =>
+          h.bookId === nextVersePreview.bookId &&
+          h.chapter === nextVersePreview.chapter &&
+          h.verse === nextVersePreview.verse
+      )
+    : undefined;
+  const nextNote = nextVersePreview
+    ? state.notes.find(
+        (n) =>
+          n.bookId === nextVersePreview.bookId &&
+          n.chapter === nextVersePreview.chapter &&
+          n.verse === nextVersePreview.verse
+      )
+    : undefined;
+
+  const dragHintText =
+    swipe.isDragging && swipe.dragDirection
+      ? swipe.dragDirection === 'next'
+        ? !canStepNext
+          ? '마지막 구절입니다'
+          : '다음 절로 이동'
+        : !canStepPrev
+          ? '첫 구절입니다'
+          : '이전 절로 이동'
+      : null;
 
   return (
     <div className="space-y-2.5">
@@ -265,6 +329,14 @@ export default function FeedTab({
         <div className="flex items-center border border-[#EBE6DD] bg-white rounded-lg overflow-clip divide-x divide-[#EBE6DD]">
           <button
             type="button"
+            onClick={onOpenImmersive}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100/80 transition-colors cursor-pointer whitespace-nowrap"
+          >
+            <Maximize2 className="w-3 h-3" />
+            <span>몰입 스와이프</span>
+          </button>
+          <button
+            type="button"
             onClick={() =>
               onChangeReadingMode(pos.mode === 'feed' ? 'chapter' : 'feed')
             }
@@ -325,8 +397,6 @@ export default function FeedTab({
             {pos.mode === 'feed' ? (
               <>
                 <article
-                  onTouchStart={handleTouchStart}
-                  onTouchEnd={handleTouchEnd}
                   aria-label="1절 묵상 스와이프 카드"
                   className={`${paper.cardBgClass} border border-[#EBE6DD] rounded-xl overflow-clip shadow-2xs`}
                 >
@@ -354,7 +424,7 @@ export default function FeedTab({
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        onClick={() => onStepVerse(-1)}
+                        onClick={() => swipe.triggerAnimatedStep(-1)}
                         aria-label="이전 절"
                         className="w-7 h-7 rounded border border-[#EBE6DD] bg-white flex items-center justify-center text-[#6C655B] hover:text-indigo-600 hover:border-indigo-300 transition-colors cursor-pointer"
                       >
@@ -362,7 +432,7 @@ export default function FeedTab({
                       </button>
                       <button
                         type="button"
-                        onClick={() => onStepVerse(1)}
+                        onClick={() => swipe.triggerAnimatedStep(1)}
                         aria-label="다음 절"
                         className="w-7 h-7 rounded border border-[#EBE6DD] bg-white flex items-center justify-center text-[#6C655B] hover:text-indigo-600 hover:border-indigo-300 transition-colors cursor-pointer"
                       >
@@ -371,90 +441,76 @@ export default function FeedTab({
                     </div>
                   </div>
 
-                  {/* 말씀 본문 */}
-                  {isLoading || !currentVerseEntry ? (
-                    <div className="p-5 space-y-3 animate-pulse">
-                      <div className="h-4 w-24 bg-[#EBE6DD] rounded" />
-                      <div className="h-5 w-full bg-[#F7F4EE] rounded" />
-                      <div className="h-5 w-5/6 bg-[#F7F4EE] rounded" />
-                      <div className="h-4 w-3/4 bg-[#F7F4EE] rounded mt-4" />
+                  {/* 말씀 본문 3슬롯 스와이프 뷰포트 */}
+                  <div
+                    ref={swipe.viewportRef}
+                    className="touch-pan-x overscroll-y-contain select-none relative overflow-hidden min-h-[240px] flex flex-col"
+                  >
+                    {dragHintText && (
+                      <div className="pointer-events-none absolute inset-x-0 top-2.5 z-20 flex justify-center px-3">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/95 border border-indigo-200 text-indigo-700 text-[10.5px] font-bold shadow-xs">
+                          {swipe.dragDirection === 'prev' ? (
+                            <ChevronUp className="w-3 h-3" />
+                          ) : (
+                            <ChevronDown className="w-3 h-3" />
+                          )}
+                          <span>{dragHintText}</span>
+                        </span>
+                      </div>
+                    )}
+
+                    <div ref={swipe.trackRef} className="relative w-full flex-1">
+                      <div className="absolute inset-x-0 bottom-full h-full overflow-hidden pointer-events-none">
+                        {canStepPrev && (
+                          <VerseSlideContent
+                            variant="card"
+                            verse={prevVersePreview}
+                            translation={pos.translation}
+                            paperTheme={state.theme}
+                            fontSize={state.fontSize}
+                            highlightColor={prevHighlight?.color ?? null}
+                            noteText={prevNote?.text ?? null}
+                            isBookBoundary={prevVersePreview?.isBookBoundary ?? false}
+                            isChapterBoundary={prevVersePreview?.isChapterBoundary ?? false}
+                          />
+                        )}
+                      </div>
+
+                      <div className="relative w-full h-full">
+                        <VerseSlideContent
+                          variant="card"
+                          verse={currentSlideVerse}
+                          translation={pos.translation}
+                          paperTheme={state.theme}
+                          fontSize={state.fontSize}
+                          highlightColor={activeHighlight?.color ?? null}
+                          noteText={activeNote?.text ?? null}
+                          isLoading={isLoading}
+                        />
+                      </div>
+
+                      <div className="absolute inset-x-0 top-full h-full overflow-hidden pointer-events-none">
+                        {canStepNext && (
+                          <VerseSlideContent
+                            variant="card"
+                            verse={nextVersePreview}
+                            translation={pos.translation}
+                            paperTheme={state.theme}
+                            fontSize={state.fontSize}
+                            highlightColor={nextHighlight?.color ?? null}
+                            noteText={nextNote?.text ?? null}
+                            isBookBoundary={nextVersePreview?.isBookBoundary ?? false}
+                            isChapterBoundary={nextVersePreview?.isChapterBoundary ?? false}
+                          />
+                        )}
+                      </div>
                     </div>
-                  ) : (
-                    <>
-                      {showKr && (
-                        <div
-                          className={`px-4 py-5 ${
-                            showEn ? 'border-b border-[#EBE6DD]' : ''
-                          } ${highlightStyle ? highlightStyle.bgClass : ''}`}
-                        >
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-[10px] font-bold tracking-wider text-indigo-600 uppercase">
-                              개역한글 · KRV
-                            </span>
-                            <div className="flex items-center gap-1.5">
-                              {activeHighlight && (
-                                <span
-                                  className={`px-1.5 py-0.5 rounded border text-[9.5px] font-bold ${
-                                    HIGHLIGHT_STYLES[activeHighlight.color].badgeClass
-                                  }`}
-                                >
-                                  {HIGHLIGHT_STYLES[activeHighlight.color].label}
-                                </span>
-                              )}
-                              <span className="text-[10px] font-semibold text-[#6C655B] tabular-nums">
-                                절 #{pos.verse}
-                              </span>
-                            </div>
-                          </div>
-                          <p
-                            className={`${font.krClass} font-semibold text-[#2D2A26] tracking-tight text-pretty`}
-                          >
-                            {currentVerseEntry.kr}
-                          </p>
-                        </div>
-                      )}
-
-                      {showEn && (
-                        <div
-                          className={`px-4 py-4 border-b border-[#EBE6DD] ${
-                            highlightStyle && !showKr
-                              ? highlightStyle.bgClass
-                              : paper.subtleBgClass
-                          }`}
-                        >
-                          <div className="flex items-center justify-between mb-1.5">
-                            <span className="text-[10px] font-bold tracking-wider text-[#6C655B] uppercase">
-                              KING JAMES VERSION · KJV
-                            </span>
-                            <span className="text-[10px] font-medium text-[#6C655B] tabular-nums">
-                              {enBookName} {pos.chapter}:{pos.verse}
-                            </span>
-                          </div>
-                          <p
-                            className={`${font.enClass} font-normal text-[#6C655B] text-pretty`}
-                          >
-                            {currentVerseEntry.en}
-                          </p>
-                        </div>
-                      )}
-
-                      {activeNote && (
-                        <div className="px-4 py-2.5 border-b border-[#EBE6DD] bg-indigo-50/40 flex items-start gap-2">
-                          <span className="text-[10px] font-bold text-indigo-700 bg-white border border-indigo-200 px-1.5 py-0.5 rounded shrink-0 mt-0.5">
-                            묵상 노트
-                          </span>
-                          <p className="text-xs text-[#2D2A26] leading-relaxed">
-                            {activeNote.text}
-                          </p>
-                        </div>
-                      )}
-                    </>
-                  )}
+                  </div>
 
                   {/* 카드 하단 유틸 스트립 */}
-                  <div className="flex items-center justify-between px-4 py-2.5 bg-white">
+                  <div className="flex items-center justify-between px-4 py-2.5 bg-white border-t border-[#EBE6DD]">
                     <span className="text-[11px] font-medium text-[#6C655B] tabular-nums">
-                      ↑ 이전 절 / ↓ 다음 절 스와이프
+                      위로 올려 다음 절 · 아래로 내려 이전 절
                     </span>
                     <div className="flex items-center gap-3">
                       <button
@@ -622,7 +678,8 @@ export default function FeedTab({
                         {krBookName} {pos.chapter}장
                       </h2>
                       <p className="text-[10.5px] font-medium text-[#6C655B] tabular-nums">
-                        {enBookName} Chapter {pos.chapter} · {currentChapterData?.verses.length ?? 0}절
+                        {enBookName} Chapter {pos.chapter} ·{' '}
+                        {currentChapterData?.verses.length ?? currentChapterVerseCount}절
                       </p>
                     </button>
                     <button

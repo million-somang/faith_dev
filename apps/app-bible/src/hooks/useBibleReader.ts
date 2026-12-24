@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type {
+  AdjacentVersePreview,
   BibleBookData,
   BibleBookMeta,
   BibleChapterData,
@@ -41,6 +42,126 @@ export interface RelatedTopicMatch {
 
 export type TtsStatus = 'idle' | 'speaking' | 'paused';
 
+export interface AdjacentVerseTarget {
+  readonly bookId: number;
+  readonly chapter: number;
+  readonly verse: number;
+  readonly isBookBoundary: boolean;
+  readonly isChapterBoundary: boolean;
+}
+
+export function resolveAdjacentVerseTarget(
+  pos: { readonly bookId: number; readonly chapter: number; readonly verse: number },
+  delta: -1 | 1,
+  booksMeta: readonly BibleBookMeta[]
+): AdjacentVerseTarget | null {
+  if (booksMeta.length === 0) return null;
+  const meta = booksMeta.find((b) => b.id === pos.bookId);
+  if (!meta) return null;
+
+  const currentMaxVerse = meta.chapterVerseCounts[pos.chapter - 1] ?? 1;
+
+  if (delta === 1) {
+    if (pos.verse < currentMaxVerse) {
+      return {
+        bookId: pos.bookId,
+        chapter: pos.chapter,
+        verse: pos.verse + 1,
+        isBookBoundary: false,
+        isChapterBoundary: false,
+      };
+    }
+    if (pos.chapter < meta.chapters) {
+      return {
+        bookId: pos.bookId,
+        chapter: pos.chapter + 1,
+        verse: 1,
+        isBookBoundary: false,
+        isChapterBoundary: true,
+      };
+    }
+    const nextBook = booksMeta.find((b) => b.id === pos.bookId + 1);
+    if (!nextBook) return null;
+    return {
+      bookId: nextBook.id,
+      chapter: 1,
+      verse: 1,
+      isBookBoundary: true,
+      isChapterBoundary: true,
+    };
+  }
+
+  if (pos.verse > 1) {
+    return {
+      bookId: pos.bookId,
+      chapter: pos.chapter,
+      verse: pos.verse - 1,
+      isBookBoundary: false,
+      isChapterBoundary: false,
+    };
+  }
+  if (pos.chapter > 1) {
+    const prevChapter = pos.chapter - 1;
+    const prevMaxVerse = meta.chapterVerseCounts[prevChapter - 1] ?? 1;
+    return {
+      bookId: pos.bookId,
+      chapter: prevChapter,
+      verse: prevMaxVerse,
+      isBookBoundary: false,
+      isChapterBoundary: true,
+    };
+  }
+  const prevBook = booksMeta.find((b) => b.id === pos.bookId - 1);
+  if (!prevBook) return null;
+  const lastChapter = prevBook.chapters;
+  const lastVerse = prevBook.chapterVerseCounts[lastChapter - 1] ?? 1;
+  return {
+    bookId: prevBook.id,
+    chapter: lastChapter,
+    verse: lastVerse,
+    isBookBoundary: true,
+    isChapterBoundary: true,
+  };
+}
+
+export function buildAdjacentVersePreview(
+  target: AdjacentVerseTarget | null,
+  booksMeta: readonly BibleBookMeta[],
+  currentBookData: BibleBookData | null,
+  adjacentBookData: BibleBookData | null
+): AdjacentVersePreview | null {
+  if (!target) return null;
+  const meta = booksMeta.find((b) => b.id === target.bookId);
+  if (!meta) return null;
+
+  const sourceBookData =
+    currentBookData && currentBookData.bookId === target.bookId
+      ? currentBookData
+      : adjacentBookData && adjacentBookData.bookId === target.bookId
+        ? adjacentBookData
+        : null;
+
+  if (!sourceBookData) return null;
+
+  const chapterData = sourceBookData.chapters.find((c) => c.chapter === target.chapter);
+  if (!chapterData) return null;
+
+  const verseEntry = chapterData.verses.find((v) => v.v === target.verse);
+  if (!verseEntry) return null;
+
+  return {
+    bookId: target.bookId,
+    krName: meta.krName,
+    enName: meta.enName,
+    chapter: target.chapter,
+    verse: target.verse,
+    kr: verseEntry.kr,
+    en: verseEntry.en,
+    isBookBoundary: target.isBookBoundary,
+    isChapterBoundary: target.isChapterBoundary,
+  };
+}
+
 interface CommentaryApiResponse {
   readonly success: boolean;
   readonly data?: BibleCommentaryData;
@@ -74,6 +195,7 @@ export function useBibleReader(
   const [discoverThemes, setDiscoverThemes] = useState<readonly DiscoverTheme[]>([]);
   const [readingPlans, setReadingPlans] = useState<readonly ReadingPlan[]>([]);
   const [currentBookData, setCurrentBookData] = useState<BibleBookData | null>(null);
+  const [adjacentBookCache, setAdjacentBookCache] = useState<Record<number, BibleBookData>>({});
   const [isLoadingMeta, setIsLoadingMeta] = useState<boolean>(true);
   const [isLoadingBook, setIsLoadingBook] = useState<boolean>(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -207,6 +329,100 @@ export function useBibleReader(
     if (!currentChapterData) return null;
     return currentChapterData.verses.find((v) => v.v === pos.verse) ?? null;
   }, [currentChapterData, pos.verse]);
+
+  const currentChapterVerseCount = useMemo(() => {
+    if (currentBookMeta) {
+      return currentBookMeta.chapterVerseCounts[pos.chapter - 1] ?? 1;
+    }
+    return currentChapterData?.verses.length ?? 0;
+  }, [currentBookMeta, currentChapterData, pos.chapter]);
+
+  // Lazy book-boundary prefetch for prev/next verse previews (never sets loadError)
+  useEffect(() => {
+    let cancelled = false;
+    const bookIdsToPrefetch: number[] = [];
+
+    if (pos.chapter === 1 && pos.verse === 1 && pos.bookId > 1) {
+      bookIdsToPrefetch.push(pos.bookId - 1);
+    }
+    if (
+      currentBookMeta !== null &&
+      pos.chapter === currentBookMeta.chapters &&
+      pos.verse === currentChapterVerseCount &&
+      pos.bookId < 66
+    ) {
+      bookIdsToPrefetch.push(pos.bookId + 1);
+    }
+
+    for (const adjBookId of bookIdsToPrefetch) {
+      if (adjacentBookCache[adjBookId]) continue;
+      loadBookData(adjBookId)
+        .then((book) => {
+          if (cancelled) return;
+          setAdjacentBookCache((prev) =>
+            prev[adjBookId] ? prev : { ...prev, [adjBookId]: book }
+          );
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    adjacentBookCache,
+    currentBookMeta,
+    currentChapterVerseCount,
+    pos.bookId,
+    pos.chapter,
+    pos.verse,
+    reloadNonce,
+  ]);
+
+  const prevTarget = useMemo(
+    () =>
+      resolveAdjacentVerseTarget(
+        { bookId: pos.bookId, chapter: pos.chapter, verse: pos.verse },
+        -1,
+        booksMeta
+      ),
+    [booksMeta, pos.bookId, pos.chapter, pos.verse]
+  );
+
+  const nextTarget = useMemo(
+    () =>
+      resolveAdjacentVerseTarget(
+        { bookId: pos.bookId, chapter: pos.chapter, verse: pos.verse },
+        1,
+        booksMeta
+      ),
+    [booksMeta, pos.bookId, pos.chapter, pos.verse]
+  );
+
+  const prevVersePreview = useMemo(
+    () =>
+      buildAdjacentVersePreview(
+        prevTarget,
+        booksMeta,
+        currentBookData,
+        prevTarget ? (adjacentBookCache[prevTarget.bookId] ?? null) : null
+      ),
+    [adjacentBookCache, booksMeta, currentBookData, prevTarget]
+  );
+
+  const nextVersePreview = useMemo(
+    () =>
+      buildAdjacentVersePreview(
+        nextTarget,
+        booksMeta,
+        currentBookData,
+        nextTarget ? (adjacentBookCache[nextTarget.bookId] ?? null) : null
+      ),
+    [adjacentBookCache, booksMeta, currentBookData, nextTarget]
+  );
+
+  const canStepPrev = prevTarget !== null;
+  const canStepNext = nextTarget !== null;
 
   const surroundingVerses: readonly SurroundingVerseItem[] = useMemo(() => {
     if (!currentChapterData) return [];
@@ -668,7 +884,12 @@ export function useBibleReader(
     currentBookMeta,
     currentBookData,
     currentChapterData,
+    currentChapterVerseCount,
     currentVerseEntry,
+    prevVersePreview,
+    nextVersePreview,
+    canStepPrev,
+    canStepNext,
     surroundingVerses,
     relatedTopicVerses,
     isLoadingMeta,
