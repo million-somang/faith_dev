@@ -253,6 +253,7 @@ export function useSteelFrontAudio(
       if (!audio) return;
 
       if (audio.paused) {
+        audio.muted = false;
         audio.volume = 0;
         try {
           const playResult = audio.play();
@@ -285,16 +286,28 @@ export function useSteelFrontAudio(
         }
       } else {
         clearGestureRetry();
+        audio.muted = false;
         fadeAudioTo(audio, volume, BGM_FADE_DURATION_MS);
       }
     } else {
       clearGestureRetry();
       const audio = bgmAudioRef.current;
-      if (!audio || audio.paused) {
+      if (!audio) {
         cancelFade();
-        if (audio) {
-          audio.volume = 0;
+        return;
+      }
+      if (mutedRef.current) {
+        cancelFade();
+        audio.muted = true;
+        audio.volume = 0;
+        if (!audio.paused) {
+          audio.pause();
         }
+        return;
+      }
+      if (audio.paused) {
+        cancelFade();
+        audio.volume = 0;
         return;
       }
 
@@ -333,8 +346,11 @@ export function useSteelFrontAudio(
         bgmConfigRef.current = parsed;
         bgmLoadedRef.current = true;
 
-        if (parsed.trackUrl !== null && bgmActiveRef.current && !mutedRef.current) {
-          syncBgmPlaybackRef.current();
+        if (parsed.trackUrl !== null) {
+          ensureBgmAudio(parsed.trackUrl);
+          if (bgmActiveRef.current && !mutedRef.current) {
+            syncBgmPlaybackRef.current();
+          }
         }
       })
       .catch(() => {

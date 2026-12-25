@@ -464,16 +464,33 @@ async function main() {
       assert.ok(battleSelectors.resultClickCount >= 1);
       assert.ok(battleSelectors.resultPointCount >= 1);
 
-      // Verify bgm.json loaded cleanly with HTTP 200 and track: null, zero /audio/ 404s
+      // Verify bgm.json and bgm.mp3 loaded cleanly with zero /audio/ 4xx/5xx errors
       const bgmFetchCheck = await page.evaluate(async () => {
         const r = await fetch('/app/steel-front/audio/bgm.json');
-        return { status: r.status, body: await r.json() };
+        const body = await r.json();
+        const audioRes = await fetch(`/app/steel-front/audio/${body.track}`, {
+          headers: { Range: 'bytes=0-1023' },
+        });
+        return {
+          status: r.status,
+          body,
+          audioStatus: audioRes.status,
+          contentType: audioRes.headers.get('content-type') || '',
+        };
       });
       assert.equal(bgmFetchCheck.status, 200, 'bgm.json must return HTTP 200');
-      assert.deepEqual(bgmFetchCheck.body, { track: null, volume: 0.35 });
+      assert.deepEqual(bgmFetchCheck.body, { track: 'bgm.mp3', volume: 0.35 });
+      assert.ok(
+        bgmFetchCheck.audioStatus === 200 || bgmFetchCheck.audioStatus === 206,
+        `bgm.mp3 unexpected HTTP status: ${bgmFetchCheck.audioStatus}`
+      );
+      assert.ok(
+        bgmFetchCheck.contentType.startsWith('audio/'),
+        `bgm.mp3 unexpected content-type: ${bgmFetchCheck.contentType}`
+      );
       const loadedBgm = getBgmJson();
       if (loadedBgm !== null) {
-        assert.equal(loadedBgm.track, null);
+        assert.equal(loadedBgm.track, 'bgm.mp3');
       }
       assert.equal(
         audioStatuses.filter((a) => a.status >= 400).length,

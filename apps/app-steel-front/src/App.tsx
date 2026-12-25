@@ -140,11 +140,13 @@ function SteelFrontAppInner() {
     clearTransientSelections();
     game.clearFeedback();
     game.restartRun();
+    audio.setBgmActive(true);
     setScreenMode('battle');
   }, [audio, clearTransientSelections, game]);
 
   const handleReturnLobby = useCallback(() => {
     audio.playClick();
+    audio.setBgmActive(false);
     if (game.gameState.status === 'playing') {
       game.togglePause();
     }
@@ -152,6 +154,15 @@ function SteelFrontAppInner() {
     game.clearFeedback();
     setScreenMode('lobby');
   }, [audio, clearTransientSelections, game]);
+
+  const handleTogglePause = useCallback(() => {
+    if (game.gameState.status === 'paused') {
+      audio.setBgmActive(true);
+    } else if (game.gameState.status === 'playing') {
+      audio.setBgmActive(false);
+    }
+    game.togglePause();
+  }, [audio, game]);
 
   const handleSelectDeployUnit = useCallback((unitId: AllyUnitId | null) => {
     setSelectedDeployUnitId(unitId);
@@ -249,7 +260,8 @@ function SteelFrontAppInner() {
     clearTransientSelections();
     game.clearFeedback();
     game.restartRun();
-  }, [clearTransientSelections, game]);
+    audio.setBgmActive(true);
+  }, [audio, clearTransientSelections, game]);
 
   // Physical Keyboard Relay (combat shortcuts strictly guarded by screenMode === 'battle')
   useEffect(() => {
@@ -306,7 +318,7 @@ function SteelFrontAppInner() {
         game.activateEmergency();
       } else if (e.code === 'Space') {
         e.preventDefault();
-        game.togglePause();
+        handleTogglePause();
       }
     };
 
@@ -319,6 +331,7 @@ function SteelFrontAppInner() {
     handleSelectDeployUnit,
     handleSelectSupport,
     handleToggleMute,
+    handleTogglePause,
     screenMode,
     selectedDeployUnitId,
   ]);
@@ -388,7 +401,7 @@ function SteelFrontAppInner() {
             gameState={game.gameState}
             isMuted={audio.isMuted}
             onReturnLobby={handleReturnLobby}
-            onTogglePause={game.togglePause}
+            onTogglePause={handleTogglePause}
             onToggleSpeed={game.toggleSpeed}
             onEmergencyRecovery={game.activateEmergency}
             onToggleMute={handleToggleMute}
@@ -476,6 +489,7 @@ function SteelFrontAppInner() {
           scoreSubmitStatus={game.scoreSubmitStatus}
           onContinueEndless={() => {
             setIsResultModalDismissed(true);
+            audio.setBgmActive(true);
             game.continueEndless();
           }}
           onRestart={handleRestart}

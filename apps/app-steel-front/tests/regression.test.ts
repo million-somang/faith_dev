@@ -494,11 +494,15 @@ test('Regression: stepSimulation recovers safely when nextWaveCountdownSec, wave
 });
 
 // ---------------------------------------------------------------------------
-// Regression 13: public/audio/bgm.json contract
+// Regression 13: public/audio/bgm.json & bgm.mp3 contract
 // ---------------------------------------------------------------------------
-test('Regression: public/audio/bgm.json parses cleanly as { track: null, volume: 0.35 }', () => {
+test('Regression: public/audio/bgm.json points to existing bgm.mp3 asset', () => {
   const bgmPath = path.resolve(import.meta.dirname, '../public/audio/bgm.json');
+  const mp3Path = path.resolve(import.meta.dirname, '../public/audio/bgm.mp3');
   const raw = fs.readFileSync(bgmPath, 'utf8');
   const parsed = JSON.parse(raw) as { track: string | null; volume: number };
-  assert.deepEqual(parsed, { track: null, volume: 0.35 });
+  assert.deepEqual(parsed, { track: 'bgm.mp3', volume: 0.35 });
+  assert.equal(fs.existsSync(mp3Path), true, 'bgm.mp3 must exist in public/audio/');
+  const stats = fs.statSync(mp3Path);
+  assert.ok(stats.size > 100_000, `bgm.mp3 size too small: ${stats.size}`);
 });
