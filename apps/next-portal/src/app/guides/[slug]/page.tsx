@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import { GUIDES_DATA, getGuideBySlug, getRelatedGuides } from '@/data/guidesData';
 import { GuideDetailView } from '@/components/guides/GuideDetailView';
+import { getHreflangAlternates } from '@/i18n/config';
+import { isGlobalGuideSlug } from '@/i18n/contentRegistry';
 
 interface GuideDetailPageProps {
   params: {
@@ -28,6 +30,9 @@ export async function generateMetadata({ params }: GuideDetailPageProps): Promis
     keywords: [...article.tags, article.categoryLabel, 'VERA', '지식가이드', '칼럼'],
     alternates: {
       canonical: pageUrl,
+      ...(isGlobalGuideSlug(article.slug)
+        ? getHreflangAlternates(`/guides/${article.slug}`)
+        : {}),
     },
     openGraph: {
       title: `${article.title} | VERA`,

@@ -132,6 +132,53 @@ export default function LocalizedAppsHubPage({ params }: { params: { locale: str
         </h2>
         <p className="text-sm text-slate-600 leading-relaxed">{dict.apps.hubInfoBody}</p>
       </section>
+
+      <section className="space-y-4">
+        <h2 className="text-base sm:text-lg font-black text-slate-900">
+          {locale === 'ja' ? 'VERA Webアプリの特長' : 'How VERA Web Apps Work'}
+        </h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <i className="fas fa-bolt" aria-hidden="true"></i>
+            </div>
+            <h3 className="text-sm font-black text-slate-900">
+              {locale === 'ja' ? 'インストール不要で即起動' : 'Zero-Install Browser Execution'}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {locale === 'ja'
+                ? 'アプリストアやアカウント登録なしで、モダンブラウザからクリックひとつでアラームや聖書リーダーを開けます。'
+                : 'Open Vera Alarm or Vera Bible directly in any modern browser with no downloads, app store steps, or mandatory sign-up.'}
+            </p>
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2">
+            <div className="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+              <i className="fas fa-shield-halved" aria-hidden="true"></i>
+            </div>
+            <h3 className="text-sm font-black text-slate-900">
+              {locale === 'ja' ? '端末内ローカル保存' : 'Local-First Privacy'}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {locale === 'ja'
+                ? 'アラーム時刻、読書プランの進捗、ブックマークやメモはブラウザのローカルストレージ（LocalStorage / IndexedDB）に保存されます。'
+                : 'Your alarm schedules, reading plan progress, highlights, and notes stay in your own browser via LocalStorage and IndexedDB.'}
+            </p>
+          </div>
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-2">
+            <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+              <i className="fas fa-window-restore" aria-hidden="true"></i>
+            </div>
+            <h3 className="text-sm font-black text-slate-900">
+              {locale === 'ja' ? 'PC・モバイル両対応ポップアップ' : 'Desktop & Mobile Friendly'}
+            </h3>
+            <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {locale === 'ja'
+                ? 'PCでは作業画面の横に置けるコンパクトな450×850ウィンドウ、スマートフォンでは画面いっぱいの快適なレイアウトで動作します。'
+                : 'Runs as a neat 450×850 companion popup beside your desktop workspace or as a full-screen touch experience on mobile devices.'}
+            </p>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }

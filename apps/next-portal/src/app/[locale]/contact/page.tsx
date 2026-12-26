@@ -91,6 +91,69 @@ export default function LocalizedContactPage({ params }: { params: { locale: str
           </div>
         </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+          <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-6 space-y-3">
+            <h2 className="text-base font-black text-slate-900">
+              {isJa ? 'お問い合わせ時にお知らせいただきたい内容' : 'What to Include in Your Message'}
+            </h2>
+            <ul className="list-disc pl-5 space-y-2 text-xs sm:text-sm text-slate-600 leading-relaxed">
+              {isJa ? (
+                <>
+                  <li><strong>該当ページのURL：</strong>不具合や訂正依頼のある記事・ツール・アプリの正確なアドレス。</li>
+                  <li><strong>ご利用環境：</strong>端末（PC / iPhone / Android）およびブラウザ名（Chrome / Safari / Edgeなど）。</li>
+                  <li><strong>内容の詳細：</strong>再現手順や確認された表記ミス、または改善をご希望のポイント。</li>
+                  <li><strong>個人情報の取り扱い：</strong>パスワードや決済情報など機密性の高い情報はメールに記載しないでください。</li>
+                </>
+              ) : (
+                <>
+                  <li><strong>Page URL:</strong> The exact link to the guide, tool, game, or web app you are writing about.</li>
+                  <li><strong>Device & Browser:</strong> Your platform (desktop, iOS, or Android) and browser name (e.g., Chrome, Safari, Edge).</li>
+                  <li><strong>Details:</strong> Brief steps to reproduce an issue, the specific passage to review, or your feature suggestion.</li>
+                  <li><strong>Privacy Note:</strong> Please never send passwords, account secrets, or payment information via email.</li>
+                </>
+              )}
+            </ul>
+          </section>
+
+          <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-6 space-y-3">
+            <h2 className="text-base font-black text-slate-900">
+              {isJa ? 'よくあるご質問 (FAQ)' : 'Frequently Asked Questions'}
+            </h2>
+            <div className="space-y-3 text-xs sm:text-sm text-slate-600 leading-relaxed">
+              <div>
+                <h3 className="font-bold text-slate-900">
+                  {isJa ? 'Q. ツールやアプリは無料で使えますか？' : 'Q. Are VERA tools and web apps free to use?'}
+                </h3>
+                <p className="mt-0.5">
+                  {isJa
+                    ? 'はい。公開中のガイド、ブラウザ完結型ユーティリティ、Webアプリ、HTML5ゲームは登録不要で無料にてご利用いただけます。'
+                    : 'Yes. All public guides, client-side utilities, web apps, and HTML5 games are free to access without creating an account.'}
+                </p>
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900">
+                  {isJa ? 'Q. 入力したデータや画像はサーバーに送信されますか？' : 'Q. Are files or notes uploaded to your servers?'}
+                </h3>
+                <p className="mt-0.5">
+                  {isJa
+                    ? '画像変換・OCR・アラーム設定・聖書のメモなどは原則としてお使いのブラウザ内（ローカル）で処理・保存されます。'
+                    : 'Core utilities such as image resizing, OCR, alarms, and Bible bookmarks run locally in your browser storage without mandatory server uploads.'}
+                </p>
+              </div>
+              <div>
+                <h3 className="font-bold text-slate-900">
+                  {isJa ? 'Q. 記事の誤りや古い数式はどう修正されますか？' : 'Q. How are factual or formula corrections handled?'}
+                </h3>
+                <p className="mt-0.5">
+                  {isJa
+                    ? '編集チームが一次情報と計算式を再検証の上、該当記事を更新し、更新日を明記します。'
+                    : 'Our editorial team verifies reported passages against primary references, updates the page promptly, and records the latest revision date.'}
+                </p>
+              </div>
+            </div>
+          </section>
+        </div>
+
         <div className="pt-6 border-t border-slate-100 flex items-center justify-between gap-3">
           <Link
             href={localizePath('/', locale)}

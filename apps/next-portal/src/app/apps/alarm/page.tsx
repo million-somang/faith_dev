@@ -6,6 +6,7 @@ import { BannerSlot } from '@/components/BannerSlot';
 import AlarmGuideSection from '@/components/apps/alarm/AlarmGuideSection';
 import AlarmJsonLd from '@/components/apps/alarm/AlarmJsonLd';
 import AlarmLauncherCard from '@/components/apps/alarm/AlarmLauncherCard';
+import { getHreflangAlternates } from '@/i18n/config';
 
 const ADSENSE_SLOT_BOTTOM = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BOTTOM?.trim() || '';
 
@@ -26,6 +27,7 @@ export const metadata: Metadata = {
   ],
   alternates: {
     canonical: 'https://veranex.app/apps/alarm',
+    ...getHreflangAlternates('/apps/alarm'),
   },
   openGraph: {
     title: '베라 알람 (Vera Alarm) - 올인원 무설치 웹 알람 & 뽀모도로 | VERA',

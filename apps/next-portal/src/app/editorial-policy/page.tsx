@@ -1,12 +1,14 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { getHreflangAlternates } from '@/i18n/config';
 
 export const metadata: Metadata = {
   title: '편집 및 팩트체크 정책 (Editorial Policy)',
   description: 'VERA 포털의 콘텐츠 제작 원칙, 사실 확인(Fact-Checking) 기준, 전문성 및 신뢰성(E-E-A-T) 검수 가이드라인입니다.',
   alternates: {
     canonical: 'https://veranex.app/editorial-policy',
+    ...getHreflangAlternates('/editorial-policy'),
   },
 };
 

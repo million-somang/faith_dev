@@ -6,6 +6,7 @@ import { BannerSlot } from '@/components/BannerSlot';
 import BibleGuideSection from '@/components/apps/bible/BibleGuideSection';
 import BibleJsonLd from '@/components/apps/bible/BibleJsonLd';
 import BibleLauncherCard from '@/components/apps/bible/BibleLauncherCard';
+import { getHreflangAlternates } from '@/i18n/config';
 
 const ADSENSE_SLOT_BOTTOM = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BOTTOM?.trim() || '';
 
@@ -26,6 +27,7 @@ export const metadata: Metadata = {
   ],
   alternates: {
     canonical: 'https://veranex.app/apps/bible',
+    ...getHreflangAlternates('/apps/bible'),
   },
   openGraph: {
     title: '베라 바이블 (Vera Bible) - 1절 스와이프 성경 묵상 · 한·영 병렬 대조 | VERA',

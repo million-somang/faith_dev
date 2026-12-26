@@ -1,12 +1,14 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { getHreflangAlternates } from '@/i18n/config';
 
 export const metadata: Metadata = {
   title: '개인정보처리방침',
   description: 'VERA (베라) 포털의 개인정보처리방침, 쿠키 및 Google AdSense 광고 식별자 수집 안내입니다.',
   alternates: {
     canonical: 'https://veranex.app/privacy',
+    ...getHreflangAlternates('/privacy'),
   },
 };
 

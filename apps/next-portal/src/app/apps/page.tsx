@@ -4,6 +4,7 @@ import { AdSlot } from '@/components/adsense/AdSlot';
 import { BannerSlot } from '@/components/BannerSlot';
 import UsefulAppsHubClient from '@/components/apps/UsefulAppsHubClient';
 import { USEFUL_APPS_CATALOG } from '@/data/usefulAppsCatalog';
+import { getHreflangAlternates } from '@/i18n/config';
 
 const ADSENSE_SLOT_BOTTOM = process.env.NEXT_PUBLIC_ADSENSE_SLOT_BOTTOM?.trim() || '';
 
@@ -14,6 +15,7 @@ export const metadata: Metadata = {
   keywords: ['유용한 앱', '무설치 웹앱', '베라 바이블', '베라 알람', '한영 성경', '개역한글', 'KJV', '웹 타이머', '뽀모도로 타이머', '탁상시계', 'VERA'],
   alternates: {
     canonical: 'https://veranex.app/apps',
+    ...getHreflangAlternates('/apps'),
   },
   openGraph: {
     title: '유용한 앱 — VERA 무설치 웹앱 허브',

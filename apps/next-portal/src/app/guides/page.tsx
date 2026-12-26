@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import { GuidesHubView } from '@/components/guides/GuidesHubView';
 import { GUIDES_DATA } from '@/data/guidesData';
+import { getHreflangAlternates } from '@/i18n/config';
 
 export const metadata: Metadata = {
   title: '정보 가이드 & 지식 칼럼 - VERA Knowledge Hub',
@@ -9,6 +10,7 @@ export const metadata: Metadata = {
   keywords: ['지식가이드', '정보칼럼', '배당주투자', '스도쿠공략', '2048공략', '명리학', '웹소설작법', 'VERA'],
   alternates: {
     canonical: 'https://veranex.app/guides',
+    ...getHreflangAlternates('/guides'),
   },
   openGraph: {
     title: '정보 가이드 & 지식 칼럼 | VERA Knowledge Hub',

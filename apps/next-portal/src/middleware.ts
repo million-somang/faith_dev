@@ -19,6 +19,16 @@ import { isGlobalCleanPath } from '@/i18n/contentRegistry';
 export function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
 
+  if (
+    pathname === '/api' ||
+    pathname === '/app' ||
+    pathname === '/onlinegame' ||
+    pathname === '/uploads' ||
+    pathname === '/admin'
+  ) {
+    return NextResponse.next();
+  }
+
   if (pathname === '/news' || pathname.startsWith('/news/')) {
     return new NextResponse('Not Found', {
       status: 404,
@@ -98,6 +108,6 @@ export const config = {
     /*
      * 정적 에셋(_next/static, _next/image, favicon.ico, uploads 등) 및 백엔드 프록시(/api, /app 등) 제외
      */
-    '/((?!api|app|onlinegame|uploads|admin|_next/static|_next/image|favicon.ico|ads.txt|robots.txt|sitemap.xml|sitemaps|rss.xml|rss-travel.xml|llms.txt|llms-full.txt|indexnow-key.txt|manifest.json|logo-192.png|logo-512.png|og-default.png|images).*)',
+    '/((?!api/|app/|onlinegame/|uploads/|admin/|_next/static|_next/image|favicon.ico|ads.txt|robots.txt|sitemap.xml|sitemaps|rss.xml|rss-travel.xml|llms.txt|llms-full.txt|indexnow-key.txt|manifest.json|logo-192.png|logo-512.png|og-default.png|images/).*)',
   ],
 };

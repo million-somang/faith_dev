@@ -1,12 +1,14 @@
 import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { getHreflangAlternates } from '@/i18n/config';
 
 export const metadata: Metadata = {
   title: '서비스 이용약관',
   description: 'VERA (베라) 라이프 포털 서비스 이용 조건 및 이용자와 VERA (베라)의 권리와 의무에 관한 약관입니다.',
   alternates: {
     canonical: 'https://veranex.app/terms',
+    ...getHreflangAlternates('/terms'),
   },
 };
 

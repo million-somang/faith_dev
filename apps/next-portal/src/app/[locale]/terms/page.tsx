@@ -90,6 +90,28 @@ export default function LocalizedTermsPage({ params }: { params: { locale: strin
                 : 'Guides and calculator outputs are provided for informational purposes only and do not constitute legal, tax, or investment advice. Always verify critical decisions with a qualified professional.'}
             </p>
           </section>
+
+          <section>
+            <h2 className="text-xl font-bold text-slate-900 mb-2">
+              {isJa ? '4. 広告配信および外部リンク' : '4. Advertising & Third-Party Links'}
+            </h2>
+            <p>
+              {isJa
+                ? 'VERAは無料サービスの運営・維持のため、Google AdSense等の第三者広告配信事業者が提供する広告を表示する場合があります。また、参考情報として外部ウェブサイトへのリンクを含むことがありますが、リンク先の内容やプライバシー保護方針については各提供元の規約に従ってください。'
+                : 'To support free access to our tools and guides, VERA may display advertisements served by third-party networks such as Google AdSense. Pages may also link to external reference sites; VERA is not responsible for the content, availability, or privacy practices of those third-party services.'}
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-xl font-bold text-slate-900 mb-2">
+              {isJa ? '5. 禁止事項および規約の変更' : '5. Acceptable Use & Updates to Terms'}
+            </h2>
+            <p>
+              {isJa
+                ? 'サービスへの過度な自動リクエスト、不正アクセス、サーバーや他利用者の利用を妨げる行為を禁止します。本規約は法令改正やサービス改善に応じて改定される場合があり、重要な変更時は本ページ上に最新の施行日を明記して公開します。ご質問は contact@veranex.app までご連絡ください。'
+                : 'Users must not abuse automated scrapers, attempt unauthorized access, or interfere with service stability for other visitors. VERA may revise these terms as features evolve or legal requirements change; the latest effective date will always appear on this page. Questions may be directed to contact@veranex.app.'}
+            </p>
+          </section>
         </div>
 
         <div className="pt-6 border-t border-slate-100 flex items-center justify-between gap-3">

@@ -109,6 +109,44 @@ export default function LocalizedBiblePage({ params }: { params: { locale: strin
           </div>
         ))}
       </section>
+
+      <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-4">
+        <h2 className="text-base sm:text-lg font-black text-slate-900">
+          {isJa ? '収録訳・プライバシーに関するFAQ' : 'Translation & Privacy FAQ'}
+        </h2>
+        <div className="space-y-4 text-sm text-slate-600 leading-relaxed">
+          <div>
+            <h3 className="font-bold text-slate-900">
+              {isJa ? 'Q. どのような聖書訳を収録していますか？' : 'Q. Which Bible translation is included?'}
+            </h3>
+            <p className="mt-1">
+              {isJa
+                ? '旧約・新約の全66巻・31,102節について、パブリックドメインのKJV（King James Version）を収録しています。対照閲覧モードで元の文脈を確認しながら落ち着いて読み進められます。'
+                : 'Vera Bible includes the complete public-domain King James Version (KJV) covering all 66 books and 31,102 verses across the Old and New Testaments, with a parallel reading mode for easy comparison.'}
+            </p>
+          </div>
+          <div>
+            <h3 className="font-bold text-slate-900">
+              {isJa ? 'Q. 読書記録やメモを残すのにアカウント登録は必要ですか？' : 'Q. Do I need an account to save bookmarks or reading plans?'}
+            </h3>
+            <p className="mt-1">
+              {isJa
+                ? 'いいえ。ログインなしでも、7日・30日・90日プランの進捗やハイライト・黙想ノートはお使いのブラウザ内（LocalStorage / IndexedDB）に自動で保存されます。'
+                : 'No. Your 7-, 30-, and 90-day reading progress, verse bookmarks, and personal reflections are stored directly inside your browser via LocalStorage and IndexedDB.'}
+            </p>
+          </div>
+          <div>
+            <h3 className="font-bold text-slate-900">
+              {isJa ? 'Q. PCとスマートフォンの両方で快適に読めますか？' : 'Q. Does Vera Bible work smoothly on both desktop and mobile?'}
+            </h3>
+            <p className="mt-1">
+              {isJa
+                ? 'はい。PCでは作業の合間に開けるスリムなポップアップ画面として、スマートフォンでは縦スワイプで1節ずつ読める画面として最適化されています。'
+                : 'Yes. On desktop it opens as a calm companion window alongside your daily workflow, and on phones it adapts to a full-screen vertical swipe reader.'}
+            </p>
+          </div>
+        </div>
+      </section>
     </main>
   );
 }
