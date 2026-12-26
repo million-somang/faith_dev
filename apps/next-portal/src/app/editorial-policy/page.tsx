@@ -21,7 +21,7 @@ export default function EditorialPolicyPage() {
           편집 및 팩트체크 정책 (Editorial Policy)
         </h1>
         <p className="text-sm text-slate-500 mb-8 border-b border-slate-100 pb-4">
-          최종 개정일: 2026년 12월 2일 · VERA 편집팀
+          최종 개정일: 2026년 12월 26일 · VERA 편집팀
         </p>
 
         <div className="prose prose-slate max-w-none text-slate-700 space-y-8 leading-relaxed">
@@ -85,7 +85,7 @@ export default function EditorialPolicyPage() {
               사실관계 오류에 대한 독자 제보는 24시간 상시 접수하며, 검토 즉시 투명하게 정정 반영합니다.
             </p>
             <div className="bg-teal-50/60 border border-teal-200 rounded-xl p-4 mt-3 text-xs text-teal-900">
-              <p><strong>오류 제보 및 편집국 문의:</strong> editorial@veranex.app / contact@veranex.app</p>
+              <p><strong>오류 제보 및 편집국 문의:</strong> contact@veranex.app</p>
               <p><strong>응대 시간:</strong> 평일 09:00 ~ 18:00 (영업일 기준 24시간 이내 검토 및 회신)</p>
             </div>
           </section>

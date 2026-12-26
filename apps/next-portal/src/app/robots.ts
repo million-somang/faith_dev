@@ -29,6 +29,7 @@ export default function robots(): MetadataRoute.Robots {
           '/apps',
           '/apps/',
           '/apps/alarm',
+          '/apps/bible',
           '/guides',
           '/guides/',
           '/about',
@@ -39,6 +40,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         disallow: [
           '/apps/alarm/popup',
+          '/news',
           '/tools',
           '/game',
           '/lifestyle',

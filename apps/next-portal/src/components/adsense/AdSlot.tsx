@@ -2,6 +2,12 @@
 
 import React, { useEffect } from 'react';
 
+declare global {
+  interface Window {
+    adsbygoogle?: Array<Record<string, unknown>>;
+  }
+}
+
 interface AdSlotProps {
   slotId?: string;
   format?: 'auto' | 'rectangle' | 'horizontal';
@@ -19,8 +25,8 @@ export function AdSlot({
     if (!IS_ADSENSE_ENABLED || !slotId || /^0+$/.test(slotId)) return;
     try {
       if (typeof window !== 'undefined') {
-        const adsbygoogle = (window as any).adsbygoogle || [];
-        adsbygoogle.push({});
+        window.adsbygoogle = window.adsbygoogle || [];
+        window.adsbygoogle.push({});
       }
     } catch (e) {
       // AdSense 로드 에러 무시

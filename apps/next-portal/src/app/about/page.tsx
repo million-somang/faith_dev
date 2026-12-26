@@ -25,6 +25,16 @@ export default function AboutPage() {
         </p>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 my-10">
+          <div className="p-6 rounded-2xl bg-indigo-50/60 border border-indigo-100 sm:col-span-2">
+            <div className="w-12 h-12 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-xl font-bold mb-4">
+              <i className="fas fa-bell"></i>
+            </div>
+            <h3 className="text-lg font-bold text-slate-900 mb-2">유용한 앱 (베라 바이블 · 베라 알람)</h3>
+            <p className="text-sm text-slate-600 leading-relaxed">
+              설치나 회원가입 없이 브라우저 팝업과 전체화면으로 바로 띄워 쓰는 베라 바이블(개역한글·KJV 66권 스와이프 묵상, 한·영 병렬 대조, AI 원어 해설, 7·30·90일 통독)과 베라 알람(알람·타이머·뽀모도로·탁상시계)을 무료로 제공합니다.
+            </p>
+          </div>
+
           <div className="p-6 rounded-2xl bg-blue-50/60 border border-blue-100">
             <div className="w-12 h-12 rounded-xl bg-blue-600 text-white flex items-center justify-center text-xl font-bold mb-4">
               <i className="fas fa-book-open"></i>

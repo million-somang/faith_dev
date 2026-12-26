@@ -40,9 +40,9 @@ export async function generateMetadata({ params }: GuideDetailPageProps): Promis
       tags: article.tags,
       images: [
         {
-          url: '/logo-512.png',
-          width: 512,
-          height: 512,
+          url: '/og-default.png',
+          width: 1200,
+          height: 630,
           alt: article.title,
         },
       ],
@@ -51,6 +51,7 @@ export async function generateMetadata({ params }: GuideDetailPageProps): Promis
       card: 'summary_large_image',
       title: `${article.title} | VERA`,
       description: article.description,
+      images: ['/og-default.png'],
     },
   };
 }
@@ -67,7 +68,7 @@ export default function GuideDetailPage({ params }: GuideDetailPageProps) {
       '@type': article.category === 'tech' ? 'TechArticle' : 'Article',
       headline: article.title,
       description: article.description,
-      image: ['https://veranex.app/logo-512.png'],
+      image: ['https://veranex.app/og-default.png'],
       author: {
         '@type': 'Organization',
         name: article.author || 'VERA 편집팀',
