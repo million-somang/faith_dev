@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Maximize2, Minimize2, Share2 } from 'lucide-react';
+import { ALARM_I18N, type AppLocale } from '../i18n';
 
 export type HeaderSectionTab = 'app' | 'howto' | 'faq';
 
@@ -9,6 +10,7 @@ interface AppHeaderProps {
   readonly onChangeSection: (section: HeaderSectionTab) => void;
   readonly onToggleFullscreen: () => void;
   readonly onShare: () => void;
+  readonly locale?: AppLocale;
 }
 
 export default function AppHeader({
@@ -17,7 +19,9 @@ export default function AppHeader({
   onChangeSection,
   onToggleFullscreen,
   onShare,
+  locale = 'ko',
 }: AppHeaderProps) {
+  const t = ALARM_I18N[locale];
   const [logoError, setLogoError] = useState<boolean>(false);
 
   return (
@@ -25,11 +29,11 @@ export default function AppHeader({
       {/* 1열: 공식 VERANEX 엠블럼 + PORTAL HOME / 우측 베라 알람 크로노 배지 + 공유 */}
       <div className="flex items-center justify-between gap-2 mb-2">
         <a
-          href="https://veranex.app"
+          href={t.portalLink}
           target="_top"
           rel="noopener noreferrer"
           className="flex items-center gap-2 min-w-0 hover:opacity-85 transition-opacity group shrink-0"
-          title="VeraNex 포털 홈으로 이동"
+          title="VERA"
         >
           <div className="w-7 h-7 rounded-md border border-[#EBE6DD] bg-[#FAF8F5] flex items-center justify-center shrink-0 overflow-hidden">
             {!logoError ? (
@@ -65,24 +69,24 @@ export default function AppHeader({
               <circle cx="12" cy="12" r="6" stroke="#EBE6DD" strokeWidth="1" />
               <path d="M12 7V12L15.5 14" stroke="#4F46E5" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
-            <span className="text-[12px] font-bold text-[#2D2A26] tracking-tight">베라 알람</span>
+            <span className="text-[12px] font-bold text-[#2D2A26] tracking-tight">{t.appName}</span>
           </div>
 
           <button
             type="button"
             onClick={onShare}
-            aria-label="베라 알람 공유하기"
+            aria-label={t.share}
             className="flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#EBE6DD] bg-white text-[11px] font-semibold text-[#6C655B] hover:border-indigo-600 hover:text-indigo-600 transition-colors cursor-pointer touch-manipulation"
           >
             <Share2 className="w-3 h-3" />
-            <span>공유</span>
+            <span>{t.share}</span>
           </button>
 
           <button
             type="button"
             onClick={onToggleFullscreen}
-            aria-label={isFullscreen ? '창 모드로 복귀' : '전체화면으로 보기'}
-            title={isFullscreen ? '창 모드로 복귀' : '전체화면으로 보기'}
+            aria-label={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
+            title={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
             className="flex items-center justify-center w-7 h-7 rounded-md border border-[#EBE6DD] bg-white text-[#6C655B] hover:border-indigo-600 hover:text-indigo-600 transition-colors cursor-pointer touch-manipulation shrink-0"
           >
             {isFullscreen ? (
@@ -108,7 +112,7 @@ export default function AppHeader({
               : 'font-medium text-[#6C655B] hover:text-[#2D2A26] border border-transparent'
           }`}
         >
-          베라 알람
+          {t.navApp}
         </button>
         <button
           type="button"
@@ -119,7 +123,7 @@ export default function AppHeader({
               : 'font-medium text-[#6C655B] hover:text-[#2D2A26] border border-transparent'
           }`}
         >
-          사용방법
+          {t.navHowto}
         </button>
         <button
           type="button"
@@ -130,7 +134,7 @@ export default function AppHeader({
               : 'font-medium text-[#6C655B] hover:text-[#2D2A26] border border-transparent'
           }`}
         >
-          FAQ
+          {t.navFaq}
         </button>
       </nav>
     </header>

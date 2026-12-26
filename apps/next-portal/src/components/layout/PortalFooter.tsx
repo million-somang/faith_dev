@@ -2,6 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { getLocaleFromPathname, localizePath } from '@/i18n/config';
+import { DICTIONARIES, GLOBAL_GAME_COPY, GLOBAL_TOOL_COPY } from '@/i18n/dictionaries';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -9,6 +12,8 @@ interface BeforeInstallPromptEvent extends Event {
 }
 
 export const PortalFooter: React.FC = () => {
+  const pathname = usePathname() || '/';
+  const locale = getLocaleFromPathname(pathname);
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
   const [isInstalling, setIsInstalling] = useState(false);
@@ -103,6 +108,138 @@ export const PortalFooter: React.FC = () => {
       setIsInstalling(false);
     }
   };
+
+  if (locale === 'en' || locale === 'ja') {
+    const dict = DICTIONARIES[locale];
+    const toolCopy = GLOBAL_TOOL_COPY[locale];
+    const gameCopy = GLOBAL_GAME_COPY[locale];
+    const footerTools = ['todo-list', 'qr-generator', 'image-resizer', 'ocr', 'json-formatter', 'dday-calc'];
+    const footerGames = ['steel-front', 'sudoku', '2048', 'minesweeper', 'freecell', 'omok'];
+
+    return (
+      <footer className="bg-white border-t border-gray-200 mt-20 py-12">
+        <div className="max-w-6xl mx-auto px-3 sm:px-4">
+          <div className="flex flex-col md:flex-row justify-between gap-8 mb-8">
+            <div>
+              <div className="flex items-center gap-2 mb-3">
+                <img src="/logo-192.png" alt="VERA Logo" className="w-7 h-7 rounded-md object-contain" />
+                <h2 className="text-xl font-black text-gray-900">VERA</h2>
+              </div>
+              <p className="text-sm text-gray-500 max-w-xs leading-relaxed">
+                {dict.footer.tagline}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-6 sm:gap-8">
+              <div>
+                <h4 className="font-bold text-gray-900 mb-3 text-sm">{dict.footer.servicesTitle}</h4>
+                <ul className="space-y-2 text-xs sm:text-sm text-gray-500">
+                  <li>
+                    <Link href={localizePath('/apps', locale)} className="hover:text-blue-600 font-semibold text-indigo-700 transition-colors">
+                      {dict.nav.apps}
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href={localizePath('/guides', locale)} className="hover:text-blue-600 font-semibold text-slate-800 transition-colors">
+                      {dict.nav.guides}
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href={localizePath('/lifestyle', locale)} className="hover:text-blue-600 transition-colors">
+                      {dict.nav.tools}
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href={localizePath('/game', locale)} className="hover:text-blue-600 transition-colors">
+                      {dict.nav.games}
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+
+              <div>
+                <h4 className="font-bold text-gray-900 mb-3 text-sm">{dict.footer.toolsTitle}</h4>
+                <ul className="space-y-2 text-xs sm:text-sm text-gray-500">
+                  {footerTools.map((slug) => (
+                    <li key={slug}>
+                      <Link href={localizePath(`/tools/${slug}`, locale)} className="hover:text-blue-600 transition-colors">
+                        {toolCopy[slug]?.name || slug}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div>
+                <h4 className="font-bold text-gray-900 mb-3 text-sm">{dict.footer.gamesTitle}</h4>
+                <ul className="space-y-2 text-xs sm:text-sm text-gray-500">
+                  {footerGames.map((slug) => (
+                    <li key={slug}>
+                      <Link href={localizePath(`/game/${slug}`, locale)} className="hover:text-blue-600 transition-colors">
+                        {gameCopy[slug]?.name || slug}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div>
+                <h4 className="font-bold text-gray-900 mb-3 text-sm">{dict.footer.policiesTitle}</h4>
+                <ul className="space-y-2 text-xs sm:text-sm text-gray-500">
+                  <li>
+                    <Link href={localizePath('/editorial-policy', locale)} className="hover:text-blue-600 font-semibold text-teal-800 transition-colors">
+                      {dict.footer.editorialPolicy}
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href={localizePath('/privacy', locale)} className="font-bold text-gray-700 hover:text-blue-600 transition-colors">
+                      {dict.footer.privacy}
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href={localizePath('/terms', locale)} className="hover:text-blue-600 transition-colors">
+                      {dict.footer.terms}
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href={localizePath('/about', locale)} className="hover:text-blue-600 transition-colors">
+                      {dict.footer.about}
+                    </Link>
+                  </li>
+                  <li>
+                    <Link href={localizePath('/contact', locale)} className="hover:text-blue-600 transition-colors">
+                      {dict.footer.contact}
+                    </Link>
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-8 border-t border-gray-100 flex flex-col sm:flex-row items-center justify-between gap-4">
+            <div className="flex flex-wrap gap-2 sm:gap-3 text-xs text-gray-500">
+              <Link href={localizePath('/editorial-policy', locale)} className="hover:underline text-teal-800 font-medium">{dict.footer.editorialPolicy}</Link>
+              <span>|</span>
+              <Link href={localizePath('/guides', locale)} className="text-gray-700 hover:underline">{dict.nav.guides}</Link>
+              <span>|</span>
+              <Link href={localizePath('/privacy', locale)} className="font-bold text-gray-700 hover:underline">{dict.footer.privacy}</Link>
+              <span>|</span>
+              <Link href={localizePath('/terms', locale)} className="hover:underline">{dict.footer.terms}</Link>
+              <span>|</span>
+              <Link href={localizePath('/about', locale)} className="hover:underline">{dict.footer.about}</Link>
+              <span>|</span>
+              <Link href={localizePath('/contact', locale)} className="hover:underline">{dict.footer.contact}</Link>
+            </div>
+
+            <div className="text-left sm:text-right text-xs text-gray-400 space-y-0.5">
+              <p>{dict.footer.copyright}</p>
+              <p>{dict.footer.supportLine}</p>
+            </div>
+          </div>
+        </div>
+      </footer>
+    );
+  }
 
   return (
     <footer className="bg-white border-t border-gray-200 mt-20 py-12">

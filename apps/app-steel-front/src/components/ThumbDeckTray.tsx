@@ -15,6 +15,7 @@ import type {
   SupportSkillId,
 } from '../types/steelFront';
 import { resolveSteelFrontAssetUrl } from '../utils/steelFrontAssets';
+import { STEEL_FRONT_I18N, resolveMiniAppLocale } from '../i18n';
 
 interface ThumbDeckTrayProps {
   readonly gameState: SteelFrontGameState;
@@ -49,6 +50,8 @@ export function ThumbDeckTray({
   onDeselectPlacedUnit,
   onShowFeedback,
 }: ThumbDeckTrayProps) {
+  const locale = resolveMiniAppLocale();
+  const t = STEEL_FRONT_I18N[locale];
   const dragStartRef = useRef<{
     unitId: AllyUnitId;
     startX: number;
@@ -152,7 +155,7 @@ export function ThumbDeckTray({
             <div className="flex items-center gap-1 shrink-0">
               {selectedUnit.isTemporaryDropPod ? (
                 <span className="text-[10px] font-bold text-indigo-700 px-1.5">
-                  임시 강습병 ({Math.ceil(selectedUnit.remainingLifetimeSec ?? 0)}s)
+                  {t.tempDropLabel(Math.ceil(selectedUnit.remainingLifetimeSec ?? 0))}
                 </span>
               ) : (
                 <>
@@ -169,7 +172,7 @@ export function ThumbDeckTray({
                     }`}
                   >
                     <Wrench className="w-3 h-3 shrink-0" />
-                    <span>{isDamaged ? `수리 (${repairCost}G)` : '최대 HP'}</span>
+                    <span>{isDamaged ? `${t.repairBtn} (${repairCost}G)` : t.fullHpBtn}</span>
                   </button>
 
                   <button
@@ -187,8 +190,8 @@ export function ThumbDeckTray({
                     <ArrowUpCircle className="w-3 h-3 shrink-0" />
                     <span>
                       {upgradeCost !== null
-                        ? `강화 Lv.${selectedUnit.level + 1} (${upgradeCost}G)`
-                        : 'MAX (Lv.5)'}
+                        ? t.upgradeBtn(selectedUnit.level + 1, upgradeCost)
+                        : t.maxLvBtn}
                     </span>
                   </button>
 
@@ -198,14 +201,14 @@ export function ThumbDeckTray({
                     className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-black cursor-pointer"
                   >
                     <Trash2 className="w-3 h-3 shrink-0" />
-                    <span>철거 (+{sellRefund}G)</span>
+                    <span>{t.sellBtn(sellRefund)}</span>
                   </button>
                 </>
               )}
               <button
                 type="button"
                 onClick={onDeselectPlacedUnit}
-                aria-label="유닛 선택 닫기"
+                aria-label={t.closeInspector}
                 className="w-6 h-6 rounded-lg bg-white border border-[#E5DDD0] flex items-center justify-center text-[#7A756D] cursor-pointer"
               >
                 <X className="w-3 h-3" />
@@ -221,13 +224,13 @@ export function ThumbDeckTray({
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 font-mono-num text-[11px] font-black shrink-0"
           >
             <Coins className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-            <span>보유 코인 {gameState.funds}G</span>
+            <span>{t.coinsLabel} {gameState.funds}G</span>
           </div>
 
           <div className="flex items-center gap-1.5 flex-1 min-w-0">
             <span className="inline-flex items-center gap-0.5 text-[10px] font-black text-indigo-700 shrink-0">
               <Zap className="w-3 h-3 shrink-0" />
-              <span className="hidden sm:inline">전술 에너지</span>
+              <span className="hidden sm:inline">{t.energyLabel}</span>
             </span>
             <progress
               className="steel-progress w-full h-2 rounded-full block"
@@ -262,9 +265,7 @@ export function ThumbDeckTray({
                 onClick={() => {
                   if (!canAfford) {
                     onSelectDeployUnit(null);
-                    onShowFeedback(
-                      `코인이 부족합니다. (${def.name} ${def.deployCost}G 필요 · ${deficit}G 부족)`
-                    );
+                    onShowFeedback(t.lowFundsMsg(def.name, def.deployCost, deficit));
                     return;
                   }
                   onSelectDeployUnit(isSelected ? null : unitId);

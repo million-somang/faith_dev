@@ -26,6 +26,10 @@ export default function robots(): MetadataRoute.Robots {
         ],
         allow: [
           '/',
+          '/en',
+          '/en/',
+          '/ja',
+          '/ja/',
           '/apps',
           '/apps/',
           '/apps/alarm',

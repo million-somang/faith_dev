@@ -11,6 +11,7 @@ import { DrivePlayerProvider } from "@/context/DrivePlayerContext";
 import { GlobalMiniPlayerBar } from "@/components/mypage/GlobalMiniPlayerBar";
 import { VeraMascotWidget } from "@/components/mascot/VeraMascotWidget";
 import { PageViewTracker } from "@/components/analytics/PageViewTracker";
+import { LocaleHtmlLangSync } from "@/components/layout/LocaleHtmlLangSync";
 
 const naverSiteVerification = (process.env.NEXT_PUBLIC_NAVER_SITE_VERIFICATION || "").trim();
 
@@ -114,6 +115,7 @@ gtag('config', 'G-J62JHHDLRY');`}
         <AuthProvider>
           <UserPreferenceProvider>
             <DrivePlayerProvider>
+              <LocaleHtmlLangSync />
               <PageViewTracker />
               <PortalNavbar />
               <div className="flex-1 flex flex-col">

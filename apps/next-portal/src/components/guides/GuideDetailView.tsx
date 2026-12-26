@@ -4,10 +4,13 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { GuideArticle } from '@/data/guidesData';
 import { AdSlot } from '@/components/adsense/AdSlot';
+import { localizePath, type SupportedLocale } from '@/i18n/config';
+import { DICTIONARIES } from '@/i18n/dictionaries';
 
 interface GuideDetailViewProps {
   article: GuideArticle;
   relatedArticles: GuideArticle[];
+  locale?: SupportedLocale;
 }
 
 const ADSENSE_SLOT_TOP = process.env.NEXT_PUBLIC_ADSENSE_SLOT_TOP?.trim() || '';
@@ -61,7 +64,13 @@ const CATEGORY_VISUAL_THEME: Record<
   },
 };
 
-export function GuideDetailView({ article, relatedArticles }: GuideDetailViewProps) {
+export function GuideDetailView({
+  article,
+  relatedArticles,
+  locale = 'ko',
+}: GuideDetailViewProps) {
+  const dict = DICTIONARIES[locale];
+  const isKo = locale === 'ko';
   const [copied, setCopied] = useState(false);
   const [activeSection, setActiveSection] = useState<string>('');
   const officialSourceCount = new Set(
@@ -618,12 +627,12 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
     <main className="flex-1 max-w-6xl mx-auto px-3 sm:px-4 py-8 w-full">
       {/* Breadcrumbs */}
       <nav className="flex items-center gap-2 text-xs font-semibold text-slate-400 mb-6 overflow-x-auto whitespace-nowrap">
-        <Link href="/" className="hover:text-slate-700 transition-colors">
-          홈
+        <Link href={localizePath('/', locale)} className="hover:text-slate-700 transition-colors">
+          {dict.guides.homeLabel}
         </Link>
         <i className="fas fa-chevron-right text-[10px]"></i>
-        <Link href="/guides" className="hover:text-slate-700 transition-colors">
-          가이드 & 칼럼
+        <Link href={localizePath('/guides', locale)} className="hover:text-slate-700 transition-colors">
+          {dict.guides.hubTitle}
         </Link>
         <i className="fas fa-chevron-right text-[10px]"></i>
         <span className="text-slate-600">{article.categoryLabel}</span>
@@ -640,18 +649,20 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
               </span>
               <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-xs font-bold border border-emerald-200 shadow-2xs">
                 <i className="fas fa-shield-check text-emerald-600"></i>
-                <span>🛡️ 팩트체크 완료 · {article.factCheckedBy || 'VERA 검증팀'}</span>
+                <span>
+                  {dict.guides.factChecked} · {article.factCheckedBy || dict.guides.editorialTeam}
+                </span>
               </span>
               <span className="text-slate-400 text-xs font-medium">
-                <i className="far fa-calendar-alt mr-1"></i>발행 {article.publishedAt}
+                <i className="far fa-calendar-alt mr-1"></i>{dict.guides.publishedLabel} {article.publishedAt}
               </span>
               {article.updatedAt && (
                 <span className="text-slate-600 text-xs font-medium bg-slate-100 px-2 py-0.5 rounded-md">
-                  <i className="fas fa-history mr-1 text-slate-400"></i>개정 {article.updatedAt}
+                  <i className="fas fa-history mr-1 text-slate-400"></i>{dict.guides.updatedLabel} {article.updatedAt}
                 </span>
               )}
               <span className="text-slate-400 text-xs font-medium">
-                <i className="far fa-clock mr-1"></i>{article.readTime} 소요
+                <i className="far fa-clock mr-1"></i>{article.readTime}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl lg:text-4xl font-black text-slate-900 tracking-tight leading-tight mb-4">
@@ -678,9 +689,9 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
                   )}
                 </div>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  최종 감수: {article.updatedAt || article.publishedAt} · 검증: <span className="text-slate-600 font-medium">{article.factCheckedBy || 'VERA 데이터 검증팀'}</span> ·{' '}
-                  <Link href="/editorial-policy" className="text-teal-700 font-bold hover:underline">
-                    편집 가이드라인 준수
+                  {isKo ? '최종 감수' : dict.guides.updatedLabel}: {article.updatedAt || article.publishedAt} ·{' '}
+                  <Link href={localizePath('/editorial-policy', locale)} className="text-teal-700 font-bold hover:underline">
+                    {dict.footer.editorialPolicy}
                   </Link>
                 </p>
               </div>
@@ -690,10 +701,10 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
               <button
                 onClick={handleCopyLink}
                 className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 font-semibold transition-colors flex items-center gap-1.5"
-                title="링크 복사"
+                title={dict.guides.shareLabel}
               >
                 <i className={`fas ${copied ? 'fa-check text-green-600' : 'fa-link'}`}></i>
-                <span>{copied ? '복사됨' : '공유'}</span>
+                <span>{copied ? dict.guides.copiedLabel : dict.guides.shareLabel}</span>
               </button>
               <button
                 onClick={handleShare}
@@ -714,10 +725,10 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
                     {article.categoryLabel}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-white/90 text-slate-700 text-[11px] font-semibold border border-slate-200">
-                    읽기 {article.readTime}
+                    {dict.guides.readTimeLabel}: {article.readTime}
                   </span>
                   <span className="px-2.5 py-0.5 rounded-full bg-white/90 text-slate-700 text-[11px] font-semibold border border-slate-200">
-                    검증 출처 {officialSourceCount}건
+                    {dict.guides.verifiedSources(officialSourceCount)}
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm font-bold text-slate-800 line-clamp-2 leading-snug">
@@ -725,11 +736,11 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
                 </p>
                 <div className="flex items-center gap-2 text-[11px] text-slate-600">
                   <Link
-                    href="/editorial-policy"
+                    href={localizePath('/editorial-policy', locale)}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-teal-200 text-teal-800 font-bold hover:bg-teal-50 transition-colors"
                   >
                     <i className="fas fa-shield-halved text-teal-600"></i>
-                    <span>VERA 편집·검수 정책 준수</span>
+                    <span>{dict.footer.editorialPolicy}</span>
                   </Link>
                 </div>
               </div>
@@ -813,7 +824,9 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
 
           {/* Tags */}
           <div className="mt-8 pt-6 border-t border-slate-100">
-            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">관련 태그</h4>
+            <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3">
+              {isKo ? '관련 태그' : locale === 'ja' ? 'タグ' : 'Tags'}
+            </h4>
             <div className="flex flex-wrap gap-2">
               {article.tags.map((tag) => (
                 <span
@@ -836,15 +849,15 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
                 <div>
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="text-xs font-bold uppercase tracking-wider text-blue-600">
-                      작성 및 검수 · Editorial Team
+                      {isKo ? '작성 및 검수 · Editorial Team' : dict.guides.editorialTeam}
                     </span>
                     <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100/70 text-emerald-800 border border-emerald-300">
-                      <i className="fas fa-check-circle text-emerald-600"></i> VERA 편집팀
+                      <i className="fas fa-check-circle text-emerald-600"></i> {dict.guides.factChecked}
                     </span>
                   </div>
                   <h3 className="text-lg font-black text-slate-900 mt-0.5">{article.author}</h3>
                   <p className="text-xs font-bold text-slate-600">
-                    {article.authorRole || 'VERA 콘텐츠 편집팀'}
+                    {article.authorRole || dict.guides.editorialTeam}
                   </p>
                 </div>
               </div>
@@ -852,43 +865,62 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
                 <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-600 text-xs font-medium shadow-2xs">
                   <i className="fas fa-shield-check text-emerald-600"></i>
                   <span>
-                    검증: <strong>{article.factCheckedBy || 'VERA 데이터 검증팀'}</strong>
+                    <strong>{article.factCheckedBy || dict.guides.editorialTeam}</strong>
                   </span>
                 </span>
               </div>
             </div>
 
-            <div className="pt-5 space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
-              <div>
-                <h4 className="font-bold text-slate-900 mb-1 flex items-center gap-1.5 text-xs uppercase tracking-wide">
-                  <i className="fas fa-user-check text-blue-600"></i> 전문 분야 및 연구 기여
-                </h4>
-                <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
-                  {getAuthorBio(article.category)}
-                </p>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2">
-                <div className="flex items-center gap-2 font-bold text-slate-900 text-xs">
-                  <i className="fas fa-certificate text-amber-500"></i>
-                  <span>편집국 신뢰성 서약 (Editorial Commitment)</span>
+            {isKo ? (
+              <div className="pt-5 space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
+                <div>
+                  <h4 className="font-bold text-slate-900 mb-1 flex items-center gap-1.5 text-xs uppercase tracking-wide">
+                    <i className="fas fa-user-check text-blue-600"></i> 전문 분야 및 연구 기여
+                  </h4>
+                  <p className="text-slate-600 text-xs sm:text-sm leading-relaxed">
+                    {getAuthorBio(article.category)}
+                  </p>
                 </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  본 아티클은 정확하고 검증된 공공 및 학술 데이터를 기반으로 작성되었으며, 상업적 이해관계나 외부 스폰서십의 왜곡 없이 독립적으로 검수되었습니다. 사실관계 오류 제보 및 정정 요청은{' '}
-                  <Link href="/editorial-policy" className="text-blue-600 font-bold underline">
-                    편집국 팩트체크 정책
+
+                <div className="p-4 rounded-2xl bg-white border border-slate-200/80 shadow-2xs space-y-2">
+                  <div className="flex items-center gap-2 font-bold text-slate-900 text-xs">
+                    <i className="fas fa-certificate text-amber-500"></i>
+                    <span>편집국 신뢰성 서약 (Editorial Commitment)</span>
+                  </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    본 아티클은 정확하고 검증된 공공 및 학술 데이터를 기반으로 작성되었으며, 상업적 이해관계나 외부 스폰서십의 왜곡 없이 독립적으로 검수되었습니다. 사실관계 오류 제보 및 정정 요청은{' '}
+                    <Link href="/editorial-policy" className="text-blue-600 font-bold underline">
+                      편집국 팩트체크 정책
+                    </Link>
+                    에 따라 신속히 반영됩니다.
+                  </p>
+                </div>
+
+                <div className="text-[11px] text-slate-500 pt-1 border-t border-slate-200/60 leading-normal flex items-start gap-1.5">
+                  <i className="fas fa-info-circle text-slate-400 mt-0.5 shrink-0"></i>
+                  <span>
+                    <strong>면책 공지:</strong> 본 콘텐츠는 일반적인 지식 제공을 목적으로 하며, 개별 재정·법률·의료 자문을 대체할 수 없습니다. 중요한 의사결정은 반드시 공인 전문가의 개별 상담을 거치시기 바랍니다.
+                  </span>
+                </div>
+              </div>
+            ) : (
+              <div className="pt-5 space-y-3 text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <p>
+                  {locale === 'ja'
+                    ? '本記事は一次資料・公式仕様をもとに独立して執筆・検証されています。誤りの指摘や修正依頼は '
+                    : 'This guide is independently researched and reviewed against primary references. Corrections may be submitted via our '}
+                  <Link href={localizePath('/editorial-policy', locale)} className="text-blue-600 font-bold underline">
+                    {dict.footer.editorialPolicy}
                   </Link>
-                  에 따라 신속히 반영됩니다.
+                  {locale === 'ja' ? ' に基づき迅速に対応いたします。' : '.'}
+                </p>
+                <p className="text-[11px] text-slate-500 pt-2 border-t border-slate-200/60">
+                  {locale === 'ja'
+                    ? '免責事項：本記事は一般的な情報提供を目的としており、個別の金融・法律・税務助言に代わるものではありません。'
+                    : 'Disclaimer: Content is provided for general educational purposes and does not constitute personalized financial, legal, or tax advice.'}
                 </p>
               </div>
-
-              <div className="text-[11px] text-slate-500 pt-1 border-t border-slate-200/60 leading-normal flex items-start gap-1.5">
-                <i className="fas fa-info-circle text-slate-400 mt-0.5 shrink-0"></i>
-                <span>
-                  <strong>면책 공지:</strong> 본 콘텐츠는 일반적인 지식 제공을 목적으로 하며, 개별 재정·법률·의료 자문을 대체할 수 없습니다. 중요한 의사결정은 반드시 공인 전문가의 개별 상담을 거치시기 바랍니다.
-                </span>
-              </div>
-            </div>
+            )}
           </div>
 
           {/* 기사 하단 배너 */}
@@ -899,11 +931,11 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
           {/* Bottom Navigation */}
           <div className="mt-10 pt-6 border-t border-slate-100 flex items-center justify-between">
             <Link
-              href="/guides"
+              href={localizePath('/guides', locale)}
               className="px-5 py-2.5 rounded-xl border border-slate-200 text-slate-700 font-bold text-xs sm:text-sm hover:bg-slate-50 transition-colors flex items-center gap-2"
             >
               <i className="fas fa-arrow-left"></i>
-              <span>가이드 목록으로</span>
+              <span>{dict.guides.backToList}</span>
             </Link>
             <button
               onClick={() => {
@@ -914,7 +946,7 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
               className="px-4 py-2.5 rounded-xl bg-slate-100 text-slate-600 font-bold text-xs sm:text-sm hover:bg-slate-200 transition-colors flex items-center gap-1.5"
             >
               <i className="fas fa-arrow-up"></i>
-              <span>맨 위로</span>
+              <span>{isKo ? '맨 위로' : locale === 'ja' ? 'トップへ' : 'Top'}</span>
             </button>
           </div>
         </article>
@@ -924,7 +956,7 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
           <div className="bg-white rounded-3xl p-6 border border-slate-200/80 shadow-sm sticky top-20">
             <h3 className="font-black text-slate-900 text-sm mb-4 flex items-center gap-2">
               <i className="fas fa-list-ol text-blue-600"></i>
-              <span>목차</span>
+              <span>{dict.guides.tocTitle}</span>
             </h3>
             <ul className="space-y-2 text-xs">
               {article.tableOfContents.map((item) => {
@@ -951,13 +983,13 @@ export function GuideDetailView({ article, relatedArticles }: GuideDetailViewPro
               <div className="mt-8 pt-6 border-t border-slate-100">
                 <h4 className="font-bold text-slate-900 text-xs mb-3 flex items-center gap-1.5">
                   <i className="fas fa-sparkles text-amber-500"></i>
-                  <span>추천 연관 가이드</span>
+                  <span>{dict.guides.relatedTitle}</span>
                 </h4>
                 <div className="space-y-3">
                   {relatedArticles.map((rel) => (
                     <Link
                       key={rel.slug}
-                      href={`/guides/${rel.slug}`}
+                      href={localizePath(`/guides/${rel.slug}`, locale)}
                       className="block p-2.5 rounded-xl hover:bg-slate-50 transition-colors border border-transparent hover:border-slate-100 group"
                     >
                       <p className="text-xs font-bold text-slate-800 group-hover:text-blue-600 line-clamp-2 leading-snug">

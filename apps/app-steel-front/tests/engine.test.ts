@@ -58,6 +58,7 @@ import {
   getAssetLoadStatus,
   resetAssetCacheForTest,
 } from '../src/utils/steelFrontAssets';
+import { resolveMiniAppLocale } from '../src/i18n';
 
 const DEFAULT_OUTPOST: OutpostUpgrades = {
   wallDurabilityLv: 0,
@@ -1322,4 +1323,15 @@ test('Distinct Weapon Projectiles: all 10 unit projectile kinds, speed hierarchy
       `${enemy.id} speed (${enemy.speedCellsPerSec}) must be slower than old (${oldSpeeds[enemy.id]})`
     );
   }
+});
+
+// ---------------------------------------------------------------------------
+// 12. Mini-App i18n Locale Resolution (?lang=ko|en|ja)
+// ---------------------------------------------------------------------------
+test('Mini-app i18n: resolveMiniAppLocale handles ?lang=en, ?lang=ja, ?lang=ko, and fallback', () => {
+  assert.equal(resolveMiniAppLocale('?lang=en'), 'en');
+  assert.equal(resolveMiniAppLocale('?foo=1&lang=ja'), 'ja');
+  assert.equal(resolveMiniAppLocale('?lang=ko'), 'ko');
+  assert.equal(resolveMiniAppLocale('?lang=fr'), 'ko');
+  assert.equal(resolveMiniAppLocale(''), 'ko');
 });

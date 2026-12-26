@@ -1,5 +1,11 @@
 import { NextResponse } from 'next/server';
 import { GUIDES_DATA } from '@/data/guidesData';
+import {
+    GLOBAL_GAME_SLUGS,
+    GLOBAL_GUIDE_SLUGS,
+    GLOBAL_TOOL_SLUGS,
+} from '@/i18n/contentRegistry';
+import type { NonDefaultLocale } from '@/i18n/config';
 
 const BASE_URL = 'https://veranex.app';
 const DEFAULT_LAST_MOD = '2026-11-24T00:00:00.000Z';
@@ -72,11 +78,70 @@ function buildCoreSitemap(): string {
     return renderUrlSet(entries);
 }
 
+function buildLocaleSitemap(locale: NonDefaultLocale): string {
+    const nowIso = new Date().toISOString();
+    const prefix = `${BASE_URL}/${locale}`;
+    const entries: UrlEntry[] = [
+        { loc: prefix, lastmod: nowIso, changefreq: 'daily', priority: '1.0' },
+        { loc: `${prefix}/apps`, lastmod: nowIso, changefreq: 'weekly', priority: '0.95' },
+        { loc: `${prefix}/apps/alarm`, lastmod: nowIso, changefreq: 'weekly', priority: '0.9' },
+        { loc: `${prefix}/apps/bible`, lastmod: nowIso, changefreq: 'weekly', priority: '0.9' },
+        { loc: `${prefix}/guides`, lastmod: nowIso, changefreq: 'weekly', priority: '1.0' },
+        { loc: `${prefix}/lifestyle`, lastmod: nowIso, changefreq: 'weekly', priority: '0.9' },
+        { loc: `${prefix}/game`, lastmod: nowIso, changefreq: 'weekly', priority: '0.9' },
+        { loc: `${prefix}/about`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.7' },
+        { loc: `${prefix}/editorial-policy`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.7' },
+        { loc: `${prefix}/contact`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.6' },
+        { loc: `${prefix}/privacy`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.6' },
+        { loc: `${prefix}/terms`, lastmod: DEFAULT_LAST_MOD, changefreq: 'monthly', priority: '0.6' },
+    ];
+
+    for (const slug of GLOBAL_GUIDE_SLUGS) {
+        entries.push({
+            loc: `${prefix}/guides/${slug}`,
+            lastmod: '2026-12-26T00:00:00.000Z',
+            changefreq: 'monthly',
+            priority: '0.95',
+        });
+    }
+
+    for (const slug of GLOBAL_TOOL_SLUGS) {
+        entries.push({
+            loc: `${prefix}/tools/${slug}`,
+            lastmod: nowIso,
+            changefreq: 'monthly',
+            priority: '0.85',
+        });
+    }
+
+    for (const slug of GLOBAL_GAME_SLUGS) {
+        entries.push({
+            loc: `${prefix}/game/${slug}`,
+            lastmod: nowIso,
+            changefreq: 'monthly',
+            priority: '0.85',
+        });
+    }
+
+    return renderUrlSet(entries);
+}
+
 export async function GET(_request: Request, { params }: { params: { name: string } }) {
     const name = (params.name || '').trim();
 
     if (name === 'core.xml') {
         return new NextResponse(buildCoreSitemap(), {
+            status: 200,
+            headers: {
+                'Content-Type': 'application/xml; charset=utf-8',
+                'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
+            },
+        });
+    }
+
+    if (name === 'en.xml' || name === 'ja.xml') {
+        const locale: NonDefaultLocale = name === 'en.xml' ? 'en' : 'ja';
+        return new NextResponse(buildLocaleSitemap(locale), {
             status: 200,
             headers: {
                 'Content-Type': 'application/xml; charset=utf-8',

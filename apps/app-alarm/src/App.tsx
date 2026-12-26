@@ -15,19 +15,27 @@ import GuideFaqTab from './components/GuideFaqTab';
 import LegalModal, { type LegalDocType } from './components/LegalModal';
 import SplashScreen from './components/SplashScreen';
 import TimerTab from './components/TimerTab';
-
-const WORKSPACE_MODES: ReadonlyArray<{
-  readonly key: Extract<AlarmTabKey, 'alarm' | 'timer' | 'focus' | 'clock'>;
-  readonly label: string;
-}> = [
-  { key: 'alarm', label: '알람' },
-  { key: 'timer', label: '타이머' },
-  { key: 'focus', label: '뽀모도로' },
-  { key: 'clock', label: '탁상시계' },
-];
+import { ALARM_I18N, applyMiniAppLocaleHtml, resolveMiniAppLocale } from './i18n';
+import { useEffect } from 'react';
 
 export default function App() {
+  const locale = resolveMiniAppLocale();
+  const t = ALARM_I18N[locale];
   const { isPopup, isStandalone, shouldBypassSplash, initialFullscreen } = useViewMode();
+
+  useEffect(() => {
+    applyMiniAppLocaleHtml(locale, t.pageTitle);
+  }, [locale, t.pageTitle]);
+
+  const workspaceModes: ReadonlyArray<{
+    readonly key: Extract<AlarmTabKey, 'alarm' | 'timer' | 'focus' | 'clock'>;
+    readonly label: string;
+  }> = [
+    { key: 'alarm', label: t.modeAlarm },
+    { key: 'timer', label: t.modeTimer },
+    { key: 'focus', label: t.modeFocus },
+    { key: 'clock', label: t.modeClock },
+  ];
   const [showSplash, setShowSplash] = useState<boolean>(() => !shouldBypassSplash);
   const [mainSection, setMainSection] = useState<HeaderSectionTab>('app');
   const [showBgTip, setShowBgTip] = useState<boolean>(false);
@@ -77,7 +85,7 @@ export default function App() {
     }
     if (typeof navigator !== 'undefined' && navigator.clipboard) {
       await navigator.clipboard.writeText(shareUrl).catch(() => {});
-      app.showToast('베라 알람 페이지 링크를 복사했습니다.');
+      app.showToast(t.linkCopied);
     }
   };
 
@@ -97,6 +105,7 @@ export default function App() {
             onChangeSection={handleChangeSection}
             onToggleFullscreen={() => void fullscreen.toggleFullscreen()}
             onShare={() => void handleShare()}
+            locale={locale}
           />
 
           {mainSection === 'app' && (
@@ -104,10 +113,10 @@ export default function App() {
               {/* 4모드 균등 세그먼트 바 (스위스 계측기 분할 보더) */}
               <div
                 role="tablist"
-                aria-label="베라 알람 기능 모드"
+                aria-label={t.appName}
                 className="grid grid-cols-4 border border-[#EBE6DD] rounded-lg bg-white overflow-hidden divide-x divide-[#EBE6DD] mb-2 shrink-0"
               >
-                {WORKSPACE_MODES.map((mode) => {
+                {workspaceModes.map((mode) => {
                   const active = currentWorkspaceMode === mode.key;
                   return (
                     <button
@@ -146,7 +155,7 @@ export default function App() {
                       }`}
                     />
                     <span className="truncate">
-                      {app.audioUnlocked ? '소리 활성됨' : '소리·알림 테스트'}
+                      {app.audioUnlocked ? t.audioActive : t.audioTest}
                     </span>
                   </button>
 
@@ -169,12 +178,12 @@ export default function App() {
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 shrink-0" />
                       )}
                       <span className="truncate">
-                        {app.pushMeta ? '푸시 켜짐' : '웹 푸시 켜기'}
+                        {app.pushMeta ? t.pushOn : t.pushEnable}
                       </span>
                     </button>
                   ) : (
                     <span className="py-1 px-1.5 rounded-md border border-[#EBE6DD] bg-[#FAF8F5] text-[10px] font-medium text-[#6C655B] flex items-center justify-center truncate">
-                      푸시 미지원
+                      {t.pushUnsupported}
                     </span>
                   )}
 
@@ -184,7 +193,7 @@ export default function App() {
                     aria-expanded={showBgTip}
                     className="py-1 px-1.5 rounded-md border border-[#EBE6DD] bg-white text-[10.5px] font-semibold text-[#6C655B] hover:text-[#2D2A26] flex items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer"
                   >
-                    <span className="truncate">백그라운드 안내</span>
+                    <span className="truncate">{t.bgTipBtn}</span>
                     <ChevronDown
                       className={`w-3 h-3 shrink-0 transition-transform ${showBgTip ? 'rotate-180' : ''}`}
                     />
@@ -198,27 +207,21 @@ export default function App() {
                     onClick={() => void app.triggerTestPush()}
                     className="py-1 px-2 rounded-md border border-[#EBE6DD] bg-white text-[10px] font-bold text-[#6C655B] hover:border-indigo-600 hover:text-indigo-600 cursor-pointer shrink-0"
                   >
-                    푸시 테스트
+                    {t.pushTest}
                   </button>
                 )}
               </div>
 
               {showBgTip && (
                 <div className="mb-2 px-3 py-2 rounded-lg bg-white border border-[#EBE6DD] text-[11px] text-[#6C655B] leading-relaxed animate-fade-in shrink-0 space-y-1">
-                  <p>
-                    탭이나 팝업 창을 닫으면 포그라운드 알람음은 울리지 않습니다. 창을 닫아도 알림을 받으려면{' '}
-                    <strong className="text-[#2D2A26]">웹 푸시 켜기</strong> 또는{' '}
-                    <strong className="text-[#2D2A26]">.ics 캘린더 저장</strong>을 이용해 주세요.
-                  </p>
-                  <p className="text-[10.5px] text-indigo-700 font-semibold">
-                    Android Chrome에서 알림 소리가 울리지 않으면 Chrome 사이트 설정 → 알림에서 소리 및 진동을 허용해 주세요.
-                  </p>
+                  <p>{t.bgTipBody}</p>
+                  <p className="text-[10.5px] text-indigo-700 font-semibold">{t.bgTipAndroid}</p>
                 </div>
               )}
 
               {app.showIosPwaBanner && (
                 <div className="mb-2 px-3 py-1.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] font-bold text-amber-800 shrink-0">
-                  iPhone/iPad: 하단 공유 버튼 → &lsquo;홈 화면에 추가&rsquo; 후 열면 잠금화면 알람을 받을 수 있어요.
+                  {t.iosBanner}
                 </div>
               )}
             </>
@@ -320,28 +323,28 @@ export default function App() {
                 onClick={() => setLegalDoc('about')}
                 className="hover:text-[#2D2A26] cursor-pointer"
               >
-                소개
+                {t.footerAbout}
               </button>
               <button
                 type="button"
                 onClick={() => setLegalDoc('privacy')}
                 className="hover:text-[#2D2A26] cursor-pointer"
               >
-                개인정보처리방침
+                {t.footerPrivacy}
               </button>
               <button
                 type="button"
                 onClick={() => setLegalDoc('terms')}
                 className="hover:text-[#2D2A26] cursor-pointer"
               >
-                이용약관
+                {t.footerTerms}
               </button>
               <button
                 type="button"
                 onClick={() => setLegalDoc('contact')}
                 className="hover:text-[#2D2A26] cursor-pointer"
               >
-                문의
+                {t.footerContact}
               </button>
             </div>
           </footer>

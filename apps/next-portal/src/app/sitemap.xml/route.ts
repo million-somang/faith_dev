@@ -43,6 +43,8 @@ export async function GET() {
 
     const entries: Array<{ loc: string; lastmod: string }> = [
         { loc: `${BASE_URL}/sitemaps/core.xml`, lastmod: nowIso },
+        { loc: `${BASE_URL}/sitemaps/en.xml`, lastmod: nowIso },
+        { loc: `${BASE_URL}/sitemaps/ja.xml`, lastmod: nowIso },
     ];
 
     const xml = `<?xml version="1.0" encoding="UTF-8"?>

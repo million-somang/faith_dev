@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Maximize2, Minimize2, Share2, Shield } from 'lucide-react';
+import { STEEL_FRONT_I18N, applyMiniAppLocaleHtml, resolveMiniAppLocale } from '../i18n';
 
 interface HeaderProps {
   readonly modeLabel?: string;
@@ -11,10 +12,17 @@ interface HeaderProps {
  * - 우측: 베라 디펜스 배지 + 공유 버튼 + 전체화면 토글 버튼
  * - 상단 헤더 내 음소거(소리끄기) 및 도움말(i/?) 아이콘 영구 배제
  */
-export function Header({ modeLabel = '스틸 프론트' }: HeaderProps) {
+export function Header({ modeLabel }: HeaderProps) {
+  const locale = resolveMiniAppLocale();
+  const t = STEEL_FRONT_I18N[locale];
+  const resolvedMode = modeLabel ?? t.modeDefault;
   const [logoError, setLogoError] = useState<boolean>(false);
   const [copied, setCopied] = useState<boolean>(false);
   const [isFullscreen, setIsFullscreen] = useState<boolean>(false);
+
+  useEffect(() => {
+    applyMiniAppLocaleHtml(locale, t.pageTitle);
+  }, [locale, t.pageTitle]);
 
   useEffect(() => {
     const handleFsChange = () => {
@@ -29,8 +37,8 @@ export function Header({ modeLabel = '스틸 프론트' }: HeaderProps) {
   const handleShare = useCallback(async () => {
     const shareUrl = 'https://veranex.app/game/steel-front';
     const shareData = {
-      title: '베라 디펜스: 스틸 프론트 | VeraNex',
-      text: '6×8 전술 그리드와 3종 화선 링크 시너지로 크리살리스 웨이브를 막아보세요!',
+      title: t.shareTitle,
+      text: t.shareText,
       url: shareUrl,
     };
 
@@ -66,11 +74,11 @@ export function Header({ modeLabel = '스틸 프론트' }: HeaderProps) {
     <header className="w-full max-w-[450px] md:max-w-3xl lg:max-w-5xl mx-auto mb-1.5 shrink-0 select-none">
       <div className="flex items-center justify-between px-2 py-1.5 sm:px-3 sm:py-2 bg-white rounded-2xl border border-[#EBE6DD] shadow-2xs">
         <a
-          href="https://veranex.app"
+          href={t.portalUrl}
           target="_top"
           rel="noopener noreferrer"
           className="flex items-center gap-1.5 px-2 py-1 rounded-xl bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] transition-colors group"
-          title="VeraNex 포털 홈으로 이동"
+          title="VERA"
         >
           {!logoError ? (
             <img
@@ -98,10 +106,10 @@ export function Header({ modeLabel = '스틸 프론트' }: HeaderProps) {
           <div className="flex items-center gap-1 px-2 py-1 rounded-xl bg-[#F7F4EE] border border-[#EBE6DD]">
             <Shield className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
             <span className="text-[11px] sm:text-xs font-black text-[#2D2A26] tracking-tight">
-              베라 디펜스
+              {t.brandTitle}
             </span>
             <span className="hidden xs:inline-block sm:inline-block text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-indigo-600 text-white">
-              {modeLabel}
+              {resolvedMode}
             </span>
           </div>
 
@@ -110,8 +118,8 @@ export function Header({ modeLabel = '스틸 프론트' }: HeaderProps) {
             onClick={() => {
               void handleShare();
             }}
-            aria-label="게임 링크 공유"
-            title="공유하기"
+            aria-label={t.shareBtn}
+            title={t.shareBtn}
             className="w-8 h-8 rounded-xl bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] flex items-center justify-center text-[#2D2A26] transition-colors cursor-pointer active:scale-95"
           >
             {copied ? (
@@ -126,8 +134,8 @@ export function Header({ modeLabel = '스틸 프론트' }: HeaderProps) {
             onClick={() => {
               void handleToggleFullscreen();
             }}
-            aria-label={isFullscreen ? '전체화면 종료' : '전체화면 전환'}
-            title={isFullscreen ? '전체화면 종료' : '전체화면'}
+            aria-label={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
+            title={isFullscreen ? t.fullscreenExit : t.fullscreenEnter}
             className="w-8 h-8 rounded-xl bg-[#F7F4EE] hover:bg-[#EFEAE1] border border-[#E5DDD0] flex items-center justify-center text-[#2D2A26] transition-colors cursor-pointer active:scale-95"
           >
             {isFullscreen ? (

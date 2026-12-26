@@ -5,7 +5,8 @@ import '@faithportal/mini-app-sdk/src/mini-app.css';
 
 import { useSudoku } from './hooks/useSudoku';
 import { useSudokuSound } from './hooks/useSudokuSound';
-import { getDifficultyLabel, type Difficulty } from './logic/sudoku';
+import { type Difficulty } from './logic/sudoku';
+import { SUDOKU_I18N, applyMiniAppLocaleHtml, resolveMiniAppLocale } from './i18n';
 import { SudokuStatsTab } from './components/SudokuStatsTab';
 import { SudokuGuideTab } from './components/SudokuGuideTab';
 import { SudokuFaqTab } from './components/SudokuFaqTab';
@@ -16,10 +17,19 @@ type ActiveTab = 'game' | 'stats' | 'guide' | 'faq';
 const DIFFICULTIES: Difficulty[] = ['easy', 'medium', 'hard'];
 
 function App() {
+    const locale = resolveMiniAppLocale();
+    const t = SUDOKU_I18N[locale];
+    const diffLabel = (d: Difficulty) =>
+        d === 'easy' ? t.diffEasy : d === 'medium' ? t.diffMedium : t.diffHard;
+
     const { user, isLoading: authLoading } = useAuth();
     const { sendToPortal } = usePortalMessenger();
     const game = useSudoku();
     const sound = useSudokuSound();
+
+    useEffect(() => {
+        applyMiniAppLocaleHtml(locale, t.pageTitle);
+    }, [locale, t.pageTitle]);
 
     // 4초 스플래시 로딩 상태
     const [splashProgress, setSplashProgress] = useState(1);
@@ -144,8 +154,8 @@ function App() {
     const handleShare = async () => {
         sound.playSelect();
         const shareData = {
-            title: '베라 스도쿠 (Vera Sudoku) - 2026 공인 두뇌 퍼즐',
-            text: '수학적으로 완벽한 유일해 보장! 2026 베라 스도쿠에서 당신의 논리력을 시험해보세요.',
+            title: t.shareTitle,
+            text: t.shareText,
             url: window.location.href
         };
         try {
@@ -153,7 +163,7 @@ function App() {
                 await navigator.share(shareData);
             } else {
                 await navigator.clipboard.writeText(window.location.href);
-                alert('스도쿠 게임 링크가 클립보드에 복사되었습니다!');
+                alert(t.linkCopied);
             }
         } catch { }
     };
@@ -169,7 +179,7 @@ function App() {
                         <span className="text-xs font-black text-slate-500 tracking-wider uppercase">VERANEX</span>
                     </div>
                     <span className="text-[11px] font-black text-blue-700 bg-blue-50 border border-blue-200/80 px-3 py-1 rounded-full shadow-2xs">
-                        2026 공인 기준 준수
+                        {t.certifiedBadge}
                     </span>
                 </div>
 
@@ -185,19 +195,19 @@ function App() {
                     </div>
 
                     <h1 className="text-2xl font-black text-slate-900 tracking-tight mb-1">
-                        베라 스도쿠
+                        {t.appName}
                     </h1>
                     <p className="text-xs font-bold text-slate-700 mb-1">
-                        2026 공인 유일해(Unique Solution) 보장 엔진
+                        {t.splashSubtitle}
                     </p>
                     <p className="text-[11px] text-slate-400 mb-5 max-w-xs leading-relaxed">
-                        순수 논리 연역 추론으로 완성하는 프리미엄 두뇌 트레이닝
+                        {t.splashDesc}
                     </p>
 
                     {/* 실시간 1~100% 프로그레스 바 */}
                     <div className="w-full max-w-xs space-y-1.5 mb-2">
                         <div className="flex justify-between items-center text-[10px] font-bold text-slate-500 px-1">
-                            <span>스도쿠 알고리즘 및 보안 초기화</span>
+                            <span>{t.splashInit}</span>
                             <span className="font-black text-blue-600 text-xs tabular-nums">{splashProgress}%</span>
                         </div>
                         <div className="w-full bg-slate-100 border border-slate-200 h-2.5 rounded-full overflow-hidden p-0.5 shadow-inner">
@@ -209,7 +219,7 @@ function App() {
                     </div>
                     <div className="flex items-center justify-center gap-1.5 text-[11px] font-bold text-blue-600">
                         <i className="fas fa-spinner fa-spin text-xs"></i>
-                        <span>퍼즐 보드 매핑 중... ({splashProgress}%)</span>
+                        <span>{t.splashMapping} ({splashProgress}%)</span>
                     </div>
                 </div>
 
@@ -223,16 +233,16 @@ function App() {
                             <div className="text-left min-w-0">
                                 <div className="flex items-center gap-1">
                                     <span className="text-[9px] font-black text-blue-600 uppercase bg-blue-50 px-1.5 py-0.5 rounded border border-blue-100">AD</span>
-                                    <span className="text-xs font-bold text-slate-800 truncate">베라 넥스 두뇌 브레인 챌린지</span>
+                                    <span className="text-xs font-bold text-slate-800 truncate">{t.splashPromoTitle}</span>
                                 </div>
-                                <span className="text-[10px] text-slate-500 truncate block mt-0.5">매일 10분 두뇌 건강 루틴</span>
+                                <span className="text-[10px] text-slate-500 truncate block mt-0.5">{t.splashPromoSub}</span>
                             </div>
                         </div>
                         <button
                             type="button"
                             className="shrink-0 px-2.5 py-1 bg-blue-50 text-blue-700 text-[11px] font-black rounded-lg border border-blue-200 cursor-pointer"
                         >
-                            확인
+                            {t.confirm}
                         </button>
                     </div>
                     <p className="text-[10px] text-slate-400 text-center">
@@ -248,7 +258,7 @@ function App() {
         if (window.opener && window.opener !== window) {
             window.close();
         } else {
-            window.location.href = '/';
+            window.location.href = t.homeUrl;
         }
     };
 
@@ -263,7 +273,7 @@ function App() {
                         <div className="w-6 h-6 rounded-lg bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center text-xs font-black shadow-2xs">
                             <i className="fas fa-cubes"></i>
                         </div>
-                        <span className="text-xs font-black text-slate-900 tracking-tight">베라 스도쿠</span>
+                        <span className="text-xs font-black text-slate-900 tracking-tight">{t.appName}</span>
                         <span className="text-[9px] font-black text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.2 rounded-md">
                             2026 PRO
                         </span>
@@ -274,7 +284,7 @@ function App() {
                             type="button"
                             onClick={sound.toggleMute}
                             className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-xs transition-colors cursor-pointer"
-                            title={sound.isMuted ? '음소거 해제' : '음소거'}
+                            title={sound.isMuted ? t.unmute : t.mute}
                         >
                             <i className={`fas ${sound.isMuted ? 'fa-volume-xmark text-rose-500' : 'fa-volume-high text-blue-600'}`}></i>
                         </button>
@@ -282,7 +292,7 @@ function App() {
                             type="button"
                             onClick={handleShare}
                             className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-xs transition-colors cursor-pointer"
-                            title="공유하기"
+                            title={t.share}
                         >
                             <i className="fas fa-share-nodes"></i>
                         </button>
@@ -290,7 +300,7 @@ function App() {
                             type="button"
                             onClick={handleClose}
                             className="w-7 h-7 rounded-lg bg-slate-100 hover:bg-rose-50 hover:text-rose-600 text-slate-500 flex items-center justify-center text-xs transition-colors cursor-pointer"
-                            title="닫기"
+                            title={t.close}
                         >
                             <i className="fas fa-times"></i>
                         </button>
@@ -300,10 +310,10 @@ function App() {
                 {/* 2. 탭 네비게이션 (34px): [대국] [통계] [공략] [FAQ] */}
                 <nav className="h-8.5 px-3 bg-white border-b border-slate-200/80 flex items-center gap-1 shrink-0">
                     {[
-                        { id: 'game', label: '스도쿠 대국', icon: 'fa-gamepad' },
-                        { id: 'stats', label: '플레이 통계', icon: 'fa-chart-pie' },
-                        { id: 'guide', label: '공략 가이드', icon: 'fa-book-open' },
-                        { id: 'faq', label: 'FAQ', icon: 'fa-circle-question' }
+                        { id: 'game', label: t.tabGame, icon: 'fa-gamepad' },
+                        { id: 'stats', label: t.tabStats, icon: 'fa-chart-pie' },
+                        { id: 'guide', label: t.tabGuide, icon: 'fa-book-open' },
+                        { id: 'faq', label: t.tabFaq, icon: 'fa-circle-question' }
                     ].map(tab => {
                         const isActive = activeTab === tab.id;
                         return (
@@ -355,7 +365,7 @@ function App() {
                                                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                                             }`}
                                         >
-                                            {getDifficultyLabel(d)}
+                                            {diffLabel(d)}
                                         </button>
                                     );
                                 })}
@@ -385,7 +395,7 @@ function App() {
                                         game.togglePause();
                                     }}
                                     className="w-6 h-6 rounded-md bg-slate-100 hover:bg-slate-200 text-slate-600 flex items-center justify-center text-[10px] cursor-pointer"
-                                    title={game.isPaused ? '계속하기' : '일시정지'}
+                                    title={game.isPaused ? t.resume : t.pause}
                                 >
                                     <i className={`fas ${game.isPaused ? 'fa-play text-emerald-600' : 'fa-pause'}`}></i>
                                 </button>
@@ -476,8 +486,8 @@ function App() {
                                     <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl shadow-xs">
                                         <i className="fas fa-pause"></i>
                                     </div>
-                                    <h3 className="text-base font-black text-slate-900">대국 일시정지</h3>
-                                    <p className="text-xs text-slate-500">타이머가 멈춘 상태입니다.</p>
+                                    <h3 className="text-base font-black text-slate-900">{t.pausedTitle}</h3>
+                                    <p className="text-xs text-slate-500">{t.pausedDesc}</p>
                                     <button
                                         onClick={() => {
                                             sound.playSelect();
@@ -485,7 +495,7 @@ function App() {
                                         }}
                                         className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition-colors cursor-pointer shadow-xs"
                                     >
-                                        계속하기
+                                        {t.resume}
                                     </button>
                                 </div>
                             )}
@@ -499,12 +509,12 @@ function App() {
                                     <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 flex items-center justify-center text-2xl shadow-xs">
                                         <i className="fas fa-trophy"></i>
                                     </div>
-                                    <h3 className="text-lg font-black text-slate-900">스도쿠 완전 정복!</h3>
+                                    <h3 className="text-lg font-black text-slate-900">{t.winTitle}</h3>
                                     <p className="text-xs text-slate-600">
-                                        {getDifficultyLabel(game.difficulty)} 모드 · {formatTime(game.timer)} · 실수 {game.mistakes}회
+                                        {t.winMeta(diffLabel(game.difficulty), formatTime(game.timer), game.mistakes)}
                                     </p>
-                                    {savingScore && <span className="text-[11px] text-blue-600 font-bold animate-pulse">랭킹 점수 기록 중...</span>}
-                                    {!savingScore && user && <span className="text-[11px] text-emerald-600 font-bold">✓ 랭킹 점수 저장 완료</span>}
+                                    {savingScore && <span className="text-[11px] text-blue-600 font-bold animate-pulse">{t.savingScore}</span>}
+                                    {!savingScore && user && <span className="text-[11px] text-emerald-600 font-bold">{t.savedScore}</span>}
 
                                     <div className="flex gap-1.5 pt-1">
                                         {DIFFICULTIES.map(d => (
@@ -517,7 +527,7 @@ function App() {
                                                 }}
                                                 className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-black rounded-lg transition-colors cursor-pointer shadow-xs"
                                             >
-                                                {getDifficultyLabel(d)} 재도전
+                                                {t.retryLabel(diffLabel(d))}
                                             </button>
                                         ))}
                                     </div>
@@ -530,8 +540,8 @@ function App() {
                                     <div className="w-14 h-14 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center text-2xl shadow-xs">
                                         <i className="fas fa-heart-crack"></i>
                                     </div>
-                                    <h3 className="text-lg font-black text-rose-600">대국 종료 (실수 3회)</h3>
-                                    <p className="text-xs text-slate-500">지정된 3회의 실수 허용치를 모두 소진하였습니다.</p>
+                                    <h3 className="text-lg font-black text-rose-600">{t.overTitle}</h3>
+                                    <p className="text-xs text-slate-500">{t.overDesc}</p>
                                     <div className="flex gap-1.5 pt-1">
                                         {DIFFICULTIES.map(d => (
                                             <button
@@ -542,7 +552,7 @@ function App() {
                                                 }}
                                                 className="px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-black rounded-lg transition-colors cursor-pointer"
                                             >
-                                                {getDifficultyLabel(d)} 다시하기
+                                                {t.retryLabel(diffLabel(d))}
                                             </button>
                                         ))}
                                     </div>
@@ -566,7 +576,7 @@ function App() {
                                 }`}
                             >
                                 <i className="fas fa-pencil text-[11px]"></i>
-                                <span>메모 {game.isPencilMode ? 'ON' : 'OFF'}</span>
+                                <span>{t.notes} {game.isPencilMode ? 'ON' : 'OFF'}</span>
                             </button>
 
                             {/* 2. 되돌리기 (Undo) */}
@@ -580,7 +590,7 @@ function App() {
                                 className="h-8 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center gap-1 cursor-pointer transition-colors"
                             >
                                 <i className="fas fa-rotate-left text-[11px]"></i>
-                                <span>되돌리기</span>
+                                <span>{t.undo}</span>
                             </button>
 
                             {/* 3. 지우기 */}
@@ -594,7 +604,7 @@ function App() {
                                 className="h-8 rounded-lg text-xs font-bold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center gap-1 cursor-pointer transition-colors"
                             >
                                 <i className="fas fa-eraser text-[11px]"></i>
-                                <span>지우기</span>
+                                <span>{t.erase}</span>
                             </button>
 
                             {/* 4. 힌트 */}
@@ -608,7 +618,7 @@ function App() {
                                 className="h-8 rounded-lg text-xs font-bold bg-amber-50 border border-amber-200 text-amber-700 hover:bg-amber-100 disabled:opacity-40 flex items-center justify-center gap-1 cursor-pointer transition-colors"
                             >
                                 <i className="fas fa-lightbulb text-[11px]"></i>
-                                <span>힌트 ({game.hintsRemaining})</span>
+                                <span>{t.hint} ({game.hintsRemaining})</span>
                             </button>
                         </div>
 
@@ -641,7 +651,7 @@ function App() {
 
                         {/* Zone 5: 진행률 인디케이터 (18px) */}
                         <div className="flex items-center gap-2 px-1 text-[10px] text-slate-500 font-bold shrink-0">
-                            <span>대국 진행도</span>
+                            <span>{t.progress}</span>
                             <div className="flex-1 bg-slate-200 h-1.5 rounded-full overflow-hidden">
                                 <div
                                     className="bg-blue-600 h-full rounded-full transition-all duration-300"
@@ -657,7 +667,7 @@ function App() {
                 <footer className="h-8 px-3 bg-white border-t border-slate-200/80 flex items-center justify-between text-[9px] text-slate-500 shrink-0">
                     <span className="flex items-center gap-1 font-semibold">
                         <i className="fas fa-shield-halved text-emerald-500 text-[10px]"></i>
-                        <span>공인 표준 엔진 • 100% 로컬 보안</span>
+                        <span>{t.footerSecure}</span>
                     </span>
 
                     <div className="flex items-center gap-2">
@@ -666,7 +676,7 @@ function App() {
                             onClick={() => setPolicyType('about')}
                             className="hover:text-blue-600 transition-colors cursor-pointer"
                         >
-                            소개
+                            {t.footerAbout}
                         </button>
                         <span>•</span>
                         <button
@@ -674,7 +684,7 @@ function App() {
                             onClick={() => setPolicyType('privacy')}
                             className="hover:text-blue-600 transition-colors cursor-pointer"
                         >
-                            개인정보
+                            {t.footerPrivacy}
                         </button>
                         <span>•</span>
                         <button
@@ -682,7 +692,7 @@ function App() {
                             onClick={() => setPolicyType('terms')}
                             className="hover:text-blue-600 transition-colors cursor-pointer"
                         >
-                            약관
+                            {t.footerTerms}
                         </button>
                         <span>•</span>
                         <button
@@ -690,7 +700,7 @@ function App() {
                             onClick={() => setPolicyType('contact')}
                             className="hover:text-blue-600 transition-colors cursor-pointer"
                         >
-                            문의
+                            {t.footerContact}
                         </button>
                     </div>
                 </footer>
