@@ -3,6 +3,7 @@ export interface GameConfig {
     icon: string;
     gradient: string;
     buttonGradient: string;
+    cardImage: string;
     tagline: string;
     description: string;
     controls: { keys: string; desc: string }[];
@@ -17,6 +18,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-chess-knight',
         gradient: 'from-cyan-950 via-slate-900 to-rose-950',
         buttonGradient: 'from-blue-600 via-indigo-600 to-rose-600 hover:from-blue-500 hover:to-rose-500',
+        cardImage: '/images/game/cards/card-janggi.webp',
         tagline: '9×10 정통 한국 장기 & 1일 1외통수 데일리 묘수풀이!',
         description: '설치 없이 웹 브라우저에서 바로 즐기는 프리미엄 한국 장기. 마상상마·상마상마·원앙마·양귀마 4대 정통 상차림, 한국 공식 73.5점 점수제 덤 규정, 3단계 인공지능(AI), 1일 1외통수 묘수풀이, 3분 7×7 미니장기, 특수 스킬 배틀 장기를 제공합니다.',
         controls: [
@@ -35,6 +37,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-baseball-bat-ball',
         gradient: 'from-amber-600 via-orange-600 to-red-600',
         buttonGradient: 'from-amber-600 to-rose-600 hover:from-amber-700 hover:to-rose-700',
+        cardImage: '/images/game/cards/card-baseball.webp',
         tagline: '9이닝 정규 리그! 실시간 다이아몬드 구장에서 펼쳐지는 두뇌 추론 배틀',
         description: '서로 다른 3자리 숫자를 9회말 이닝 종료 전에 추리하는 정통 야구 룰 게임입니다. 나만의 구단을 창단하고 완봉승(3이닝 이내)과 퀄리티 스타트 배지를 획득하여 주간 랭킹 1위에 도전하세요.',
         controls: [
@@ -52,6 +55,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-circle-dot',
         gradient: 'from-amber-800 via-yellow-900 to-stone-950',
         buttonGradient: 'from-amber-600 via-orange-600 to-amber-700 hover:from-amber-500 hover:to-orange-500',
+        cardImage: '/images/game/cards/card-omok.webp',
         tagline: '15×15 정통 바둑판에서 펼쳐지는 3단계 인공지능 오목 대전!',
         description: '웹 브라우저에서 설치 없이 즉시 즐기는 프리미엄 AI 오목 게임입니다. 초급, 중급, 고급(마스터) 3단계 인공지능과 대결하며 실시간 형세 분석과 3D 입체 바둑돌의 손맛을 느껴보세요.',
         controls: [
@@ -69,6 +73,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-gem',
         gradient: 'from-indigo-600 via-purple-600 to-pink-500',
         buttonGradient: 'from-indigo-600 via-purple-600 to-pink-500 hover:from-indigo-700 hover:to-pink-600',
+        cardImage: '/images/game/cards/card-vera-pop.webp',
         tagline: '터질수록 짜릿한 60초 네온 젬 스피드 매치-3 퍼즐!',
         description: '60초 제한 시간 동안 5가지 네온 보석을 스와이프하여 매칭하는 초경량 스피드 퍼즐 게임입니다. 4매칭 라인 레이저와 5매칭 하이퍼 노바 폭탄, 연속 콤보로 발동되는 하이퍼 피버(2배 점수 & 3×3 스플래시)로 폭발적인 고득점에 도전하세요.',
         controls: [
@@ -87,6 +92,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-plane',
         gradient: 'from-sky-600 via-indigo-600 to-blue-700',
         buttonGradient: 'from-sky-500 via-indigo-600 to-blue-600 hover:from-sky-600 hover:to-blue-700',
+        cardImage: '/images/game/cards/card-flight.webp',
         tagline: '1942 스타일 레트로 공중전! 360° 공중제비 롤과 메가 폭탄으로 보스 전함을 격파하세요!',
         description: '오락실 황금기의 전설적인 1942를 오마주한 정통 비행기 슈팅 게임입니다. 360도 공중제비 롤링(1.5초 완전 무적)과 메가 폭탄, 빨간 편대 비행대 격추와 4단계 주무기 업그레이드, 호위기 편대 비행을 무료로 즐기세요.',
         controls: [
@@ -105,6 +111,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-table-cells',
         gradient: 'from-violet-500 to-violet-600',
         buttonGradient: 'from-violet-500 to-violet-600 hover:from-violet-600 hover:to-violet-700',
+        cardImage: '/images/game/cards/card-sudoku.webp',
         tagline: '빈 칸에 숫자를 채워 9×9 퍼즐을 완성하세요!',
         description: '가로·세로 한 줄과 3×3 박스 안에 1부터 9까지의 숫자가 겹치지 않도록 빈 칸을 채우는 두뇌 퍼즐입니다. 논리적으로 칸을 하나씩 좁혀가며 퍼즐을 완성해 보세요.',
         controls: [
@@ -121,6 +128,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-grip',
         gradient: 'from-cyan-500 to-cyan-600',
         buttonGradient: 'from-cyan-500 to-cyan-600 hover:from-cyan-600 hover:to-cyan-700',
+        cardImage: '/images/game/cards/card-2048.webp',
         tagline: '같은 숫자를 합쳐 2048 타일을 만들어보세요!',
         description: '타일을 한 방향으로 밀어 같은 숫자끼리 합치는 중독성 있는 퍼즐 게임입니다. 합칠 때마다 숫자가 두 배로 커지며, 2048 타일을 만들면 성공! 더 높은 점수에 도전하세요.',
         controls: [
@@ -136,6 +144,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-bomb',
         gradient: 'from-red-500 to-red-600',
         buttonGradient: 'from-red-500 to-red-600 hover:from-red-600 hover:to-red-700',
+        cardImage: '/images/game/cards/card-minesweeper.webp',
         tagline: '지뢰를 피해 모든 칸을 최대한 빨리 열어보세요!',
         description: '숫자 힌트를 단서로 지뢰가 없는 칸을 모두 열면 승리하는 고전 게임입니다. 숫자는 주변 8칸에 숨은 지뢰의 개수를 뜻합니다. 지뢰가 의심되는 칸엔 깃발을 꽂아 표시하세요.',
         controls: [
@@ -152,6 +161,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-spade',
         gradient: 'from-emerald-600 to-teal-700',
         buttonGradient: 'from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700',
+        cardImage: '/images/game/cards/card-freecell.webp',
         tagline: '실력과 전략으로 99.9% 이상 풀 수 있는 클래식 카드 솔리테어!',
         description: '윈도우 기본 탑재로 사랑받아 온 추억의 프리셀 솔리테어입니다. 4개의 프리셀(임시 보관소)과 순서대로 쌓는 규칙을 활용해 52장 카드를 홈셀로 수집하세요. #1~#32000번 유명 시드 플레이를 모두 지원합니다.',
         controls: [
@@ -170,6 +180,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-gamepad',
         gradient: 'from-gray-600 to-gray-700',
         buttonGradient: 'from-gray-600 to-gray-700 hover:from-gray-700 hover:to-gray-800',
+        cardImage: '/images/game/cards/card-comboy.webp',
         tagline: '8비트 고전 패미콤/NES 게임을 웹에서 가볍게 즐겨보세요!',
         description: 'Vera Comboy는 브라우저 내부 메모리에서 유저 소장 .nes 파일을 실행하는 하드웨어 구동 엔진만 제공하며, 어떠한 ROM 파일도 서버에 보관하거나 유포하지 않습니다.',
         controls: [
@@ -189,6 +200,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-gamepad',
         gradient: 'from-indigo-600 to-indigo-700',
         buttonGradient: 'from-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800',
+        cardImage: '/images/game/cards/card-sfc.webp',
         tagline: '16비트 슈퍼패미콤/SNES 게임을 웹에서 가볍게 즐겨보세요!',
         description: 'Vera Super Comboy는 브라우저 내부 메모리에서 유저 소장 .sfc/.smc 파일을 실행하는 하드웨어 구동 엔진만 제공하며, 어떠한 ROM 파일도 서버에 보관하거나 유포하지 않습니다.',
         controls: [
@@ -209,6 +221,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-circle-dot',
         gradient: 'from-blue-600 to-indigo-700',
         buttonGradient: 'from-blue-600 to-indigo-700 hover:from-blue-700 hover:to-indigo-800',
+        cardImage: '/images/game/cards/card-billiards.webp',
         tagline: '정통 한국식 4구(Four-Ball)와 국제식 3구(3쿠션) 당구 시뮬레이터!',
         description: '당점(밀어치기·끌어치기·히네리 회전)과 18개 다이아몬드 포인트 시스템, 고스트볼 궤적 가이드, 리얼 페놀 수지 당구공 타격음을 갖춘 정통 캐롬 당구 미니게임입니다. 4단계 AI 상대 또는 2인 교대 대전을 즐기고 명예의 전당 랭킹에 도전하세요!',
         controls: [
@@ -228,6 +241,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-water',
         gradient: 'from-indigo-600 via-blue-600 to-slate-900',
         buttonGradient: 'from-indigo-600 to-blue-700 hover:from-indigo-700 hover:to-blue-800',
+        cardImage: '/images/game/cards/card-submarine.webp',
         tagline: '10×10 모눈종이 좌표 해전 & 살보 연속 공격 잠수함 격침 게임!',
         description: '10x10 해도 위에 숨겨진 적 정예 함대(항공모함·전함·순양함·잠수함·구축함)를 추리하여 격침시키는 전략 보드게임입니다. 적함을 명중시킬 때마다 즉시 연속 사격 보너스를 획득하는 살보(Salvo) 룰과 3×3 소나 정찰 스킬을 활용하여 최소 턴수 제독 랭킹 1위에 도전하세요.',
         controls: [
@@ -246,6 +260,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-van-shuttle',
         gradient: 'from-amber-500 via-orange-500 to-teal-600',
         buttonGradient: 'from-amber-500 via-orange-500 to-teal-600 hover:from-amber-600 hover:to-teal-700',
+        cardImage: '/images/game/cards/card-shuttle.webp',
         tagline: '자율주행 포드 컬러 매칭 배차 퍼즐 & 매일 자정 오늘의 출근길 챌린지!',
         description: '4인승 일반 셔틀, 2칸 8인승 대형 리무진, 0.5슬롯 2인승 마이크로 포드를 격자에서 출차시켜 같은 색 승객을 탑승시키는 2D 탑뷰 배차 퍼즐입니다. 미스터리(?) 게스트, 일방통행 차선, 버튼·게이트 차단기 기믹과 매일 자정 KST 갱신되는 오늘의 출근길 일일 챌린지를 무설치로 즐기세요.',
         controls: [
@@ -264,6 +279,7 @@ export const GAME_CONFIGS: Record<string, GameConfig> = {
         icon: 'fas fa-shield-halved',
         gradient: 'from-indigo-600 via-blue-600 to-sky-600',
         buttonGradient: 'from-indigo-600 via-blue-600 to-sky-600 hover:from-indigo-700 hover:to-sky-700',
+        cardImage: '/images/game/cards/card-steel-front.webp',
         tagline: '6×8 전술 타워 디펜스! 10종 병과·3종 화선 링크·전술 지원으로 크리살리스 10웨이브와 무한 모드를 사수하라',
         description: '밝은 주간 카툰 탑뷰 6×8 전장에서 S-커브·Y-분기 진격로를 방어하는 전략 타워 디펜스입니다. 알파 소대·아이언 팽·파이로 브리처·레일 발키리 등 10종 아군 병과를 인접 배치해 화력 집중·빙결-화염 열충격·전술 대갑 링크 3종 시너지를 연결하고, FX-22 공습·투하 포드·AC-90 건쉽·위성 EMP와 1판 1회 비상 복구로 크리살리스 9종과 W10 3페이즈 보스 오메가 스파이어에 맞서 전선 방어 명예의 전당에 도전하세요.',
         controls: [

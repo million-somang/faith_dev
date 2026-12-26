@@ -54,577 +54,29 @@ const QUICK_HERO_GAMES = [
     { label: '✨ 베라 팝', href: '/game/vera-pop' },
 ];
 
-const thumbClass = 'w-full h-28 block transition-transform duration-500 group-hover:scale-105';
-
-function SudokuThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="sudBg" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#f5f3ff" />
-                    <stop offset="1" stopColor="#ddd6fe" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#sudBg)" />
-            <g transform="translate(106 12)">
-                <rect x="0" y="0" width="108" height="96" rx="10" fill="#ffffff" stroke="#c4b5fd" strokeWidth="2" />
-                <g stroke="#ede9fe" strokeWidth="1.5">
-                    <path d="M36 6V90M72 6V90M6 32H102M6 64H102" />
-                </g>
-                <g fontFamily="inherit" fontWeight="800" fontSize="20" textAnchor="middle">
-                    <text x="18" y="25" fill="#7c3aed">5</text>
-                    <text x="90" y="25" fill="#7c3aed">3</text>
-                    <text x="54" y="57" fill="#7c3aed">8</text>
-                    <text x="18" y="89" fill="#7c3aed">1</text>
-                    <text x="90" y="89" fill="#7c3aed">9</text>
-                    <text x="54" y="25" fill="#c4b5fd">7</text>
-                    <text x="18" y="57" fill="#c4b5fd">2</text>
-                    <text x="90" y="57" fill="#c4b5fd">6</text>
-                    <text x="54" y="89" fill="#c4b5fd">4</text>
-                </g>
-            </g>
-        </svg>
-    );
+interface GameCardBannerProps {
+    src: string;
+    alt: string;
+    eager?: boolean;
 }
 
-function Game2048Thumb() {
+function GameCardBanner({ src, alt, eager = false }: GameCardBannerProps) {
     return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="g2048Bg" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#faf8ef" />
-                    <stop offset="1" stopColor="#f3ebd9" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#g2048Bg)" />
-            <g transform="translate(107 7)">
-                <rect x="-6" y="-6" width="118" height="118" rx="12" fill="#bbada0" />
-                <g fontFamily="inherit" fontWeight="800" textAnchor="middle">
-                    <rect x="0" y="0" width="50" height="50" rx="6" fill="#eee4da" />
-                    <text x="25" y="34" fontSize="24" fill="#776e65">2</text>
-                    <rect x="56" y="0" width="50" height="50" rx="6" fill="#ede0c8" />
-                    <text x="81" y="34" fontSize="24" fill="#776e65">4</text>
-                    <rect x="0" y="56" width="50" height="50" rx="6" fill="#f2b179" />
-                    <text x="25" y="90" fontSize="24" fill="#ffffff">8</text>
-                    <rect x="56" y="56" width="50" height="50" rx="6" fill="#edc22e" />
-                    <text x="81" y="88" fontSize="17" fill="#ffffff">2048</text>
-                </g>
-            </g>
-        </svg>
-    );
-}
-
-const MINE_CELLS = [
-    { c: 0, r: 0, k: 'num', v: '1', col: '#2563eb' },
-    { c: 1, r: 0, k: 'raised' },
-    { c: 2, r: 0, k: 'flag' },
-    { c: 3, r: 0, k: 'raised' },
-    { c: 4, r: 0, k: 'num', v: '2', col: '#16a34a' },
-    { c: 0, r: 1, k: 'raised' },
-    { c: 1, r: 1, k: 'bomb' },
-    { c: 2, r: 1, k: 'num', v: '3', col: '#dc2626' },
-    { c: 3, r: 1, k: 'raised' },
-    { c: 4, r: 1, k: 'num', v: '1', col: '#2563eb' },
-    { c: 0, r: 2, k: 'empty' },
-    { c: 1, r: 2, k: 'raised' },
-    { c: 2, r: 2, k: 'raised' },
-    { c: 3, r: 2, k: 'num', v: '2', col: '#16a34a' },
-    { c: 4, r: 2, k: 'raised' },
-];
-
-function MinesweeperThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="mineBg" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#f1f5f9" />
-                    <stop offset="1" stopColor="#e2e8f0" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#mineBg)" />
-            <g transform="translate(95 21)">
-                {MINE_CELLS.map((cell) => {
-                    const x = cell.c * 26;
-                    const y = cell.r * 26;
-                    if (cell.k === 'raised') {
-                        return (
-                            <g key={`${cell.c}-${cell.r}`}>
-                                <rect x={x} y={y} width="24" height="24" rx="3" fill="#94a3b8" />
-                                <rect x={x} y={y} width="24" height="22" rx="3" fill="#cbd5e1" />
-                            </g>
-                        );
-                    }
-                    if (cell.k === 'flag') {
-                        return (
-                            <g key={`${cell.c}-${cell.r}`}>
-                                <rect x={x} y={y} width="24" height="24" rx="3" fill="#94a3b8" />
-                                <rect x={x} y={y} width="24" height="22" rx="3" fill="#cbd5e1" />
-                                <path d={`M${x + 9} ${y + 5}V${y + 19}`} stroke="#475569" strokeWidth="2" />
-                                <path d={`M${x + 9} ${y + 5}L${x + 18} ${y + 9}L${x + 9} ${y + 12}Z`} fill="#ef4444" />
-                                <rect x={x + 5} y={y + 18} width="13" height="3" rx="1" fill="#475569" />
-                            </g>
-                        );
-                    }
-                    if (cell.k === 'bomb') {
-                        return (
-                            <g key={`${cell.c}-${cell.r}`}>
-                                <rect x={x} y={y} width="24" height="24" rx="3" fill="#fee2e2" stroke="#fecaca" />
-                                <circle cx={x + 12} cy={y + 12} r="7" fill="#1f2937" />
-                                <g stroke="#1f2937" strokeWidth="2" strokeLinecap="round">
-                                    <path d={`M${x + 12} ${y + 2}V${y + 22}M${x + 2} ${y + 12}H${x + 22}M${x + 5} ${y + 5}L${x + 19} ${y + 19}M${x + 19} ${y + 5}L${x + 5} ${y + 19}`} />
-                                </g>
-                                <circle cx={x + 9} cy={y + 9} r="2" fill="#ffffff" />
-                            </g>
-                        );
-                    }
-                    return (
-                        <g key={`${cell.c}-${cell.r}`}>
-                            <rect x={x} y={y} width="24" height="24" rx="3" fill="#f8fafc" stroke="#e2e8f0" />
-                            {cell.k === 'num' && (
-                                <text x={x + 12} y={y + 17} textAnchor="middle" fontFamily="inherit" fontWeight="800" fontSize="14" fill={cell.col}>{cell.v}</text>
-                            )}
-                        </g>
-                    );
-                })}
-            </g>
-        </svg>
-    );
-}
-
-function FreeCellThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="fcBg" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#064e3b" />
-                    <stop offset="50" stopColor="#047857" />
-                    <stop offset="100" stopColor="#0f766e" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#fcBg)" />
-            <g transform="translate(18, 12)" stroke="#10b981" strokeWidth="1.5" strokeDasharray="3,3" fill="none" opacity="0.6">
-                <rect x="0" y="0" width="28" height="38" rx="4" />
-                <rect x="34" y="0" width="28" height="38" rx="4" />
-                <rect x="68" y="0" width="28" height="38" rx="4" />
-                <rect x="102" y="0" width="28" height="38" rx="4" />
-                <rect x="150" y="0" width="28" height="38" rx="4" />
-                <rect x="184" y="0" width="28" height="38" rx="4" />
-                <rect x="218" y="0" width="28" height="38" rx="4" />
-                <rect x="252" y="0" width="28" height="38" rx="4" />
-            </g>
-            <g transform="translate(168, 12)">
-                <rect x="0" y="0" width="28" height="38" rx="4" fill="#ffffff" stroke="#e2e8f0" strokeWidth="1" />
-                <text x="5" y="12" fontSize="9" fontWeight="900" fill="#1e293b" fontFamily="sans-serif">A</text>
-                <text x="14" y="24" fontSize="14" textAnchor="middle" fill="#1e293b">♠</text>
-            </g>
-            <g transform="translate(202, 12)">
-                <rect x="0" y="0" width="28" height="38" rx="4" fill="#ffffff" stroke="#e2e8f0" strokeWidth="1" />
-                <text x="5" y="12" fontSize="9" fontWeight="900" fill="#dc2626" fontFamily="sans-serif">A</text>
-                <text x="14" y="24" fontSize="14" textAnchor="middle" fill="#dc2626">♥</text>
-            </g>
-            <g transform="translate(45, 52)">
-                <rect x="0" y="0" width="34" height="48" rx="4" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-                <text x="5" y="13" fontSize="10" fontWeight="900" fill="#1e293b" fontFamily="sans-serif">K</text>
-                <text x="17" y="30" fontSize="16" textAnchor="middle" fill="#1e293b">♠</text>
-            </g>
-            <g transform="translate(95, 52)">
-                <rect x="0" y="0" width="34" height="48" rx="4" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-                <text x="5" y="13" fontSize="10" fontWeight="900" fill="#dc2626" fontFamily="sans-serif">Q</text>
-                <text x="17" y="30" fontSize="16" textAnchor="middle" fill="#dc2626">♥</text>
-            </g>
-            <g transform="translate(145, 52)">
-                <rect x="0" y="0" width="34" height="48" rx="4" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-                <text x="5" y="13" fontSize="10" fontWeight="900" fill="#1e293b" fontFamily="sans-serif">J</text>
-                <text x="17" y="30" fontSize="16" textAnchor="middle" fill="#1e293b">♣</text>
-            </g>
-            <g transform="translate(195, 52)">
-                <rect x="0" y="0" width="34" height="48" rx="4" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-                <text x="4" y="13" fontSize="10" fontWeight="900" fill="#dc2626" fontFamily="sans-serif">10</text>
-                <text x="17" y="30" fontSize="16" textAnchor="middle" fill="#dc2626">♦</text>
-            </g>
-            <g transform="translate(245, 52)">
-                <rect x="0" y="0" width="34" height="48" rx="4" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-                <text x="5" y="13" fontSize="10" fontWeight="900" fill="#1e293b" fontFamily="sans-serif">9</text>
-                <text x="17" y="30" fontSize="16" textAnchor="middle" fill="#1e293b">♠</text>
-            </g>
-        </svg>
-    );
-}
-
-function JanggiThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="janggiWoodBg" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#faeedb" />
-                    <stop offset="50%" stopColor="#f3e2c6" />
-                    <stop offset="100%" stopColor="#ebd4b3" />
-                </linearGradient>
-                <linearGradient id="thumbPieceWood" x1="0" y1="0" x2="0.3" y2="1">
-                    <stop offset="0%" stopColor="#ffffff" />
-                    <stop offset="40%" stopColor="#fbf7ee" />
-                    <stop offset="100%" stopColor="#e8dcbf" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#janggiWoodBg)" />
-            <g stroke="#3e2415" strokeWidth="1.6" strokeLinecap="round" opacity="0.9">
-                <path d="M10 20H310M10 50H310M10 70H310M10 100H310" />
-                <path d="M40 10V110M90 10V110M140 10V110M180 10V110M230 10V110M280 10V110" />
-                <path d="M40 20L140 100M140 20L40 100" strokeWidth="1.6" />
-                <path d="M180 20L280 100M280 20L180 100" strokeWidth="1.6" />
-            </g>
-            <circle cx="140" cy="50" r="3" fill="#422513" />
-            <circle cx="180" cy="70" r="3" fill="#422513" />
-            <g>
-                <polygon points="76,43 104,43 111,50 111,70 104,77 76,77 69,70 69,50" fill="url(#thumbPieceWood)" stroke="#8f6f46" strokeWidth="1" />
-                <text x="90" y="66" fill="#065f46" fontSize="16" fontWeight="900" textAnchor="middle" fontFamily="serif">楚</text>
-                <polygon points="29,8 51,8 57,14 57,26 51,32 29,32 23,26 23,14" fill="url(#thumbPieceWood)" stroke="#8f6f46" strokeWidth="1" />
-                <text x="40" y="25" fill="#065f46" fontSize="13" fontWeight="900" textAnchor="middle" fontFamily="serif">車</text>
-                <polygon points="129,38 151,38 157,44 157,56 151,62 129,62 123,56 123,44" fill="url(#thumbPieceWood)" stroke="#8f6f46" strokeWidth="1" />
-                <text x="140" y="55" fill="#065f46" fontSize="13" fontWeight="900" textAnchor="middle" fontFamily="serif">包</text>
-            </g>
-            <g>
-                <polygon points="216,43 244,43 251,50 251,70 244,77 216,77 209,70 209,50" fill="url(#thumbPieceWood)" stroke="#8f6f46" strokeWidth="1" />
-                <text x="230" y="66" fill="#991b1b" fontSize="16" fontWeight="900" textAnchor="middle" fontFamily="serif">漢</text>
-                <polygon points="169,58 191,58 197,64 197,76 191,82 169,82 163,76 163,64" fill="url(#thumbPieceWood)" stroke="#8f6f46" strokeWidth="1" />
-                <text x="180" y="75" fill="#991b1b" fontSize="13" fontWeight="900" textAnchor="middle" fontFamily="serif">馬</text>
-                <polygon points="269,88 291,88 297,94 297,106 291,112 269,112 263,106 263,94" fill="url(#thumbPieceWood)" stroke="#8f6f46" strokeWidth="1" />
-                <text x="280" y="105" fill="#991b1b" fontSize="13" fontWeight="900" textAnchor="middle" fontFamily="serif">車</text>
-            </g>
-        </svg>
-    );
-}
-
-function BaseballThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="bbGrass" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#10b981" />
-                    <stop offset="100%" stopColor="#047857" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#bbGrass)" />
-            <polygon points="160,15 250,60 160,105 70,60" fill="#fed7aa" stroke="#ffffff" strokeWidth="2" strokeDasharray="4 3" />
-            <polygon points="160,25 235,60 160,95 85,60" fill="#059669" />
-            <circle cx="160" cy="60" r="14" fill="#ffffff" stroke="#e2e8f0" strokeWidth="1.5" />
-            <path d="M 152 48 Q 157 60 152 72" fill="none" stroke="#ef4444" strokeWidth="1.5" strokeDasharray="2 1.5" />
-            <path d="M 168 48 Q 163 60 168 72" fill="none" stroke="#ef4444" strokeWidth="1.5" strokeDasharray="2 1.5" />
-        </svg>
-    );
-}
-
-function OmokThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="omokWood" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#e8c382" />
-                    <stop offset="100%" stopColor="#c9934e" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#omokWood)" />
-            <g stroke="#784c1f" strokeWidth="1" opacity="0.4">
-                <path d="M0 20H320M0 40H320M0 60H320M0 80H320M0 100H320M40 0V120M80 0V120M120 0V120M160 0V120M200 0V120M240 0V120M280 0V120" />
-            </g>
-            <line x1="60" y1="60" x2="260" y2="60" stroke="#f59e0b" strokeWidth="4" strokeLinecap="round" opacity="0.8" />
-            <circle cx="60" cy="60" r="15" fill="#1f2937" />
-            <circle cx="110" cy="60" r="15" fill="#1f2937" />
-            <circle cx="160" cy="60" r="15" fill="#1f2937" />
-            <circle cx="210" cy="60" r="15" fill="#1f2937" />
-            <circle cx="260" cy="60" r="15" fill="#1f2937" />
-            <circle cx="110" cy="30" r="14" fill="#ffffff" />
-            <circle cx="160" cy="90" r="14" fill="#ffffff" />
-            <circle cx="210" cy="30" r="14" fill="#ffffff" />
-        </svg>
-    );
-}
-
-function FlightThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="flightSky" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#38bdf8" />
-                    <stop offset="100%" stopColor="#0284c7" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#flightSky)" />
-            <g transform="translate(230, 25)">
-                <polygon points="0,0 -8,-10 8,-10" fill="#ef4444" />
-                <polygon points="18,12 10,2 26,2" fill="#ef4444" />
-            </g>
-            <g stroke="#fde047" strokeWidth="2.5" strokeLinecap="round" opacity="0.9">
-                <line x1="154" y1="42" x2="154" y2="12" />
-                <line x1="166" y1="42" x2="166" y2="12" />
-            </g>
-            <g transform="translate(160, 60)">
-                <ellipse cx="0" cy="0" rx="26" ry="6.5" fill="#f1f5f9" stroke="#cbd5e1" strokeWidth="1" />
-                <rect x="-16" y="-12" width="6" height="32" rx="2" fill="#94a3b8" />
-                <rect x="10" y="-12" width="6" height="32" rx="2" fill="#94a3b8" />
-                <rect x="-18" y="16" width="36" height="4" rx="1" fill="#64748b" />
-                <ellipse cx="0" cy="-4" rx="4.5" ry="13" fill="#0284c7" />
-            </g>
-        </svg>
-    );
-}
-
-function VeraPopThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="vpBg" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0" stopColor="#312e81" />
-                    <stop offset="50" stopColor="#4c1d95" />
-                    <stop offset="100" stopColor="#831843" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#vpBg)" />
-            <g opacity="0.15" stroke="#ffffff" strokeWidth="1">
-                <path d="M0 30H320M0 60H320M0 90H320M40 0V120M80 0V120M120 0V120M160 0V120M200 0V120M240 0V120M280 0V120" />
-            </g>
-            <g transform="translate(45, 60)">
-                <rect x="-18" y="-18" width="36" height="36" rx="6" fill="#3b82f6" transform="rotate(45)" />
-                <circle cx="0" cy="0" r="8" fill="#93c5fd" />
-            </g>
-            <g transform="translate(105, 60)">
-                <rect x="-18" y="-18" width="36" height="36" rx="10" fill="#10b981" />
-                <rect x="-8" y="-8" width="16" height="16" rx="4" fill="#a7f3d0" />
-            </g>
-            <g transform="translate(160, 60)">
-                <circle cx="0" cy="0" r="20" fill="#8b5cf6" />
-                <circle cx="0" cy="0" r="10" fill="#ddd6fe" />
-            </g>
-            <g transform="translate(215, 60)">
-                <polygon points="0,-22 20,16 -20,16" fill="#f59e0b" />
-                <circle cx="0" cy="4" r="6" fill="#fef3c7" />
-            </g>
-            <g transform="translate(270, 60)">
-                <rect x="-16" y="-16" width="32" height="32" rx="6" fill="#ef4444" transform="rotate(15)" />
-                <circle cx="0" cy="0" r="7" fill="#fecaca" />
-            </g>
-        </svg>
-    );
-}
-
-function BilliardsThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="bilCloth" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#2563eb" />
-                    <stop offset="55%" stopColor="#1d4ed8" />
-                    <stop offset="100%" stopColor="#1e40af" />
-                </linearGradient>
-                <linearGradient id="bilWood" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%" stopColor="#5c2d16" />
-                    <stop offset="50%" stopColor="#7c3f1d" />
-                    <stop offset="100%" stopColor="#4a220f" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#bilWood)" />
-            <rect x="10" y="10" width="300" height="100" rx="6" fill="#1e3a8a" />
-            <rect x="15" y="15" width="290" height="90" rx="3" fill="url(#bilCloth)" />
-            <g fill="#f8fafc" opacity="0.8">
-                <circle cx="55" cy="5" r="1.5" />
-                <circle cx="107" cy="5" r="1.5" />
-                <circle cx="160" cy="5" r="1.5" />
-                <circle cx="213" cy="5" r="1.5" />
-                <circle cx="265" cy="5" r="1.5" />
-                <circle cx="55" cy="115" r="1.5" />
-                <circle cx="107" cy="115" r="1.5" />
-                <circle cx="160" cy="115" r="1.5" />
-                <circle cx="213" cy="115" r="1.5" />
-                <circle cx="265" cy="115" r="1.5" />
-            </g>
-            <path d="M 85 74 L 168 42 L 245 15 L 305 58 L 222 80" fill="none" stroke="#93c5fd" strokeWidth="1.8" strokeDasharray="4 3" opacity="0.85" />
-            <line x1="18" y1="100" x2="72" y2="79" stroke="#fde68a" strokeWidth="4.5" strokeLinecap="round" />
-            <line x1="18" y1="100" x2="42" y2="91" stroke="#78350f" strokeWidth="5.5" strokeLinecap="round" />
-            <circle cx="72" cy="79" r="2.2" fill="#38bdf8" />
-            <circle cx="85" cy="74" r="12" fill="#ffffff" stroke="#cbd5e1" strokeWidth="1" />
-            <circle cx="81" cy="70" r="3.5" fill="#ffffff" opacity="0.9" />
-            <circle cx="88" cy="76" r="1.8" fill="#ef4444" />
-            <circle cx="180" cy="38" r="12" fill="#ef4444" stroke="#991b1b" strokeWidth="1" />
-            <circle cx="176" cy="34" r="3.5" fill="#fecaca" opacity="0.8" />
-            <circle cx="222" cy="80" r="12" fill="#dc2626" stroke="#7f1d1d" strokeWidth="1" />
-            <circle cx="218" cy="76" r="3.5" fill="#fecaca" opacity="0.8" />
-            <circle cx="255" cy="46" r="12" fill="#facc15" stroke="#ca8a04" strokeWidth="1" />
-            <circle cx="251" cy="42" r="3.5" fill="#fef08a" opacity="0.85" />
-        </svg>
-    );
-}
-
-function SteelFrontThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="sfGrass" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#FAF8F5" />
-                    <stop offset="55%" stopColor="#ECFDF5" />
-                    <stop offset="100%" stopColor="#DCFCE7" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#sfGrass)" />
-            {/* 전술 그리드 보조선 */}
-            <g stroke="#CBD5E1" strokeWidth="1" opacity="0.55">
-                <path d="M40 0V120M80 0V120M120 0V120M160 0V120M200 0V120M240 0V120M280 0V120M0 30H320M0 60H320M0 90H320" />
-            </g>
-            {/* S-커브 주간 전선 도로 */}
-            <path
-                d="M 55 0 L 55 34 Q 55 46 67 46 L 235 46 Q 248 46 248 58 L 248 76 Q 248 88 235 88 L 115 88 Q 102 88 102 100 L 102 110"
-                fill="none"
-                stroke="#E7DFCE"
-                strokeWidth="24"
-                strokeLinecap="round"
-                strokeLinejoin="round"
+        <div className="relative z-0 h-40 sm:h-44 w-full overflow-hidden bg-slate-100">
+            <img
+                src={src}
+                alt={alt}
+                width={960}
+                height={540}
+                loading={eager ? 'eager' : 'lazy'}
+                decoding="async"
+                className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
             />
-            <path
-                d="M 55 0 L 55 34 Q 55 46 67 46 L 235 46 Q 248 46 248 58 L 248 76 Q 248 88 235 88 L 115 88 Q 102 88 102 100 L 102 110"
-                fill="none"
-                stroke="#D6CBB8"
-                strokeWidth="2"
-                strokeDasharray="5 4"
+            <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t from-slate-950/25 via-slate-950/5 to-transparent"
             />
-            {/* 남쪽 방어 방벽 (Wall) */}
-            <rect x="16" y="106" width="288" height="10" rx="4" fill="#4F46E5" stroke="#1E1B18" strokeWidth="2" />
-            <rect x="86" y="104" width="32" height="12" rx="3" fill="#818CF8" stroke="#1E1B18" strokeWidth="2" />
-            {/* 화선 링크 시너지 연결선 */}
-            <line x1="120" y1="68" x2="174" y2="68" stroke="#4F46E5" strokeWidth="2.5" strokeDasharray="4 3" />
-            <line x1="174" y1="68" x2="174" y2="26" stroke="#F59E0B" strokeWidth="2.5" strokeDasharray="4 3" />
-            {/* 아군 유닛 1: 아이언 팽 (인디고 전차 포탑, 카툰 두꺼운 외곽선) */}
-            <g transform="translate(120, 68)">
-                <circle cx="0" cy="0" r="14" fill="#E0E7FF" opacity="0.65" />
-                <rect x="-11" y="-9" width="22" height="18" rx="5" fill="#4F46E5" stroke="#1E1B18" strokeWidth="2.2" />
-                <rect x="-3" y="-15" width="6" height="12" rx="2" fill="#A5B4FC" stroke="#1E1B18" strokeWidth="1.8" />
-                <circle cx="0" cy="0" r="5" fill="#EEF2FF" stroke="#1E1B18" strokeWidth="1.8" />
-            </g>
-            {/* 아군 유닛 2: 이지스 레이더 (스카이 지휘 유닛) */}
-            <g transform="translate(174, 68)">
-                <circle cx="0" cy="0" r="17" fill="none" stroke="#0284C7" strokeWidth="1.4" strokeDasharray="3 2" />
-                <circle cx="0" cy="0" r="10" fill="#0EA5E9" stroke="#1E1B18" strokeWidth="2.2" />
-                <circle cx="0" cy="0" r="4" fill="#E0F2FE" stroke="#1E1B18" strokeWidth="1.6" />
-            </g>
-            {/* 아군 유닛 3: 파이로 브리처 (오렌지 화염 유닛) */}
-            <g transform="translate(174, 26)">
-                <rect x="-10" y="-10" width="20" height="20" rx="6" fill="#F97316" stroke="#1E1B18" strokeWidth="2.2" />
-                <circle cx="0" cy="0" r="4.5" fill="#FEF3C7" stroke="#1E1B18" strokeWidth="1.6" />
-            </g>
-            {/* 레이저 탄환 궤적 */}
-            <line x1="120" y1="53" x2="108" y2="46" stroke="#FACC15" strokeWidth="3" strokeLinecap="round" />
-            <circle cx="108" cy="46" r="4" fill="#FEF08A" stroke="#EA580C" strokeWidth="1.5" />
-            {/* 크리살리스 외계 적군 (카툰 두꺼운 외곽선) */}
-            <g transform="translate(105, 46)">
-                <ellipse cx="0" cy="0" rx="11" ry="8" fill="#8B5CF6" stroke="#1E1B18" strokeWidth="2.2" />
-                <circle cx="4" cy="-3" r="2.2" fill="#FDE047" />
-                <circle cx="4" cy="3" r="2.2" fill="#FDE047" />
-            </g>
-            <g transform="translate(205, 46)">
-                <ellipse cx="0" cy="0" rx="13" ry="10" fill="#10B981" stroke="#1E1B18" strokeWidth="2.2" />
-                <polygon points="-8,-6 -13,-10 -6,-2" fill="#34D399" stroke="#1E1B18" strokeWidth="1.5" />
-                <polygon points="-8,6 -13,10 -6,2" fill="#34D399" stroke="#1E1B18" strokeWidth="1.5" />
-                <circle cx="5" cy="0" r="3" fill="#FCA5A5" stroke="#1E1B18" strokeWidth="1.4" />
-            </g>
-            <g transform="translate(248, 72)">
-                <ellipse cx="0" cy="0" rx="9" ry="9" fill="#E11D48" stroke="#1E1B18" strokeWidth="2.2" />
-                <circle cx="0" cy="3" r="2.4" fill="#FEF08A" />
-            </g>
-        </svg>
-    );
-}
-
-function ShuttleThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="shuttlePlaza" x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#FAF8F5" />
-                    <stop offset="100%" stopColor="#F2EDE4" />
-                </linearGradient>
-            </defs>
-            <rect width="320" height="120" fill="url(#shuttlePlaza)" />
-            {/* 상단 정류장 베이 & 승객 대기열 */}
-            <rect x="24" y="8" width="272" height="24" rx="8" fill="#FFFFFF" stroke="#E5DEC9" strokeWidth="1.2" />
-            <circle cx="42" cy="20" r="6.5" fill="#0891B2" />
-            <circle cx="42" cy="20" r="2.3" fill="#CFFAFE" />
-            <rect x="57" y="13.5" width="13" height="13" rx="3" fill="#7C3AED" transform="rotate(45 63.5 20)" />
-            <polygon points="84,13 91,26 77,26" fill="#059669" />
-            <rect x="99" y="13.5" width="13" height="13" rx="3" fill="#D97706" />
-            <rect x="122" y="12.5" width="16" height="15" rx="5" fill="#EAE4D8" stroke="#C8BFA8" strokeWidth="1" />
-            <text x="130" y="23.5" textAnchor="middle" fontSize="10" fontWeight="900" fill="#5C564D" fontFamily="sans-serif">?</text>
-            {/* 정류장 슬롯 표시 */}
-            <g transform="translate(158, 12)">
-                <rect x="0" y="0" width="28" height="16" rx="4" fill="#F7F4EE" stroke="#D8D0C1" strokeWidth="1" strokeDasharray="2 2" />
-                <rect x="34" y="0" width="28" height="16" rx="4" fill="#F7F4EE" stroke="#D8D0C1" strokeWidth="1" strokeDasharray="2 2" />
-                <rect x="68" y="0" width="28" height="16" rx="4" fill="#F7F4EE" stroke="#D8D0C1" strokeWidth="1" strokeDasharray="2 2" />
-                <rect x="102" y="0" width="28" height="16" rx="4" fill="#F7F4EE" stroke="#D8D0C1" strokeWidth="1" strokeDasharray="2 2" />
-                <rect x="2" y="2" width="24" height="12" rx="3" fill="#CFFAFE" stroke="#0891B2" strokeWidth="1" />
-                <rect x="36" y="2" width="11" height="12" rx="2.5" fill="#D1FAE5" stroke="#059669" strokeWidth="1" />
-            </g>
-            {/* 중앙 광장 그리드 */}
-            <g transform="translate(24, 38)">
-                <rect x="0" y="0" width="272" height="74" rx="10" fill="#EFEAE1" stroke="#DFD7C8" strokeWidth="1.2" />
-                <g stroke="#E2DACB" strokeWidth="1">
-                    <path d="M54 0V74M108 0V74M162 0V74M216 0V74M0 37H272" />
-                </g>
-                {/* 일방통행 & 버튼 타일 */}
-                <path d="M236 18 L250 18 M245 13 L250 18 L245 23" fill="none" stroke="#9C9283" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                <circle cx="135" cy="55" r="9" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.5" />
-                <circle cx="135" cy="55" r="4" fill="#D97706" />
-                {/* 4인승 일반 셔틀 (시안 1x1) */}
-                <rect x="8" y="6" width="38" height="25" rx="7" fill="#0891B2" stroke="#0E7490" strokeWidth="1.5" />
-                <rect x="13" y="10" width="28" height="9" rx="3" fill="#CFFAFE" opacity="0.9" />
-                <circle cx="27" cy="24" r="3.5" fill="#FFFFFF" />
-                {/* 2칸 8인승 대형 리무진 (퍼플 2x1) */}
-                <rect x="62" y="6" width="92" height="25" rx="8" fill="#7C3AED" stroke="#5B21B6" strokeWidth="1.5" />
-                <rect x="68" y="10" width="76" height="9" rx="3" fill="#EDE9FE" opacity="0.9" />
-                <polygon points="108,20 113,24.5 108,29 103,24.5" fill="#FFFFFF" />
-                <path d="M146 18.5 L151 18.5" stroke="#EDE9FE" strokeWidth="2" strokeLinecap="round" />
-                {/* 0.5슬롯 2인승 마이크로 포드 (에메랄드) */}
-                <rect x="172" y="43" width="32" height="25" rx="9" fill="#059669" stroke="#047857" strokeWidth="1.5" />
-                <rect x="177" y="47" width="22" height="8" rx="3" fill="#D1FAE5" opacity="0.95" />
-                <polygon points="188,57 192,64 184,64" fill="#FFFFFF" />
-                {/* 앰버 일반 셔틀 */}
-                <rect x="16" y="43" width="38" height="25" rx="7" fill="#D97706" stroke="#B45309" strokeWidth="1.5" />
-                <rect x="21" y="47" width="28" height="9" rx="3" fill="#FEF3C7" opacity="0.9" />
-                <rect x="32" y="59" width="6" height="6" rx="1" fill="#FFFFFF" />
-            </g>
-        </svg>
-    );
-}
-
-function SubmarineThumb() {
-    return (
-        <svg viewBox="0 0 320 120" preserveAspectRatio="xMidYMid meet" className={thumbClass}>
-            <defs>
-                <linearGradient id="subSea" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0c4a6e" />
-                    <stop offset="60%" stopColor="#0f172a" />
-                    <stop offset="100%" stopColor="#020617" />
-                </linearGradient>
-                <pattern id="subGrid" width="20" height="20" patternUnits="userSpaceOnUse">
-                    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#38bdf8" strokeWidth="0.5" strokeOpacity="0.25" />
-                </pattern>
-            </defs>
-            <rect width="320" height="120" fill="url(#subSea)" />
-            <rect width="320" height="120" fill="url(#subGrid)" />
-            <circle cx="85" cy="65" r="28" fill="none" stroke="#38bdf8" strokeWidth="1" strokeDasharray="3 3" opacity="0.4" />
-            <circle cx="85" cy="65" r="48" fill="none" stroke="#38bdf8" strokeWidth="1" opacity="0.25" />
-            <line x1="85" y1="65" x2="135" y2="35" stroke="#38bdf8" strokeWidth="1.5" strokeOpacity="0.6" />
-            <g transform="translate(145, 55)">
-                <path d="M 0 10 C 20 0, 80 0, 110 8 C 118 10, 122 14, 110 18 C 80 24, 20 24, 0 16 Z" fill="#334155" stroke="#64748b" strokeWidth="1.5" />
-                <rect x="45" y="-6" width="18" height="10" rx="3" fill="#475569" stroke="#64748b" strokeWidth="1" />
-                <line x1="52" y1="-12" x2="52" y2="-6" stroke="#94a3b8" strokeWidth="2" />
-                <circle cx="54" cy="-12" r="2" fill="#38bdf8" />
-                <path d="M -4 6 L 0 12 L -4 18" stroke="#94a3b8" strokeWidth="2.5" strokeLinecap="round" />
-            </g>
-            <g transform="translate(85, 65)">
-                <circle cx="0" cy="0" r="14" fill="none" stroke="#ef4444" strokeWidth="1.8" />
-                <line x1="-18" y1="0" x2="18" y2="0" stroke="#ef4444" strokeWidth="1.8" />
-                <line x1="0" y1="-18" x2="0" y2="18" stroke="#ef4444" strokeWidth="1.8" />
-                <circle cx="0" cy="0" r="3" fill="#f59e0b" />
-                <text x="18" y="-8" fill="#fde047" fontSize="10" fontWeight="900" fontFamily="monospace">B-7 HIT!</text>
-            </g>
-        </svg>
+        </div>
     );
 }
 
@@ -804,7 +256,11 @@ export default function GamePage() {
                                 10W & 무한 방어
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#FAF8F5]"><SteelFrontThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-steel-front.webp"
+                                    alt="베라 디펜스: 스틸 프론트 게임 키아트 일러스트"
+                                    eager
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-indigo-900 mb-1 group-hover:text-indigo-700 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Defense: Steel Front (베라 디펜스)</span>
@@ -843,7 +299,11 @@ export default function GamePage() {
                                 오늘의 출근길
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#FAF8F5]"><ShuttleThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-shuttle.webp"
+                                    alt="베라 셔틀 게임 키아트 일러스트"
+                                    eager
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-amber-900 mb-1 group-hover:text-amber-700 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Shuttle (베라 셔틀)</span>
@@ -874,7 +334,11 @@ export default function GamePage() {
                                 살보 해전 룰
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#0c4a6e]"><SubmarineThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-submarine.webp"
+                                    alt="베라 서브마린 게임 키아트 일러스트"
+                                    eager
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-indigo-900 mb-1 group-hover:text-indigo-600 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Submarine (베라 서브마린)</span>
@@ -912,7 +376,11 @@ export default function GamePage() {
                                 4구 & 3쿠션
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#1d4ed8]"><BilliardsThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-billiards.webp"
+                                    alt="베라 당구 클럽 게임 키아트 일러스트"
+                                    eager
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-blue-800 mb-1 group-hover:text-blue-900 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Billiards (베라 당구 클럽)</span>
@@ -950,7 +418,10 @@ export default function GamePage() {
                                 1942 REMAKE
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#0284c7]"><FlightThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-flight.webp"
+                                    alt="베라 플라이트 게임 키아트 일러스트"
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-sky-800 mb-1 group-hover:text-sky-900 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Flight (베라 플라이트)</span>
@@ -988,7 +459,10 @@ export default function GamePage() {
                                 HOT NEW
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#f4e4cb]"><JanggiThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-janggi.webp"
+                                    alt="베라장기 게임 키아트 일러스트"
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-cyan-800 mb-1 group-hover:text-cyan-900 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Janggi (베라장기)</span>
@@ -1026,7 +500,10 @@ export default function GamePage() {
                                 9 INNINGS
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#047857]"><BaseballThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-baseball.webp"
+                                    alt="베라 숫자야구 게임 키아트 일러스트"
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-red-700 mb-1 group-hover:text-red-800 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Baseball (베라 숫자야구)</span>
@@ -1064,7 +541,10 @@ export default function GamePage() {
                                 NEW AI
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#dfb170]"><OmokThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-omok.webp"
+                                    alt="베라오목 게임 키아트 일러스트"
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-amber-700 mb-1 group-hover:text-amber-800 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Omok (베라오목)</span>
@@ -1102,7 +582,10 @@ export default function GamePage() {
                                 60s FEVER
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#312e81]"><VeraPopThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-vera-pop.webp"
+                                    alt="베라 팝 게임 키아트 일러스트"
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-indigo-700 mb-1 group-hover:text-indigo-800 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Pop (베라 팝)</span>
@@ -1140,7 +623,10 @@ export default function GamePage() {
                                 CLASSIC
                             </div>
                             <div>
-                                <div className="overflow-hidden bg-[#064e3b]"><FreeCellThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-freecell.webp"
+                                    alt="클래식 프리셀 게임 키아트 일러스트"
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-emerald-700 mb-1 group-hover:text-emerald-800 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">클래식 프리셀 (FreeCell)</span>
@@ -1175,7 +661,10 @@ export default function GamePage() {
                             className="bg-white border text-left border-slate-200 rounded-2xl overflow-hidden hover:border-violet-300 hover:shadow-lg transition-all group cursor-pointer flex flex-col justify-between"
                         >
                             <div>
-                                <div className="overflow-hidden bg-[#ddd6fe]"><SudokuThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-sudoku.webp"
+                                    alt="스도쿠 게임 키아트 일러스트"
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-extrabold text-base sm:text-xl text-violet-700 mb-1 group-hover:text-violet-800 transition-colors whitespace-nowrap truncate">스도쿠</h3>
                                     <p className="text-slate-500 text-xs leading-relaxed">빈 칸에 숫자를 채워 9×9 퍼즐을 완성하세요!</p>
@@ -1207,7 +696,10 @@ export default function GamePage() {
                             className="bg-white border text-left border-slate-200 rounded-2xl overflow-hidden hover:border-cyan-300 hover:shadow-lg transition-all group cursor-pointer flex flex-col justify-between"
                         >
                             <div>
-                                <div className="overflow-hidden bg-[#f3ebd9]"><Game2048Thumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-2048.webp"
+                                    alt="2048 챌린지 게임 키아트 일러스트"
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-extrabold text-base sm:text-xl text-cyan-700 mb-1 group-hover:text-cyan-800 transition-colors whitespace-nowrap truncate">2048 챌린지</h3>
                                     <p className="text-slate-500 text-xs leading-relaxed">같은 숫자를 합쳐 2048 타일을 만들어보세요!</p>
@@ -1239,7 +731,10 @@ export default function GamePage() {
                             className="bg-white border text-left border-slate-200 rounded-2xl overflow-hidden hover:border-red-300 hover:shadow-lg transition-all group cursor-pointer flex flex-col justify-between"
                         >
                             <div>
-                                <div className="overflow-hidden bg-[#e2e8f0]"><MinesweeperThumb /></div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-minesweeper.webp"
+                                    alt="스피드 지뢰찾기 게임 키아트 일러스트"
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-extrabold text-base sm:text-xl text-red-600 mb-1 group-hover:text-red-700 transition-colors whitespace-nowrap truncate">스피드 지뢰찾기</h3>
                                     <p className="text-slate-500 text-xs leading-relaxed">지뢰를 피해 모든 칸을 최대한 빨리 열어보세요!</p>
@@ -1272,9 +767,11 @@ export default function GamePage() {
                             className="bg-white border text-left border-slate-200 rounded-2xl overflow-hidden hover:border-slate-400 hover:shadow-lg transition-all group cursor-pointer flex flex-col justify-between"
                         >
                             <div>
-                                <div className="h-28 bg-gradient-to-r from-gray-700 to-gray-800 flex items-center justify-center text-white text-3xl transition-transform duration-500 group-hover:scale-105">
-                                    <i className="fas fa-gamepad mr-2"></i> Vera Comboy
-                                </div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-comboy.webp"
+                                    alt="베라 컴보이 아케이드 에뮬레이터 키아트 일러스트"
+                                    eager
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-extrabold text-base sm:text-xl text-slate-700 mb-1 group-hover:text-slate-800 transition-colors whitespace-nowrap truncate">베라 컴보이 아케이드</h3>
                                     <p className="text-slate-500 text-xs leading-relaxed">추억의 8비트 패미콤 게임 에뮬레이터. 개인 소장 ROM 파일을 로드해 플레이해 보세요.</p>
@@ -1305,9 +802,11 @@ export default function GamePage() {
                             className="bg-white border text-left border-slate-200 rounded-2xl overflow-hidden hover:border-slate-400 hover:shadow-lg transition-all group cursor-pointer flex flex-col justify-between"
                         >
                             <div>
-                                <div className="h-28 bg-gradient-to-r from-indigo-600 to-indigo-700 flex items-center justify-center text-white text-3xl transition-transform duration-500 group-hover:scale-105">
-                                    <i className="fas fa-gamepad mr-2"></i> Super Comboy
-                                </div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-sfc.webp"
+                                    alt="베라 슈퍼컴보이 에뮬레이터 키아트 일러스트"
+                                    eager
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-extrabold text-base sm:text-xl text-indigo-600 mb-1 group-hover:text-indigo-700 transition-colors whitespace-nowrap truncate">베라 슈퍼컴보이</h3>
                                     <p className="text-slate-500 text-xs leading-relaxed">추억의 16비트 슈퍼패미콤 게임 에뮬레이터. 개인 소장 SNES ROM을 로드해 플레이해 보세요.</p>
@@ -1343,9 +842,11 @@ export default function GamePage() {
                                 ONLINE RPG
                             </div>
                             <div>
-                                <div className="h-28 bg-[#312e81] flex items-center justify-center text-white text-3xl">
-                                    <i className="fas fa-dungeon text-indigo-300"></i>
-                                </div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-ffrpg.webp"
+                                    alt="베라 판타지 RPG 온라인 게임 키아트 일러스트"
+                                    eager
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-indigo-700 mb-1 group-hover:text-indigo-800 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Fantasy RPG (베라 판타지)</span>
@@ -1373,9 +874,11 @@ export default function GamePage() {
                                 LIVE 1:1
                             </div>
                             <div>
-                                <div className="h-28 bg-[#1e3a8a] flex items-center justify-center text-white text-3xl">
-                                    <i className="fas fa-chess-board text-blue-300"></i>
-                                </div>
+                                <GameCardBanner
+                                    src="/images/game/cards/card-omok-pvp.webp"
+                                    alt="베라오목 온라인 1:1 대전 키아트 일러스트"
+                                    eager
+                                />
                                 <div className="p-4 sm:p-5 pb-2">
                                     <h3 className="font-black text-base sm:text-xl text-blue-700 mb-1 group-hover:text-blue-800 transition-colors flex items-center justify-between sm:justify-start gap-1.5 sm:gap-2 min-w-0">
                                         <span className="truncate whitespace-nowrap">Vera Omok Online (베라오목 온라인)</span>

@@ -106,8 +106,24 @@ export default function GameInfoClient({ slug }: GameInfoClientProps) {
                 {/* 왼쪽: 히어로 카드 + 게임 시작(팝업) + AEO 가이드 + 조작법 + FAQ */}
                 <div className="lg:col-span-2 flex flex-col gap-5 sm:gap-6 min-w-0">
                     {/* 🎮 히어로 정보 카드 */}
-                    <div className="bg-white rounded-3xl shadow-sm border border-slate-200 p-5 sm:p-8 relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-44 h-44 bg-slate-500/5 rounded-full -translate-y-1/3 translate-x-1/4 pointer-events-none"></div>
+                    <div className="bg-white rounded-3xl shadow-sm border border-slate-200 relative overflow-hidden">
+                        <div className="relative w-full overflow-hidden bg-slate-100">
+                            <img
+                                src={config.cardImage}
+                                alt={`${config.label} 게임 키아트 배너`}
+                                width={960}
+                                height={540}
+                                loading="eager"
+                                decoding="async"
+                                className="h-44 sm:h-56 md:h-64 w-full object-cover object-center"
+                            />
+                            <div
+                                aria-hidden="true"
+                                className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-slate-950/30 via-slate-950/5 to-transparent"
+                            />
+                        </div>
+                        <div className="p-5 sm:p-8 relative overflow-hidden">
+                            <div className="absolute top-0 right-0 w-44 h-44 bg-slate-500/5 rounded-full -translate-y-1/3 translate-x-1/4 pointer-events-none"></div>
                         <div className="relative flex items-center sm:items-start gap-3 sm:gap-4 mb-4 sm:mb-5 min-w-0">
                             <div
                                 style={getFallbackInlineStyle(slug)}
@@ -148,6 +164,7 @@ export default function GameInfoClient({ slug }: GameInfoClientProps) {
                                 <i className="fas fa-info-circle text-indigo-500 shrink-0"></i>
                                 <span className="truncate sm:whitespace-normal">게임 시작을 누르면 새 팝업 창에서 게임이 열립니다. (팝업 차단을 해제해 주세요)</span>
                             </p>
+                        </div>
                         </div>
                     </div>
 
