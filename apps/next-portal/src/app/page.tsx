@@ -8,6 +8,7 @@ import { GuidesShowcase } from '@/components/homepage/GuidesShowcase';
 import { SecondaryServicesStrip } from '@/components/homepage/SecondaryServicesStrip';
 import { WeatherWidget } from '@/components/homepage/WeatherWidget';
 import { GUIDES_DATA } from '@/data/guidesData';
+import { getHreflangAlternates } from '@/i18n/config';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -39,6 +40,7 @@ export const metadata: Metadata = {
   ],
   alternates: {
     canonical: 'https://veranex.app',
+    languages: getHreflangAlternates('/'),
   },
   openGraph: {
     title: 'VERA (베라) - 스마트 생활·금융 도구 · 무료 미니게임 · 지식 가이드',

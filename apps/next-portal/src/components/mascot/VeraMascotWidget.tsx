@@ -60,8 +60,14 @@ export const VeraMascotWidget: React.FC = () => {
         };
     }, [isOpen]);
 
+    const isNonKoreanLocaleRoute =
+        pathname === '/en' ||
+        pathname.startsWith('/en/') ||
+        pathname === '/ja' ||
+        pathname.startsWith('/ja/');
+
     const mascotVisible = config.mascot?.visible !== false;
-    if (!mascotVisible) {
+    if (!mascotVisible || isNonKoreanLocaleRoute) {
         return null;
     }
 
