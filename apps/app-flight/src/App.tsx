@@ -11,6 +11,7 @@ import { GameOverModal } from './components/GameOverModal';
 import { HowToModal } from './components/HowToModal';
 import { BannerSlot } from './components/BannerSlot';
 import { GameEngineState, FlightSaveState } from './engine/types';
+import { sound, resolveFlightBgmTrack } from './utils/sound';
 
 export default function App() {
   const { user } = useAuth();
@@ -187,6 +188,38 @@ export default function App() {
   // 스플래시 로딩 완료 콜백 (참조 고정으로 타이머 초기화 방지)
   const handleSplashFinish = useCallback(() => {
     setIsLoading(false);
+  }, []);
+
+  // 스플래시 종료 시 BGM 3트랙 프리로드
+  useEffect(() => {
+    if (!isLoading) {
+      sound.preloadBgmTracks();
+    }
+  }, [isLoading]);
+
+  // 게임 상태 기반 BGM 자동 동기화
+  useEffect(() => {
+    const track = resolveFlightBgmTrack({
+      isLoading,
+      status: engineState?.status ?? 'ready',
+      bossActive: Boolean(engineState?.bossActive),
+      bossWarningTimer: engineState?.bossWarningTimer ?? 0,
+      bossDefeatTimer: engineState?.bossDefeatTimer ?? 0,
+    });
+    sound.setBgmTrack(track);
+  }, [
+    isLoading,
+    engineState?.status,
+    engineState?.bossActive,
+    engineState?.bossWarningTimer,
+    engineState?.bossDefeatTimer,
+  ]);
+
+  // 앱 언마운트 시 BGM 풀 및 리스너 정리
+  useEffect(() => {
+    return () => {
+      sound.disposeBgm();
+    };
   }, []);
 
   return (

@@ -18,7 +18,7 @@ import {
   CANVAS_HEIGHT,
 } from '../engine/gameLoop';
 import { DifficultyRank } from '../engine/types';
-import { sound } from '../utils/sound';
+import { sound, resolveFlightBgmTrack } from '../utils/sound';
 import {
   isFullscreenSupported,
   isBrowserFullscreen,
@@ -311,6 +311,8 @@ export const FlightCanvas: React.FC<FlightCanvasProps> = ({
     return subscribeFullscreenChange(setIsBrowserFs);
   }, []);
 
+  useEffect(() => sound.subscribeMute(setIsMuted), []);
+
   const handleUpgrade = useCallback(
     (option: UpgradeOptionId) => {
       if (applyPlayerUpgrade(stateRef.current, option)) {
@@ -338,6 +340,7 @@ export const FlightCanvas: React.FC<FlightCanvasProps> = ({
   const handleLaunchNextStage = useCallback(() => {
     setStageSavedNotice(false);
     proceedFromHangar(stateRef.current);
+    sound.setBgmTrack('normal', { resetTime: true });
     syncHudFromEngine();
   }, [syncHudFromEngine]);
 
@@ -389,6 +392,7 @@ export const FlightCanvas: React.FC<FlightCanvasProps> = ({
     stateRef.current.gameSpeed = activeSpeed;
     stateRef.current.player.highScore = Math.max(stateRef.current.player.highScore, highScore);
     stateRef.current.status = 'playing';
+    sound.setBgmTrack('normal', { resetTime: true });
     triggerGestureHint();
     void enterBrowserFullscreen(stageRef.current || document.documentElement);
     syncHudFromEngine();
@@ -405,6 +409,7 @@ export const FlightCanvas: React.FC<FlightCanvasProps> = ({
     stateRef.current.gameSpeed = activeSpeed;
     stateRef.current.player.highScore = Math.max(stateRef.current.player.highScore, highScore);
     restoreFromSaveState(stateRef.current, savedState);
+    sound.setBgmTrack('normal', { resetTime: true });
     triggerGestureHint();
     void enterBrowserFullscreen(stageRef.current || document.documentElement);
     syncHudFromEngine();
@@ -414,6 +419,7 @@ export const FlightCanvas: React.FC<FlightCanvasProps> = ({
     if (stateRef.current.status !== 'playing') return;
     resetActiveControls();
     stateRef.current.status = 'paused';
+    sound.setBgmTrack(null);
     setIsMuted(sound.isMuted());
     syncHudFromEngine();
   }, [resetActiveControls, syncHudFromEngine]);
@@ -422,6 +428,14 @@ export const FlightCanvas: React.FC<FlightCanvasProps> = ({
     if (stateRef.current.status !== 'paused') return;
     resetActiveControls();
     stateRef.current.status = 'playing';
+    sound.setBgmTrack(
+      resolveFlightBgmTrack({
+        status: 'playing',
+        bossActive: stateRef.current.bossActive,
+        bossWarningTimer: stateRef.current.bossWarningTimer,
+        bossDefeatTimer: stateRef.current.bossDefeatTimer,
+      })
+    );
     syncHudFromEngine();
   }, [resetActiveControls, syncHudFromEngine]);
 
@@ -441,6 +455,7 @@ export const FlightCanvas: React.FC<FlightCanvasProps> = ({
     stateRef.current.gameSpeed = activeSpeed;
     stateRef.current.player.highScore = preservedHighScore;
     stateRef.current.status = 'ready';
+    sound.setBgmTrack('interface', { resetTime: true });
     void exitBrowserFullscreen();
     syncHudFromEngine();
   }, [highScore, resetActiveControls, syncHudFromEngine]);
@@ -498,6 +513,7 @@ export const FlightCanvas: React.FC<FlightCanvasProps> = ({
       stateRef.current.gameSpeed = activeSpeed;
       stateRef.current.player.highScore = Math.max(stateRef.current.player.highScore, highScore);
       stateRef.current.status = 'playing';
+      sound.setBgmTrack('normal', { resetTime: true });
       triggerGestureHint();
       void enterBrowserFullscreen(stageRef.current || document.documentElement);
       syncHudFromEngine();

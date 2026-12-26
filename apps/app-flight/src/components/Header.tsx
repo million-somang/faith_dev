@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plane, Volume2, VolumeX, HelpCircle, Trophy } from 'lucide-react';
 import { sound } from '../utils/sound';
 
@@ -9,6 +9,8 @@ interface HeaderProps {
 
 export const Header: React.FC<HeaderProps> = ({ onOpenHowTo, highScore }) => {
   const [isMuted, setIsMuted] = useState<boolean>(() => sound.isMuted());
+
+  useEffect(() => sound.subscribeMute(setIsMuted), []);
 
   const handleToggleMute = () => {
     const nextMuted = sound.toggleMute();

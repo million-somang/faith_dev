@@ -837,6 +837,7 @@ function startBossWarning(state: GameEngineState) {
   state.bossActive = true;
   state.bossWarningTimer = 120; // 60FPS 기준 2.0초간 '보스 출현' 경보 표시
   sound.playBossAlertSound();
+  sound.setBgmTrack('boss', { resetTime: true });
 }
 
 // 거대 보스 전함 실제 스폰 (2초 경보 종료 시점에 호출 — 스테이지별 점진적 내구도 적용)
@@ -902,6 +903,7 @@ export function updateGameEngine(
       state.bossDefeatTimer = 0;
       state.bossDefeatPosition = undefined;
       state.status = 'hangar';
+      sound.setBgmTrack('interface', { resetTime: true });
       return;
     }
   }
@@ -1458,6 +1460,7 @@ function handleEnemyDestroyed(state: GameEngineState, e: Enemy) {
   if (e.type === 'boss') {
     createExplosion(state, e.x, e.y, 'boss', 50);
     sound.playStageClearSound();
+    sound.setBgmTrack(null);
     state.screenShake = 32;
     state.bossActive = false;
     state.bossEncounterCount = (state.bossEncounterCount || 0) + 1;
@@ -1856,6 +1859,7 @@ function handlePlayerHit(state: GameEngineState, damage = 11) {
   if (p.lives <= 0) {
     p.hp = 0;
     state.status = 'gameover';
+    sound.setBgmTrack(null);
   } else {
     // 예비 기체 리스폰 및 HP 100% 완충 + 무적 부여
     p.hp = p.maxHp;
