@@ -40,7 +40,7 @@ export const metadata: Metadata = {
   ],
   alternates: {
     canonical: 'https://veranex.app',
-    languages: getHreflangAlternates('/'),
+    ...getHreflangAlternates('/'),
   },
   openGraph: {
     title: 'VERA (베라) - 스마트 생활·금융 도구 · 무료 미니게임 · 지식 가이드',
