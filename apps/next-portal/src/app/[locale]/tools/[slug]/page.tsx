@@ -13,6 +13,7 @@ import {
 import { GLOBAL_TOOL_SLUGS, isGlobalToolSlug } from '@/i18n/contentRegistry';
 import { DICTIONARIES, GLOBAL_TOOL_COPY } from '@/i18n/dictionaries';
 import { TOOLS_DATA } from '@/data/toolsData';
+import { getGlobalToolVisual } from '@/i18n/visualAssets';
 import { LocalizedLaunchButton } from '@/components/i18n/LocalizedLaunchButton';
 
 export function generateStaticParams() {
@@ -71,6 +72,7 @@ export default function LocalizedToolDetailPage({
     .slice(0, 4)
     .map((s) => ({ slug: s, copy: GLOBAL_TOOL_COPY[locale][s] }))
     .filter((item) => item.copy);
+  const visual = getGlobalToolVisual(params.slug);
 
   const jsonLd = {
     '@context': 'https://schema.org',
@@ -103,12 +105,20 @@ export default function LocalizedToolDetailPage({
       </nav>
 
       <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-10 space-y-5">
-        <div className="flex items-start gap-4">
-          <span
-            className={`w-14 h-14 rounded-2xl ${meta.iconBg} ${meta.iconColor} flex items-center justify-center shrink-0`}
+        <div className="flex flex-col sm:flex-row sm:items-start gap-5">
+          <div
+            className={`w-20 h-20 sm:w-24 sm:h-24 rounded-2xl bg-gradient-to-br ${visual.visualBg} border border-slate-200/60 shadow-sm p-2.5 flex items-center justify-center shrink-0`}
           >
-            <i className={`${meta.icon} text-2xl`} aria-hidden="true"></i>
-          </span>
+            <img
+              src={visual.image}
+              alt={copy.name}
+              width={96}
+              height={96}
+              loading="eager"
+              decoding="async"
+              className="w-full h-full object-contain drop-shadow-md"
+            />
+          </div>
           <div className="space-y-1.5">
             <span className="inline-block px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold border border-emerald-200">
               {copy.categoryLabel}
@@ -163,17 +173,37 @@ export default function LocalizedToolDetailPage({
 
       <section className="space-y-3">
         <h2 className="text-base sm:text-lg font-black text-slate-900">{dict.relatedTitle}</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {related.map((item) => (
-            <Link
-              key={item.slug}
-              href={localizePath(`/tools/${item.slug}`, locale)}
-              className="bg-white rounded-2xl border border-slate-200 hover:border-emerald-300 p-4 shadow-sm transition-colors"
-            >
-              <p className="text-sm font-bold text-slate-900">{item.copy.name}</p>
-              <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.copy.summary}</p>
-            </Link>
-          ))}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {related.map((item) => {
+            const relVisual = getGlobalToolVisual(item.slug);
+            return (
+              <Link
+                key={item.slug}
+                href={localizePath(`/tools/${item.slug}`, locale)}
+                className={`group bg-white rounded-2xl border border-slate-200 ${relVisual.borderHover} p-4 shadow-sm hover:shadow-md transition-all flex items-start gap-3`}
+              >
+                <div
+                  className={`w-12 h-12 rounded-xl bg-gradient-to-br ${relVisual.visualBg} border border-white shadow-xs p-1.5 flex items-center justify-center shrink-0`}
+                >
+                  <img
+                    src={relVisual.image}
+                    alt={item.copy.name}
+                    width={48}
+                    height={48}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-contain drop-shadow-xs transition-transform duration-300 group-hover:scale-110"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-slate-900 group-hover:text-emerald-700 truncate">
+                    {item.copy.name}
+                  </p>
+                  <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.copy.summary}</p>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </section>
     </main>

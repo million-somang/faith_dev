@@ -13,6 +13,7 @@ import {
 import { GLOBAL_GAME_SLUGS, isGlobalGameSlug } from '@/i18n/contentRegistry';
 import { DICTIONARIES, GLOBAL_GAME_COPY } from '@/i18n/dictionaries';
 import { GAMES_DATA } from '@/data/gamesData';
+import { getGlobalGameCardImage } from '@/i18n/visualAssets';
 import { LocalizedLaunchButton } from '@/components/i18n/LocalizedLaunchButton';
 
 export function generateStaticParams() {
@@ -48,7 +49,7 @@ export async function generateMetadata({
       url: canonicalUrl,
       locale: OG_LOCALE_MAP[params.locale],
       type: 'website',
-      images: [{ url: '/og-default.png', width: 1200, height: 630, alt: copy.name }],
+      images: [{ url: getGlobalGameCardImage(params.slug), width: 960, height: 540, alt: copy.name }],
     },
   };
 }
@@ -103,39 +104,50 @@ export default function LocalizedGameDetailPage({
         <span className="text-slate-900 font-bold">{copy.name}</span>
       </nav>
 
-      <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-10 space-y-5">
-        <div className="flex items-start gap-4">
-          <span
-            className={`w-14 h-14 rounded-2xl ${meta.iconBg} ${meta.iconColor} flex items-center justify-center shrink-0`}
-          >
-            <i className={`${meta.icon} text-2xl`} aria-hidden="true"></i>
-          </span>
-          <div className="space-y-1.5">
-            <span className="inline-block px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 text-xs font-bold border border-violet-200">
-              {copy.categoryLabel}
-            </span>
-            <h1 className="text-2xl sm:text-3xl font-black text-slate-900">{copy.name}</h1>
-            <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl">
-              {copy.description}
-            </p>
-          </div>
-        </div>
+      <section className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 lg:p-10">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+          <div className="lg:col-span-7 space-y-5">
+            <div className="space-y-2.5">
+              <span className="inline-block px-2.5 py-0.5 rounded-full bg-violet-50 text-violet-700 text-xs font-bold border border-violet-200">
+                {copy.categoryLabel}
+              </span>
+              <h1 className="text-2xl sm:text-3xl font-black text-slate-900">{copy.name}</h1>
+              <p className="text-sm sm:text-base text-slate-600 leading-relaxed max-w-3xl">
+                {copy.description}
+              </p>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <LocalizedLaunchButton
-            url={meta.legacyAppUrl}
-            appId={`game-${params.slug}`}
-            locale={locale}
-            label={dict.playBtn}
-            iconClass="fas fa-play"
-            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
-          />
-          <Link
-            href={localizePath('/game', locale)}
-            className="px-5 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-bold"
-          >
-            {dict.backToHub}
-          </Link>
+            <div className="flex flex-wrap items-center gap-3">
+              <LocalizedLaunchButton
+                url={meta.legacyAppUrl}
+                appId={`game-${params.slug}`}
+                locale={locale}
+                label={dict.playBtn}
+                iconClass="fas fa-play"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-violet-600 hover:bg-violet-700 text-white text-sm font-bold shadow-sm transition-colors cursor-pointer"
+              />
+              <Link
+                href={localizePath('/game', locale)}
+                className="px-5 py-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-sm font-bold"
+              >
+                {dict.backToHub}
+              </Link>
+            </div>
+          </div>
+
+          <div className="lg:col-span-5">
+            <div className="aspect-[16/9] w-full rounded-2xl overflow-hidden border border-slate-200/80 shadow-md bg-slate-100">
+              <img
+                src={getGlobalGameCardImage(params.slug)}
+                alt={copy.name}
+                width={960}
+                height={540}
+                loading="eager"
+                decoding="async"
+                className="w-full h-full object-cover object-center"
+              />
+            </div>
+          </div>
         </div>
       </section>
 
@@ -161,15 +173,30 @@ export default function LocalizedGameDetailPage({
 
       <section className="space-y-3">
         <h2 className="text-base sm:text-lg font-black text-slate-900">{dict.relatedTitle}</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
           {related.map((item) => (
             <Link
               key={item.slug}
               href={localizePath(`/game/${item.slug}`, locale)}
-              className="bg-white rounded-2xl border border-slate-200 hover:border-violet-300 p-4 shadow-sm transition-colors"
+              className="group overflow-hidden bg-white rounded-2xl border border-slate-200 hover:border-violet-300 shadow-sm hover:shadow-md transition-all flex flex-col"
             >
-              <p className="text-sm font-bold text-slate-900">{item.copy.name}</p>
-              <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.copy.summary}</p>
+              <div className="h-28 w-full overflow-hidden bg-slate-100">
+                <img
+                  src={getGlobalGameCardImage(item.slug)}
+                  alt={item.copy.name}
+                  width={480}
+                  height={270}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                />
+              </div>
+              <div className="p-3.5">
+                <p className="text-sm font-bold text-slate-900 group-hover:text-violet-700 truncate">
+                  {item.copy.name}
+                </p>
+                <p className="text-xs text-slate-500 mt-1 line-clamp-2">{item.copy.summary}</p>
+              </div>
             </Link>
           ))}
         </div>

@@ -22,6 +22,7 @@ import {
 import { getLocalizedGuides } from '@/data/guidesLocalized';
 import { TOOLS_DATA } from '@/data/toolsData';
 import { GAMES_DATA } from '@/data/gamesData';
+import { getGlobalGameCardImage, getGlobalToolVisual } from '@/i18n/visualAssets';
 import { LocalizedLaunchButton } from '@/components/i18n/LocalizedLaunchButton';
 
 export async function generateMetadata({
@@ -288,27 +289,41 @@ export default function LocalizedHomePage({ params }: { params: { locale: string
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {globalTools.slice(0, 6).map(({ slug, meta, copy }) => (
-            <Link
-              key={slug}
-              href={localizePath(`/tools/${slug}`, locale)}
-              className="group bg-white rounded-2xl border border-slate-200/90 hover:border-emerald-300 shadow-sm p-4 flex items-start gap-3 transition-all"
-            >
-              <span
-                className={`w-10 h-10 rounded-xl ${meta!.iconBg} ${meta!.iconColor} flex items-center justify-center shrink-0`}
+          {globalTools.slice(0, 6).map(({ slug, copy }) => {
+            const visual = getGlobalToolVisual(slug);
+            return (
+              <Link
+                key={slug}
+                href={localizePath(`/tools/${slug}`, locale)}
+                className={`group bg-white rounded-2xl border border-slate-200/90 ${visual.borderHover} shadow-sm hover:shadow-md p-4 flex items-start gap-3.5 transition-all`}
               >
-                <i className={meta!.icon} aria-hidden="true"></i>
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-emerald-700 truncate">
-                  {copy.name}
-                </h3>
-                <p className="text-xs text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
-                  {copy.summary}
-                </p>
-              </div>
-            </Link>
-          ))}
+                <div
+                  className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${visual.visualBg} border border-slate-100 p-1.5 flex items-center justify-center shrink-0`}
+                >
+                  <img
+                    src={visual.image}
+                    alt={copy.name}
+                    width={56}
+                    height={56}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-contain drop-shadow-xs transition-transform duration-300 group-hover:scale-110"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <span className="text-[10px] font-bold text-emerald-700 uppercase tracking-wide">
+                    {copy.categoryLabel}
+                  </span>
+                  <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-emerald-700 truncate">
+                    {copy.name}
+                  </h3>
+                  <p className="text-xs text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
+                    {copy.summary}
+                  </p>
+                </div>
+              </Link>
+            );
+          })}
         </div>
       </section>
 
@@ -329,23 +344,36 @@ export default function LocalizedHomePage({ params }: { params: { locale: string
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-          {globalGames.slice(0, 6).map(({ slug, meta, copy }) => (
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {globalGames.slice(0, 6).map(({ slug, copy }) => (
             <Link
               key={slug}
               href={localizePath(`/game/${slug}`, locale)}
-              className="group bg-white rounded-2xl border border-slate-200/90 hover:border-violet-300 shadow-sm p-4 flex items-start gap-3 transition-all"
+              className="group overflow-hidden bg-white rounded-2xl border border-slate-200/90 hover:border-violet-300 shadow-sm hover:shadow-md flex flex-col transition-all"
             >
-              <span
-                className={`w-10 h-10 rounded-xl ${meta!.iconBg} ${meta!.iconColor} flex items-center justify-center shrink-0`}
-              >
-                <i className={meta!.icon} aria-hidden="true"></i>
-              </span>
-              <div className="min-w-0">
+              <div className="relative h-32 sm:h-36 w-full overflow-hidden bg-slate-100">
+                <img
+                  src={getGlobalGameCardImage(slug)}
+                  alt={copy.name}
+                  width={480}
+                  height={270}
+                  loading="lazy"
+                  decoding="async"
+                  className="h-full w-full object-cover object-center transition-transform duration-500 group-hover:scale-105"
+                />
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-slate-950/30 to-transparent"
+                />
+                <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-full bg-slate-950/75 backdrop-blur-sm text-white text-[10px] font-bold uppercase tracking-wide border border-white/15">
+                  {copy.categoryLabel}
+                </span>
+              </div>
+              <div className="p-4 min-w-0">
                 <h3 className="text-sm font-extrabold text-slate-900 group-hover:text-violet-700 truncate">
                   {copy.name}
                 </h3>
-                <p className="text-xs text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
+                <p className="text-xs text-slate-500 line-clamp-2 mt-1 leading-relaxed">
                   {copy.summary}
                 </p>
               </div>
