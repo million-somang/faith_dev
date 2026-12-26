@@ -4,7 +4,7 @@ import Link from 'next/link';
 
 export const metadata: Metadata = {
   title: '서비스 소개 (About VERA)',
-  description: 'VERA는 실시간 지식 가이드, 스마트 생활 도구, 클린 무설치 미니게임, 금융 시세를 한곳에서 편리하게 이용하는 라이프 포털입니다.',
+  description: 'VERA는 심층 지식 가이드, 스마트 생활 도구, 클린 무설치 미니게임, 금융 계산기를 한곳에서 편리하게 이용하는 라이프 포털입니다.',
   alternates: {
     canonical: 'https://veranex.app/about',
   },

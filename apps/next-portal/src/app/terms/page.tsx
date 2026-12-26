@@ -30,7 +30,7 @@ export default function TermsOfServicePage() {
           <section>
             <h2 className="text-xl font-bold text-slate-800 mb-3">제2조 (용어의 정의)</h2>
             <ul className="list-disc pl-5 space-y-1">
-              <li><strong>&quot;서비스&quot;</strong>란 VERA (베라)가 제공하는 지식 가이드, 생활 계산기 유틸리티, 미니게임, 금융 시세 정보 등 모든 서비스를 의미합니다.</li>
+              <li><strong>&quot;서비스&quot;</strong>란 VERA (베라)가 제공하는 지식 가이드, 생활 계산기 유틸리티, 미니게임, 금융 계산기 및 지표 등 모든 서비스를 의미합니다.</li>
               <li><strong>&quot;이용자&quot;</strong>란 웹사이트에 접속하여 본 약관에 따라 VERA (베라)가 제공하는 서비스를 받는 이용자를 말합니다.</li>
             </ul>
           </section>
@@ -59,7 +59,7 @@ export default function TermsOfServicePage() {
           <section>
             <h2 className="text-xl font-bold text-slate-800 mb-3">제6조 (면책 조항)</h2>
             <p>
-              VERA (베라)는 천재지변, 서비스 점검, 제3자 통신망 장애 등 불가항력으로 인하여 서비스를 제공할 수 없는 경우에는 서비스 제공에 대한 책임이 면제됩니다. 또한, 서비스 내에서 제공되는 금융 시세, 계산기 연산 결과 등은 참고용이며, 투자 결과나 계산 결과에 대해 VERA (베라)는 법적 책임을 지지 않습니다.
+              VERA (베라)는 천재지변, 서비스 점검, 제3자 통신망 장애 등 불가항력으로 인하여 서비스를 제공할 수 없는 경우에는 서비스 제공에 대한 책임이 면제됩니다. 또한, 서비스 내에서 제공되는 금융 지표, 계산기 연산 결과 등은 참고용이며, 투자 결과나 계산 결과에 대해 VERA (베라)는 법적 책임을 지지 않습니다.
             </p>
           </section>
         </div>

@@ -29,6 +29,8 @@ const nextConfig = {
       '/news/:path*',
       '/shopping',
       '/shopping/:path*',
+      '/reward',
+      '/reward/:path*',
       '/entertainment/travel',
       '/entertainment/travel/:path*',
       '/entertainment/novel',
