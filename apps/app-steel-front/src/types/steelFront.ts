@@ -3,7 +3,10 @@ export const GRID_ROWS = 8 as const;
 
 export type MapId = 's-curve' | 'y-branch';
 export type BiomeTheme = 'grassland' | 'snowfield' | 'riftland';
-export type TileKind = 'road' | 'deploy' | 'spawn' | 'wall';
+export type TileKind = 'road' | 'deploy' | 'blocked' | 'spawn' | 'wall';
+
+export const MAX_UNIT_LEVEL = 5 as const;
+export type UnitLevel = 1 | 2 | 3 | 4 | 5;
 
 export type AllyUnitId =
   | 'alpha-squad'
@@ -74,7 +77,7 @@ export interface UnitDefinition {
   readonly unlockType: 'starter' | 'core';
   readonly unlockOrder: number; // 0 for starters, 1..8 shared core queue
   readonly deployCost: number;
-  readonly upgradeCosts: readonly [number, number]; // Lv1->2, Lv2->3
+  readonly upgradeCosts: readonly [number, number, number, number]; // Lv1->2, Lv2->3, Lv3->4, Lv4->5
   readonly baseHp: number;
   readonly attackPattern: AttackPattern;
   readonly baseDamage: number;
@@ -129,7 +132,7 @@ export interface PlacedUnit {
   readonly unitId: AllyUnitId;
   readonly col: number;
   readonly row: number;
-  readonly level: 1 | 2 | 3;
+  readonly level: UnitLevel;
   readonly hp: number;
   readonly maxHp: number;
   readonly hitFlashUntilSec: number;
@@ -175,6 +178,34 @@ export interface ActiveEnemy {
   readonly lastAttackAtSec: number;
 }
 
+export type ProjectileKind =
+  | 'rifle-bullet'
+  | 'ap-rocket'
+  | 'tank-shell'
+  | 'mortar-shell'
+  | 'flame'
+  | 'cryo'
+  | 'sniper-beam'
+  | 'railgun-beam'
+  | 'radar-pulse'
+  | 'plasma-arc'
+  | 'enemy-acid'
+  | 'enemy-boss';
+
+export interface ProjectileImpactPayload {
+  readonly sourceUnitInstanceId: string;
+  readonly sourceUnitId: AllyUnitId;
+  readonly targetEnemyInstanceId: string;
+  readonly attackPattern: AttackPattern;
+  readonly hitDamage: number;
+  readonly armorPierceRatio: number;
+  readonly shieldMultiplier: number;
+  readonly splashRadiusCells: number;
+  readonly slowRatio: number;
+  readonly burnDps: number;
+  readonly triggerThermalShock: boolean;
+}
+
 export interface ProjectileEffect {
   readonly id: string;
   readonly fromX: number;
@@ -182,8 +213,10 @@ export interface ProjectileEffect {
   readonly toX: number;
   readonly toY: number;
   readonly progress: number; // 0..1
+  readonly durationSec: number; // flight or beam fade duration (>0)
   readonly colorHex: string;
-  readonly kind: 'bullet' | 'shell' | 'laser' | 'flame' | 'cryo' | 'arc' | 'enemy-acid' | 'enemy-boss';
+  readonly kind: ProjectileKind;
+  readonly impact?: ProjectileImpactPayload;
 }
 
 export interface ExplosionParticle {

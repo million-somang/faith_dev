@@ -11,11 +11,18 @@ import {
 function buildGridFromPaths(
   paths: readonly (readonly GridPoint[])[],
   spawnPoints: readonly GridPoint[],
-  wallPoint: GridPoint
+  wallPoint: GridPoint,
+  deployPoints: readonly GridPoint[]
 ): { tiles: readonly (readonly TileKind[])[]; deployTileCount: number } {
   const grid: TileKind[][] = Array.from({ length: GRID_ROWS }, (_, row) =>
-    Array.from({ length: GRID_COLS }, () => (row === GRID_ROWS - 1 ? 'wall' : 'deploy'))
+    Array.from({ length: GRID_COLS }, () => (row === GRID_ROWS - 1 ? 'wall' : 'blocked'))
   );
+
+  for (const dp of deployPoints) {
+    if (dp.row >= 0 && dp.row < GRID_ROWS - 1 && dp.col >= 0 && dp.col < GRID_COLS) {
+      grid[dp.row][dp.col] = 'deploy';
+    }
+  }
 
   for (const path of paths) {
     for (const pt of path) {
@@ -67,9 +74,28 @@ const S_CURVE_PATH: readonly GridPoint[] = [
   { col: 4, row: 7 },
 ];
 
+const S_CURVE_DEPLOY_POINTS: readonly GridPoint[] = [
+  { col: 0, row: 1 },
+  { col: 0, row: 2 },
+  { col: 0, row: 3 },
+  { col: 2, row: 2 },
+  { col: 3, row: 2 },
+  { col: 5, row: 2 },
+  { col: 5, row: 3 },
+  { col: 2, row: 4 },
+  { col: 3, row: 4 },
+  { col: 2, row: 6 },
+  { col: 3, row: 6 },
+];
+
 const S_CURVE_SPAWNS: readonly GridPoint[] = [{ col: 1, row: 0 }];
 const S_CURVE_WALL: GridPoint = { col: 4, row: 7 };
-const S_CURVE_BUILT = buildGridFromPaths([S_CURVE_PATH], S_CURVE_SPAWNS, S_CURVE_WALL);
+const S_CURVE_BUILT = buildGridFromPaths(
+  [S_CURVE_PATH],
+  S_CURVE_SPAWNS,
+  S_CURVE_WALL,
+  S_CURVE_DEPLOY_POINTS
+);
 
 const Y_BRANCH_LEFT_PATH: readonly GridPoint[] = [
   { col: 1, row: 0 },
@@ -96,6 +122,21 @@ const Y_BRANCH_RIGHT_PATH: readonly GridPoint[] = [
   { col: 3, row: 7 },
 ];
 
+const Y_BRANCH_DEPLOY_POINTS: readonly GridPoint[] = [
+  { col: 0, row: 1 },
+  { col: 0, row: 2 },
+  { col: 2, row: 1 },
+  { col: 3, row: 1 },
+  { col: 5, row: 1 },
+  { col: 5, row: 2 },
+  { col: 1, row: 3 },
+  { col: 1, row: 4 },
+  { col: 4, row: 3 },
+  { col: 4, row: 4 },
+  { col: 2, row: 5 },
+  { col: 2, row: 6 },
+];
+
 const Y_BRANCH_SPAWNS: readonly GridPoint[] = [
   { col: 1, row: 0 },
   { col: 4, row: 0 },
@@ -104,14 +145,15 @@ const Y_BRANCH_WALL: GridPoint = { col: 3, row: 7 };
 const Y_BRANCH_BUILT = buildGridFromPaths(
   [Y_BRANCH_LEFT_PATH, Y_BRANCH_RIGHT_PATH],
   Y_BRANCH_SPAWNS,
-  Y_BRANCH_WALL
+  Y_BRANCH_WALL,
+  Y_BRANCH_DEPLOY_POINTS
 );
 
 export const MAPS: Record<MapId, MapDefinition> = {
   's-curve': {
     id: 's-curve',
     name: 'S-커브 협곡 전선',
-    subtitle: '단일 우회로 · 26개 배치 거점',
+    subtitle: '단일 우회로 · 11개 전략 거점',
     description:
       '북서쪽 (1,0) 균열에서 진입해 3번의 급커브를 도는 표준 전선입니다. 교차 사격과 열충격 링크 시너지를 극대화하기 좋습니다.',
     spawnPoints: S_CURVE_SPAWNS,
@@ -123,7 +165,7 @@ export const MAPS: Record<MapId, MapDefinition> = {
   'y-branch': {
     id: 'y-branch',
     name: 'Y-분기 합류 전선',
-    subtitle: '양면 협공 · 29개 배치 거점',
+    subtitle: '양면 협공 · 12개 전략 거점',
     description:
       '좌측 (1,0)과 우측 (4,0) 두 균열에서 동시에 진격해 중앙 합류 지점을 거쳐 방벽으로 쇄도하는 고난도 전술 전선입니다.',
     spawnPoints: Y_BRANCH_SPAWNS,

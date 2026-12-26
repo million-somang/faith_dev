@@ -16,6 +16,7 @@ import {
   type ActiveEnemy,
   type ActiveSupportZone,
   type AllyUnitId,
+  type AttackPattern,
   type EnemyId,
   type ExplosionParticle,
   type FloatingDamageNumber,
@@ -25,9 +26,12 @@ import {
   type OutpostUpgrades,
   type PlacedUnit,
   type ProjectileEffect,
+  type ProjectileImpactPayload,
+  type ProjectileKind,
   type SimulationAudioEvent,
   type SteelFrontGameState,
   type SupportSkillId,
+  type UnitLevel,
   type WaveSpawnEntry,
 } from '../types/steelFront';
 import { getWaveClearFundsBonus, getWaveCoreReward, getWaveSpec } from './waves';
@@ -342,13 +346,13 @@ export function upgradeUnit(
   }
   const cost = getUnitUpgradeCost(target.unitId, target.level);
   if (cost === null) {
-    return { ok: false, state, reason: '이미 최고 레벨(Lv.3)입니다.' };
+    return { ok: false, state, reason: '이미 최고 레벨(Lv.5)입니다.' };
   }
   if (state.funds < cost) {
     return { ok: false, state, reason: `강화 군자금이 부족합니다. (필요: ${cost})` };
   }
 
-  const nextLevel = (target.level + 1) as 1 | 2 | 3;
+  const nextLevel = (target.level + 1) as UnitLevel;
   const nextMaxHp = getUnitMaxHp(target.unitId, nextLevel);
   const safeHp = Number.isFinite(target.hp) ? target.hp : target.maxHp;
   const safeMaxHp = Number.isFinite(target.maxHp) ? target.maxHp : nextMaxHp;
@@ -968,6 +972,166 @@ export function triggerEmergencyRecovery(
   };
 }
 
+function getProjectileSpec(
+  pattern: AttackPattern,
+  distCells: number
+): { readonly kind: ProjectileKind; readonly durationSec: number; readonly isInstant: boolean } {
+  const safeDist = Number.isFinite(distCells) && distCells > 0 ? distCells : 1;
+  switch (pattern) {
+    case 'single':
+      return { kind: 'rifle-bullet', durationSec: clamp(safeDist / 4.8, 0.18, 0.75), isInstant: false };
+    case 'pierce':
+      return { kind: 'ap-rocket', durationSec: clamp(safeDist / 3.8, 0.22, 0.85), isInstant: false };
+    case 'splash':
+      return { kind: 'tank-shell', durationSec: clamp(safeDist / 3.0, 0.28, 0.95), isInstant: false };
+    case 'mortar':
+      return { kind: 'mortar-shell', durationSec: clamp(safeDist / 2.3, 0.45, 1.35), isInstant: false };
+    case 'burn':
+      return { kind: 'flame', durationSec: clamp(safeDist / 3.4, 0.2, 0.65), isInstant: false };
+    case 'cryo':
+      return { kind: 'cryo', durationSec: clamp(safeDist / 3.5, 0.22, 0.75), isInstant: false };
+    case 'sniper':
+      return { kind: 'sniper-beam', durationSec: 0.28, isInstant: true };
+    case 'railgun':
+      return { kind: 'railgun-beam', durationSec: 0.34, isInstant: true };
+    case 'plasma':
+      return { kind: 'plasma-arc', durationSec: 0.26, isInstant: true };
+    case 'buff':
+      return { kind: 'radar-pulse', durationSec: 0.3, isInstant: true };
+  }
+}
+
+function applyAttackImpact(
+  ctx: MutableSimContext,
+  impact: ProjectileImpactPayload,
+  impactX: number,
+  impactY: number
+): void {
+  const def = UNIT_MAP[impact.sourceUnitId];
+  const sourceUnitIndex = ctx.units.findIndex(
+    (u) => u.instanceId === impact.sourceUnitInstanceId
+  );
+  let primaryIdx = ctx.enemies.findIndex(
+    (e) => e.instanceId === impact.targetEnemyInstanceId && e.hp > 0 && !e.isBurrowed
+  );
+
+  // Check thermal shock dynamically at impact time
+  let targetWasBurning = false;
+  let targetWasSlowed = false;
+  if (primaryIdx >= 0) {
+    targetWasBurning = ctx.enemies[primaryIdx].burnUntilSec > ctx.simTimeSec;
+    targetWasSlowed = ctx.enemies[primaryIdx].slowUntilSec > ctx.simTimeSec;
+  } else if (impact.splashRadiusCells > 0) {
+    for (const e of ctx.enemies) {
+      if (e.hp <= 0 || e.isBurrowed) continue;
+      if (Math.hypot(e.x - impactX, e.y - impactY) <= impact.splashRadiusCells) {
+        if (e.burnUntilSec > ctx.simTimeSec) targetWasBurning = true;
+        if (e.slowUntilSec > ctx.simTimeSec) targetWasSlowed = true;
+      }
+    }
+  }
+
+  const doThermalShock =
+    (impact.attackPattern === 'cryo' && (targetWasBurning || impact.triggerThermalShock)) ||
+    (impact.attackPattern === 'burn' && (targetWasSlowed || impact.triggerThermalShock));
+
+  if (impact.splashRadiusCells > 0) {
+    for (let eIdx = 0; eIdx < ctx.enemies.length; eIdx += 1) {
+      const e = ctx.enemies[eIdx];
+      if (e.hp <= 0 || e.isBurrowed) continue;
+      const d = Math.hypot(e.x - impactX, e.y - impactY);
+      if (d <= impact.splashRadiusCells) {
+        const falloff = eIdx === primaryIdx ? 1.0 : 0.72;
+        applyDamageToEnemy(
+          ctx,
+          eIdx,
+          impact.hitDamage * falloff,
+          impact.armorPierceRatio,
+          impact.shieldMultiplier,
+          sourceUnitIndex
+        );
+
+        const updated = ctx.enemies[eIdx];
+        if (updated && updated.hp > 0) {
+          ctx.enemies[eIdx] = {
+            ...updated,
+            slowUntilSec:
+              impact.slowRatio > 0
+                ? Math.max(updated.slowUntilSec, ctx.simTimeSec + 2.4)
+                : updated.slowUntilSec,
+            burnUntilSec:
+              impact.burnDps > 0
+                ? Math.max(updated.burnUntilSec, ctx.simTimeSec + 3.0)
+                : updated.burnUntilSec,
+            burnDps:
+              impact.burnDps > 0
+                ? Math.max(updated.burnDps, impact.burnDps)
+                : updated.burnDps,
+          };
+        }
+      }
+    }
+    if (impact.attackPattern === 'mortar' || impact.attackPattern === 'splash') {
+      pushExplosion(
+        ctx,
+        impactX,
+        impactY,
+        impact.splashRadiusCells * 0.7,
+        def.accentHex,
+        'explosion',
+        0.34
+      );
+      ctx.audioEvents.add('explosion');
+    }
+  } else {
+    if (primaryIdx < 0) {
+      let bestDist = 0.65;
+      for (let eIdx = 0; eIdx < ctx.enemies.length; eIdx += 1) {
+        const e = ctx.enemies[eIdx];
+        if (e.hp <= 0 || e.isBurrowed) continue;
+        const d = Math.hypot(e.x - impactX, e.y - impactY);
+        if (d <= bestDist) {
+          bestDist = d;
+          primaryIdx = eIdx;
+        }
+      }
+    }
+    if (primaryIdx >= 0) {
+      applyDamageToEnemy(
+        ctx,
+        primaryIdx,
+        impact.hitDamage,
+        impact.armorPierceRatio,
+        impact.shieldMultiplier,
+        sourceUnitIndex
+      );
+    }
+  }
+
+  if (doThermalShock) {
+    const shockDmg = impact.hitDamage * 0.35;
+    for (let eIdx = 0; eIdx < ctx.enemies.length; eIdx += 1) {
+      const e = ctx.enemies[eIdx];
+      if (e.hp <= 0 || e.isBurrowed) continue;
+      if (Math.hypot(e.x - impactX, e.y - impactY) <= 1.2) {
+        applyDamageToEnemy(ctx, eIdx, shockDmg, 0.5, 1.0, sourceUnitIndex);
+        if (ctx.enemies[eIdx]) {
+          ctx.enemies[eIdx] = {
+            ...ctx.enemies[eIdx],
+            armorBreakUntilSec: Math.max(
+              ctx.enemies[eIdx].armorBreakUntilSec,
+              ctx.simTimeSec + 4.0
+            ),
+          };
+        }
+      }
+    }
+    pushExplosion(ctx, impactX, impactY, 1.2, '#F97316', 'thermal-shock', 0.45);
+    pushFloatingText(ctx, impactX, impactY - 0.38, '열충격!', '#EA580C', true);
+    ctx.audioEvents.add('synergy');
+  }
+}
+
 export function stepSimulation(
   state: SteelFrontGameState,
   rawDtSec: number,
@@ -1020,12 +1184,31 @@ export function stepSimulation(
     audioEvents: new Set<SimulationAudioEvent>(),
   };
 
-  // 1. Update visual effects
+  // 1. Update visual effects & resolve arriving projectile impacts
+  let anyProjectileImpact = false;
   for (const p of state.projectiles) {
-    const nextProg = p.progress + dt * 6.5;
-    if (nextProg < 1) {
-      ctx.projectiles.push({ ...p, progress: nextProg });
+    const safeDur = Number.isFinite(p.durationSec) && p.durationSec > 0.01 ? p.durationSec : 0.35;
+    let toX = p.toX;
+    let toY = p.toY;
+    if (p.impact) {
+      const liveTarget = ctx.enemies.find(
+        (e) => e.instanceId === p.impact?.targetEnemyInstanceId && e.hp > 0 && !e.isBurrowed
+      );
+      if (liveTarget) {
+        toX = liveTarget.x;
+        toY = liveTarget.y;
+      }
     }
+    const nextProg = p.progress + dt / safeDur;
+    if (nextProg < 1) {
+      ctx.projectiles.push({ ...p, toX, toY, progress: nextProg });
+    } else if (p.impact) {
+      applyAttackImpact(ctx, p.impact, toX, toY);
+      anyProjectileImpact = true;
+    }
+  }
+  if (anyProjectileImpact) {
+    handleEnemyDeathsAndSplits(ctx, state.mapId);
   }
   for (const exp of state.explosions) {
     const nextElapsed = exp.elapsedSec + dt;
@@ -1248,6 +1431,7 @@ export function stepSimulation(
             ...u,
             slowUntilSec: Math.max(u.slowUntilSec, simTimeSec + 3.0),
           };
+          const distToUnit = Math.hypot(u.col + 0.5 - e.x, u.row + 0.5 - e.y);
           ctx.seq += 1;
           ctx.projectiles.push({
             id: `proj-${ctx.seq}`,
@@ -1256,8 +1440,9 @@ export function stepSimulation(
             toX: u.col + 0.5,
             toY: u.row + 0.5,
             progress: 0,
+            durationSec: clamp(distToUnit / 3.2, 0.25, 0.75),
             colorHex: '#84CC16',
-            kind: 'flame',
+            kind: 'enemy-acid',
           });
         }
       } else if (e.enemyId === 'shield-weaver') {
@@ -1415,102 +1600,54 @@ export function stepSimulation(
 
     const targetEnemy = ctx.enemies[targetIdx];
     const aimAngleRad = Math.atan2(targetEnemy.y - uy, targetEnemy.x - ux);
+    const distCells = Math.hypot(targetEnemy.x - ux, targetEnemy.y - uy);
     const damageMult = hasTacticalPierce ? 1.25 : 1.0;
     const hitDamage = stats.damage * damageMult;
     const shieldMult = def.attackPattern === 'plasma' ? 2.2 : 1.0;
+    const projSpec = getProjectileSpec(def.attackPattern, distCells);
 
-    // Projectile kind
-    const projKind: ProjectileEffect['kind'] =
-      def.attackPattern === 'mortar' || def.attackPattern === 'splash'
-        ? 'shell'
-        : def.attackPattern === 'sniper' || def.attackPattern === 'railgun'
-          ? 'laser'
-          : def.attackPattern === 'burn'
-            ? 'flame'
-            : def.attackPattern === 'cryo'
-              ? 'cryo'
-              : def.attackPattern === 'plasma' || def.attackPattern === 'buff'
-                ? 'arc'
-                : 'bullet';
+    const impactPayload: ProjectileImpactPayload = {
+      sourceUnitInstanceId: unit.instanceId,
+      sourceUnitId: unit.unitId,
+      targetEnemyInstanceId: targetEnemy.instanceId,
+      attackPattern: def.attackPattern,
+      hitDamage,
+      armorPierceRatio: stats.armorPierceRatio,
+      shieldMultiplier: shieldMult,
+      splashRadiusCells: def.splashRadiusCells,
+      slowRatio: def.slowRatio,
+      burnDps: stats.burnDps,
+      triggerThermalShock: hasThermalSynergy,
+    };
 
     ctx.seq += 1;
-    ctx.projectiles.push({
-      id: `proj-${ctx.seq}`,
-      fromX: ux,
-      fromY: uy,
-      toX: targetEnemy.x,
-      toY: targetEnemy.y,
-      progress: 0,
-      colorHex: def.accentHex,
-      kind: projKind,
-    });
-
-    // Thermal shock check (화상 적에게 냉기 OR 빙결 적에게 화상 OR 열충격 링크 시너지)
-    const targetWasBurning = targetEnemy.burnUntilSec > simTimeSec;
-    const targetWasSlowed = targetEnemy.slowUntilSec > simTimeSec;
-    const triggerThermalShock =
-      (def.attackPattern === 'cryo' && (targetWasBurning || hasThermalSynergy)) ||
-      (def.attackPattern === 'burn' && (targetWasSlowed || hasThermalSynergy));
-
-    if (def.splashRadiusCells > 0) {
-      for (let eIdx = 0; eIdx < ctx.enemies.length; eIdx += 1) {
-        const e = ctx.enemies[eIdx];
-        if (e.hp <= 0 || e.isBurrowed) continue;
-        const d = Math.hypot(e.x - targetEnemy.x, e.y - targetEnemy.y);
-        if (d <= def.splashRadiusCells) {
-          const falloff = eIdx === targetIdx ? 1.0 : 0.72;
-          applyDamageToEnemy(
-            ctx,
-            eIdx,
-            hitDamage * falloff,
-            stats.armorPierceRatio,
-            shieldMult,
-            uIdx
-          );
-
-          const updated = ctx.enemies[eIdx];
-          if (updated && updated.hp > 0) {
-            ctx.enemies[eIdx] = {
-              ...updated,
-              slowUntilSec:
-                def.slowRatio > 0
-                  ? Math.max(updated.slowUntilSec, simTimeSec + 2.4)
-                  : updated.slowUntilSec,
-              burnUntilSec:
-                stats.burnDps > 0
-                  ? Math.max(updated.burnUntilSec, simTimeSec + 3.0)
-                  : updated.burnUntilSec,
-              burnDps: stats.burnDps > 0 ? Math.max(updated.burnDps, stats.burnDps) : updated.burnDps,
-            };
-          }
-        }
-      }
-      if (def.attackPattern === 'mortar' || def.attackPattern === 'splash') {
-        pushExplosion(ctx, targetEnemy.x, targetEnemy.y, def.splashRadiusCells * 0.7, def.accentHex, 'explosion', 0.3);
-      }
+    if (projSpec.isInstant) {
+      ctx.projectiles.push({
+        id: `proj-${ctx.seq}`,
+        fromX: ux,
+        fromY: uy,
+        toX: targetEnemy.x,
+        toY: targetEnemy.y,
+        progress: 0,
+        durationSec: projSpec.durationSec,
+        colorHex: def.accentHex,
+        kind: projSpec.kind,
+      });
+      applyAttackImpact(ctx, impactPayload, targetEnemy.x, targetEnemy.y);
+      ctx.audioEvents.add('shot');
     } else {
-      applyDamageToEnemy(ctx, targetIdx, hitDamage, stats.armorPierceRatio, shieldMult, uIdx);
-    }
-
-    if (triggerThermalShock) {
-      const shockDmg = hitDamage * 0.35;
-      for (let eIdx = 0; eIdx < ctx.enemies.length; eIdx += 1) {
-        const e = ctx.enemies[eIdx];
-        if (e.hp <= 0 || e.isBurrowed) continue;
-        if (Math.hypot(e.x - targetEnemy.x, e.y - targetEnemy.y) <= 1.2) {
-          applyDamageToEnemy(ctx, eIdx, shockDmg, 0.5, 1.0, uIdx);
-          if (ctx.enemies[eIdx]) {
-            ctx.enemies[eIdx] = {
-              ...ctx.enemies[eIdx],
-              armorBreakUntilSec: Math.max(ctx.enemies[eIdx].armorBreakUntilSec, simTimeSec + 4.0),
-            };
-          }
-        }
-      }
-      pushExplosion(ctx, targetEnemy.x, targetEnemy.y, 1.2, '#F97316', 'thermal-shock', 0.45);
-      pushFloatingText(ctx, targetEnemy.x, targetEnemy.y - 0.38, '열충격!', '#EA580C', true);
-      ctx.audioEvents.add('synergy');
-    } else {
+      ctx.projectiles.push({
+        id: `proj-${ctx.seq}`,
+        fromX: ux,
+        fromY: uy,
+        toX: targetEnemy.x,
+        toY: targetEnemy.y,
+        progress: 0,
+        durationSec: projSpec.durationSec,
+        colorHex: def.accentHex,
+        kind: projSpec.kind,
+        impact: impactPayload,
+      });
       ctx.audioEvents.add('shot');
     }
 
@@ -1608,6 +1745,7 @@ export function stepSimulation(
               toX: tx,
               toY: ty,
               progress: 0,
+              durationSec: 0.32,
               colorHex: '#E11D48',
               kind: 'enemy-boss',
             });
@@ -1657,6 +1795,7 @@ export function stepSimulation(
         hitFlashUntilSec: simTimeSec + 0.16,
       };
       if (safeRange >= 1.8) {
+        const acidDist = Math.hypot(tx - e.x, ty - e.y);
         ctx.seq += 1;
         ctx.projectiles.push({
           id: `proj-${ctx.seq}`,
@@ -1665,6 +1804,7 @@ export function stepSimulation(
           toX: tx,
           toY: ty,
           progress: 0,
+          durationSec: clamp(acidDist / 3.2, 0.25, 0.75),
           colorHex: '#84CC16',
           kind: 'enemy-acid',
         });

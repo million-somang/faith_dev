@@ -39,7 +39,7 @@ const MATCHUP_ROWS: ReadonlyArray<{
 const FAQ_ITEMS: ReadonlyArray<{ readonly q: string; readonly a: string }> = [
   {
     q: '전투 중 아군 유닛은 어떻게 배치하고 수리·강화하나요?',
-    a: '인구수 제한 없이 코인(시작 150G + 전초기지 보너스, 배치 비용 100G~350G)만 충분하면 빈 거점 타일에 자유롭게 배치할 수 있습니다. 하단 엄지 트레이에서 카드를 드래그(+44px 오프셋)하거나 2-탭으로 배치하고, 피해 입은 배치 유닛을 탭하면 [수리]로 즉시 100% 복구하거나 [강화](Lv.2~3) 및 [철거](70% 환급)를 실행할 수 있습니다.',
+    a: '인구수 제한 없이 코인(시작 150G + 전초기지 보너스, 배치 비용 100G~350G)만 충분하면 빈 핵심 전략 거점 타일(S-커브 11곳 · Y-분기 12곳)에 배치할 수 있습니다. 하단 엄지 트레이에서 카드를 드래그(+44px 오프셋)하거나 2-탭으로 배치하고, 피해 입은 배치 유닛을 탭하면 [수리]로 즉시 100% 복구하거나 [강화](Lv.2~5) 및 [철거](70% 환급)를 실행할 수 있습니다.',
   },
   {
     q: '적의 반격으로 아군 유닛이 파괴될 수도 있나요?',
@@ -110,9 +110,9 @@ export function GuideAndFaq({ mode }: GuideAndFaqProps) {
             <span className="inline-block px-2 py-0.5 rounded-lg bg-indigo-600 text-white text-[10px] font-black">
               STEP 1 · 배치 &amp; 링크
             </span>
-            <h3 className="text-xs font-black text-[#2D2A26]">무제한 거점 배치 &amp; 링크</h3>
+            <h3 className="text-xs font-black text-[#2D2A26]">핵심 전략 거점 배치 &amp; 링크</h3>
             <p className="text-[11px] text-[#7A756D] leading-relaxed">
-              인구수 제한 없이 코인(100G~350G)으로 빈 거점 타일에 유닛을 드래그(+44px) 또는 2-탭 배치하세요. 인접 배치 시 화선 링크 시너지가 켜집니다.
+              핵심 전략 거점(S-커브 11곳 · Y-분기 12곳)에 유닛을 드래그(+44px) 또는 2-탭 배치하고 Lv.5까지 강화하세요. 인접 배치 시 화선 링크 시너지가 켜집니다.
             </p>
           </div>
 

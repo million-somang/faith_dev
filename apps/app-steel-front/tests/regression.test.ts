@@ -506,3 +506,159 @@ test('Regression: public/audio/bgm.json points to existing bgm.mp3 asset', () =>
   const stats = fs.statSync(mp3Path);
   assert.ok(stats.size > 100_000, `bgm.mp3 size too small: ${stats.size}`);
 });
+
+// ---------------------------------------------------------------------------
+// Regression 14: Mid-flight projectile impact when firing unit is sold/destroyed
+// ---------------------------------------------------------------------------
+test('Regression: projectile impact resolves cleanly when firing unit is sold mid-flight', () => {
+  let s = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  s = { ...s, funds: 1000, status: 'playing', waveActive: true };
+  s = placeUnit(s, 'alpha-squad', 0, 1).state;
+  const unitId = s.units[0].instanceId;
+  s = {
+    ...s,
+    enemies: [
+      makeEnemy('s-curve', 'carapace-brute', {
+        x: 1.5,
+        y: 1.5,
+        hp: 400,
+        maxHp: 400,
+        speedCellsPerSec: 0,
+        lastAttackAtSec: 99,
+      }),
+    ],
+  };
+
+  s = stepSimulation(s, 0.05, DEFAULT_OUTPOST);
+  assert.equal(s.projectiles.length, 1);
+  assert.equal(s.enemies[0].hp, 400);
+
+  // Sell firing unit while bullet is mid-flight
+  s = sellUnit(s, unitId).state;
+  assert.equal(s.units.length, 0);
+
+  // Advance until impact: damage applies cleanly without crash or NaN
+  for (let i = 0; i < 12; i += 1) {
+    s = stepSimulation(s, 0.05, DEFAULT_OUTPOST);
+  }
+  assert.ok(Number.isFinite(s.enemies[0].hp));
+  assert.ok(s.enemies[0].hp < 400);
+});
+
+// ---------------------------------------------------------------------------
+// Regression 15: Primary target dies before splash/single projectile arrives
+// ---------------------------------------------------------------------------
+test('Regression: tank-shell still splashes nearby enemies and rifle-bullet handles dead target safely', () => {
+  // Tank-shell splash when primary dies mid-flight
+  let s = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  s = { ...s, funds: 1000, status: 'playing', waveActive: true };
+  s = placeUnit(s, 'mk4-sentinel', 0, 2).state;
+  s = {
+    ...s,
+    units: [{ ...s.units[0], cooldownSec: 0 }],
+    enemies: [
+      makeEnemy('s-curve', 'skitterling', {
+        instanceId: 'primary-dead',
+        x: 1.8,
+        y: 2.5,
+        hp: 100,
+        maxHp: 100,
+        speedCellsPerSec: 0,
+        lastAttackAtSec: 99,
+      }),
+      makeEnemy('s-curve', 'carapace-brute', {
+        instanceId: 'neighbor-alive',
+        x: 2.1,
+        y: 2.5,
+        hp: 500,
+        maxHp: 500,
+        speedCellsPerSec: 0,
+        lastAttackAtSec: 99,
+      }),
+    ],
+  };
+
+  s = stepSimulation(s, 0.05, DEFAULT_OUTPOST);
+  assert.equal(s.projectiles[0]?.kind, 'tank-shell');
+  // Remove primary target before shell lands
+  s = {
+    ...s,
+    enemies: s.enemies.filter((e) => e.instanceId !== 'primary-dead'),
+  };
+  for (let i = 0; i < 15; i += 1) {
+    s = stepSimulation(s, 0.05, DEFAULT_OUTPOST);
+  }
+  const neighbor = s.enemies.find((e) => e.instanceId === 'neighbor-alive')!;
+  assert.ok(neighbor.hp < 500, 'tank-shell must still splash nearby enemies when primary dies');
+
+  // Single-target rifle-bullet when all targets disappear
+  let single = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  single = { ...single, funds: 1000, status: 'playing', waveActive: true };
+  single = placeUnit(single, 'alpha-squad', 0, 1).state;
+  single = {
+    ...single,
+    enemies: [
+      makeEnemy('s-curve', 'skitterling', {
+        instanceId: 'vanish-target',
+        x: 1.5,
+        y: 1.5,
+        hp: 100,
+        maxHp: 100,
+        speedCellsPerSec: 0,
+        lastAttackAtSec: 99,
+      }),
+    ],
+  };
+  single = stepSimulation(single, 0.05, DEFAULT_OUTPOST);
+  single = { ...single, enemies: [] };
+  // Should expire cleanly without throwing
+  for (let i = 0; i < 12; i += 1) {
+    single = stepSimulation(single, 0.05, DEFAULT_OUTPOST);
+  }
+  assert.equal(single.projectiles.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Regression 16: NaN or zero durationSec on projectile recovers cleanly
+// ---------------------------------------------------------------------------
+test('Regression: NaN or zero durationSec on projectile recovers cleanly without poisoning state', () => {
+  let s = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  s = {
+    ...s,
+    status: 'playing',
+    waveActive: true,
+    enemies: [makeEnemy('s-curve', 'carapace-brute', { speedCellsPerSec: 0, lastAttackAtSec: 99 })],
+    projectiles: [
+      {
+        id: 'proj-nan',
+        fromX: 0.5,
+        fromY: 1.5,
+        toX: 1.5,
+        toY: 1.5,
+        progress: 0,
+        durationSec: Number.NaN,
+        colorHex: '#2563EB',
+        kind: 'rifle-bullet',
+      },
+      {
+        id: 'proj-zero',
+        fromX: 0.5,
+        fromY: 1.5,
+        toX: 1.5,
+        toY: 1.5,
+        progress: 0,
+        durationSec: 0,
+        colorHex: '#2563EB',
+        kind: 'rifle-bullet',
+      },
+    ],
+  };
+
+  for (let i = 0; i < 10; i += 1) {
+    s = stepSimulation(s, 0.05, DEFAULT_OUTPOST);
+    for (const p of s.projectiles) {
+      assert.ok(Number.isFinite(p.progress), `projectile progress became ${p.progress}`);
+    }
+  }
+  assert.equal(s.projectiles.length, 0);
+});

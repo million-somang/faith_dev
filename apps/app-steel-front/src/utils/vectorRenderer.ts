@@ -551,6 +551,36 @@ function renderUnitOnGrid(
   const drawCy = cy - Math.sin(unit.aimAngleRad) * recoilShift;
   const isHitFlashing = unit.hitFlashUntilSec > simTimeSec;
 
+  if (!unit.isTemporaryDropPod && unit.level === 4) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(124, 58, 237, 0.12)';
+    ctx.strokeStyle = '#7C3AED';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, drawSize * 0.48, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  } else if (!unit.isTemporaryDropPod && unit.level === 5) {
+    const pulse = 0.5 + 0.5 * Math.sin(simTimeSec * 5.2);
+    ctx.save();
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.18)';
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, drawSize * (0.48 + pulse * 0.045), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.strokeStyle = '#FEF08A';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(cx, cy, drawSize * (0.43 + (1 - pulse) * 0.03), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   if (isSelected) {
     ctx.save();
     ctx.fillStyle = 'rgba(79, 70, 229, 0.16)';
@@ -611,22 +641,56 @@ function renderUnitOnGrid(
   ctx.save();
   const badgeX = cx + cellW * 0.28;
   const badgeY = cy - cellH * 0.28;
-  ctx.fillStyle = unit.isTemporaryDropPod ? '#2563EB' : '#FFFFFF';
-  ctx.strokeStyle = OUTLINE;
-  ctx.lineWidth = 1.6;
+  const isLv5 = !unit.isTemporaryDropPod && unit.level === 5;
+  const badgeBg = unit.isTemporaryDropPod
+    ? '#2563EB'
+    : unit.level === 5
+      ? '#F59E0B'
+      : unit.level === 4
+        ? '#7C3AED'
+        : unit.level === 3
+          ? '#D1FAE5'
+          : unit.level === 2
+            ? '#DBEAFE'
+            : '#FFFFFF';
+  const badgeFg = unit.isTemporaryDropPod
+    ? '#FFFFFF'
+    : unit.level >= 4
+      ? '#FFFFFF'
+      : unit.level === 3
+        ? '#047857'
+        : unit.level === 2
+          ? '#1D4ED8'
+          : OUTLINE;
+  const badgeBorder = isLv5 ? '#FEF08A' : OUTLINE;
+  const badgeRadius = Math.max(isLv5 ? 8.5 : 7, cellW * (isLv5 ? 0.165 : 0.14));
+
+  ctx.fillStyle = badgeBg;
+  ctx.strokeStyle = badgeBorder;
+  ctx.lineWidth = isLv5 ? 2 : 1.6;
   ctx.beginPath();
-  ctx.arc(badgeX, badgeY, Math.max(7, cellW * 0.14), 0, Math.PI * 2);
+  ctx.arc(badgeX, badgeY, badgeRadius, 0, Math.PI * 2);
   ctx.fill();
   ctx.stroke();
 
-  ctx.fillStyle = unit.isTemporaryDropPod ? '#FFFFFF' : OUTLINE;
-  ctx.font = `800 ${Math.max(9, Math.round(cellW * 0.17))}px "JetBrains Mono", sans-serif`;
+  if (isLv5) {
+    ctx.strokeStyle = OUTLINE;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(badgeX, badgeY, badgeRadius + 1.2, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.fillStyle = badgeFg;
+  ctx.font = `800 ${Math.max(isLv5 ? 8.5 : 9, Math.round(cellW * (isLv5 ? 0.15 : 0.17)))}px "JetBrains Mono", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
     unit.isTemporaryDropPod
       ? `${Math.ceil(unit.remainingLifetimeSec ?? 0)}`
-      : `${unit.level}`,
+      : isLv5
+        ? '★5'
+        : `${unit.level}`,
     badgeX,
     badgeY + 0.5
   );
@@ -954,7 +1018,59 @@ export function renderBattlefieldCanvas(
         }
       } else if (kind === 'deploy') {
         const isOccupied = occupiedSet.has(`${col},${row}`);
-        if (!hasBgImg && (!isPlacing || isOccupied)) {
+        if (!isPlacing && !isOccupied) {
+          // Neutral ivory/slate tactical deploy pad (no emerald green in idle state)
+          ctx.save();
+          ctx.fillStyle = hasBgImg
+            ? 'rgba(255, 252, 245, 0.30)'
+            : 'rgba(255, 255, 255, 0.78)';
+          ctx.strokeStyle = hasBgImg
+            ? 'rgba(51, 65, 85, 0.42)'
+            : palette.deployBorder;
+          ctx.lineWidth = 1.5;
+          drawRoundedRect(ctx, tx + pad, ty + pad, cellW - pad * 2, cellH - pad * 2, 8);
+          ctx.fill();
+          ctx.stroke();
+
+          const inset = 5;
+          const bLen = Math.min(cellW, cellH) * 0.14;
+          const left = tx + inset;
+          const right = tx + cellW - inset;
+          const top = ty + inset;
+          const bottom = ty + cellH - inset;
+          ctx.strokeStyle = 'rgba(51, 65, 85, 0.55)';
+          ctx.lineWidth = 1.8;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(left, top + bLen);
+          ctx.lineTo(left, top);
+          ctx.lineTo(left + bLen, top);
+          ctx.moveTo(right - bLen, top);
+          ctx.lineTo(right, top);
+          ctx.lineTo(right, top + bLen);
+          ctx.moveTo(left, bottom - bLen);
+          ctx.lineTo(left, bottom);
+          ctx.lineTo(left + bLen, bottom);
+          ctx.moveTo(right - bLen, bottom);
+          ctx.lineTo(right, bottom);
+          ctx.lineTo(right, bottom - bLen);
+          ctx.stroke();
+
+          // Faint center cross reticle (+)
+          const mx = tx + cellW / 2;
+          const my = ty + cellH / 2;
+          const cr = Math.min(cellW, cellH) * 0.1;
+          ctx.strokeStyle = 'rgba(51, 65, 85, 0.32)';
+          ctx.lineWidth = 1.5;
+          ctx.beginPath();
+          ctx.moveTo(mx - cr, my);
+          ctx.lineTo(mx + cr, my);
+          ctx.moveTo(mx, my - cr);
+          ctx.lineTo(mx, my + cr);
+          ctx.stroke();
+          ctx.restore();
+        } else if (!hasBgImg && isOccupied) {
           ctx.save();
           ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
           ctx.strokeStyle = palette.deployBorder;
@@ -1034,6 +1150,20 @@ export function renderBattlefieldCanvas(
           ctx.closePath();
           ctx.fill();
           ctx.stroke();
+          ctx.restore();
+        }
+      } else if (kind === 'blocked') {
+        if (!hasBgImg) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(45, 42, 38, 0.08)';
+          drawRoundedRect(ctx, tx + pad, ty + pad, cellW - pad * 2, cellH - pad * 2, 8);
+          ctx.fill();
+          ctx.restore();
+        }
+        if (isPlacing) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(30, 27, 24, 0.20)';
+          ctx.fillRect(tx, ty, cellW, cellH);
           ctx.restore();
         }
       } else if (kind === 'wall') {
@@ -1199,54 +1329,371 @@ export function renderBattlefieldCanvas(
     }
   }
 
-  // 9. 탄환/레이저/화염/냉기/적 반격 투사체
+  // 9. 무기군별 맞춤 탄환/포탄/빔/전격/적 반격 투사체
   for (const p of state.projectiles) {
-    const px = (p.fromX + (p.toX - p.fromX) * p.progress) * cellW;
-    const py = (p.fromY + (p.toY - p.fromY) * p.progress) * cellH;
+    const x1 = p.fromX * cellW;
+    const y1 = p.fromY * cellH;
+    const x2 = p.toX * cellW;
+    const y2 = p.toY * cellH;
+    const prog = Math.max(0, Math.min(1, p.progress));
+    const px = x1 + (x2 - x1) * prog;
+    const py = y1 + (y2 - y1) * prog;
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    const fade = Math.max(0, 1 - prog);
+
     ctx.save();
-    if (p.kind === 'enemy-boss') {
-      ctx.strokeStyle = p.colorHex || '#E11D48';
-      ctx.lineWidth = 6;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(p.fromX * cellW, p.fromY * cellH);
-      ctx.lineTo(p.toX * cellW, p.toY * cellH);
-      ctx.stroke();
+    switch (p.kind) {
+      case 'rifle-bullet': {
+        // Dual-tracer golden-amber rifle burst with tapered tail
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        for (const offsetY of [-2.2, 2.2]) {
+          ctx.strokeStyle = 'rgba(245, 158, 11, 0.52)';
+          ctx.lineWidth = 2.0;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(-14, offsetY);
+          ctx.lineTo(-2, offsetY);
+          ctx.stroke();
 
-      ctx.strokeStyle = '#FEF08A';
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(p.fromX * cellW, p.fromY * cellH);
-      ctx.lineTo(p.toX * cellW, p.toY * cellH);
-      ctx.stroke();
-    } else if (p.kind === 'laser') {
-      ctx.strokeStyle = p.colorHex;
-      ctx.lineWidth = 3.5;
-      ctx.beginPath();
-      ctx.moveTo(p.fromX * cellW, p.fromY * cellH);
-      ctx.lineTo(p.toX * cellW, p.toY * cellH);
-      ctx.stroke();
-    } else if (p.kind === 'enemy-acid') {
-      ctx.fillStyle = p.colorHex || '#84CC16';
-      ctx.strokeStyle = OUTLINE;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(px, py, 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+          ctx.fillStyle = '#FDE047';
+          ctx.strokeStyle = OUTLINE;
+          ctx.lineWidth = 1.0;
+          drawRoundedRect(ctx, -3, offsetY - 1.1, 6, 2.2, 1.1);
+          ctx.fill();
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'ap-rocket': {
+        // Pointed teal/steel armor-piercing rocket + smoke puffs + thruster flame
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        // Trailing smoke puffs
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+        ctx.beginPath();
+        ctx.arc(-13, 0, 2.4, 0, Math.PI * 2);
+        ctx.arc(-19, 0, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+        // Thruster flame
+        ctx.fillStyle = '#67E8F9';
+        ctx.beginPath();
+        ctx.moveTo(-5, -2);
+        ctx.lineTo(-12, 0);
+        ctx.lineTo(-5, 2);
+        ctx.closePath();
+        ctx.fill();
+        // Finned body
+        ctx.fillStyle = '#1E293B';
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 1.1;
+        ctx.fillRect(-6, -2.25, 8, 4.5);
+        ctx.strokeRect(-6, -2.25, 8, 4.5);
+        // Pointed teal warhead
+        ctx.fillStyle = '#0D9488';
+        ctx.beginPath();
+        ctx.moveTo(8, 0);
+        ctx.lineTo(1.5, -2.8);
+        ctx.lineTo(1.5, 2.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        break;
+      }
+      case 'tank-shell': {
+        // Heavy rounded iron artillery shell on low parabolic arc + shadow + flame
+        const arcLift = 4 * prog * (1 - prog) * 14;
+        ctx.fillStyle = 'rgba(30, 27, 24, 0.22)';
+        ctx.beginPath();
+        ctx.ellipse(px, py + 2, 5.5, 2.6, 0, 0, Math.PI * 2);
+        ctx.fill();
 
-      ctx.fillStyle = '#ECFCCB';
-      ctx.beginPath();
-      ctx.arc(px - 1, py - 1, 2, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillStyle = p.colorHex;
-      ctx.strokeStyle = OUTLINE;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.arc(px, py, p.kind === 'shell' ? 5.5 : 4, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
+        ctx.translate(px, py - arcLift);
+        ctx.rotate(ang);
+        // Rear propellant flame
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.moveTo(-5, -2.8);
+        ctx.lineTo(-13, 0);
+        ctx.lineTo(-5, 2.8);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.moveTo(-5, -1.4);
+        ctx.lineTo(-9.5, 0);
+        ctx.lineTo(-5, 1.4);
+        ctx.closePath();
+        ctx.fill();
+        // Shell body
+        ctx.fillStyle = '#334155';
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 1.8;
+        drawRoundedRect(ctx, -6.5, -3.25, 13, 6.5, 3);
+        ctx.fill();
+        ctx.stroke();
+        // Indigo warhead band
+        ctx.fillStyle = '#4F46E5';
+        ctx.fillRect(0.5, -2.6, 3.2, 5.2);
+        break;
+      }
+      case 'mortar-shell': {
+        // Large high-explosive mortar bomb on high parabolic arc with perspective scaling
+        const arcLift = 4 * prog * (1 - prog) * 42;
+        const scale = 1 + 0.45 * Math.sin(Math.PI * prog);
+        const shadowScale = Math.max(0.55, 1 - 0.35 * Math.sin(Math.PI * prog));
+
+        // Ground shadow on straight path
+        ctx.fillStyle = 'rgba(30, 27, 24, 0.26)';
+        ctx.beginPath();
+        ctx.ellipse(px, py + 2, 7.5 * shadowScale, 3.6 * shadowScale, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dark smoke puffs along previous trajectory
+        for (const backStep of [0.06, 0.13]) {
+          const bp = prog - backStep;
+          if (bp > 0) {
+            const bpx = x1 + (x2 - x1) * bp;
+            const bpy = y1 + (y2 - y1) * bp - 4 * bp * (1 - bp) * 42;
+            ctx.fillStyle = `rgba(87, 83, 78, ${(0.55 - backStep * 2).toFixed(2)})`;
+            ctx.beginPath();
+            ctx.arc(bpx, bpy, 3.2 + backStep * 18, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        ctx.translate(px, py - arcLift);
+        ctx.scale(scale, scale);
+        ctx.fillStyle = '#1E293B';
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        // Amber band
+        ctx.fillStyle = '#D97706';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        // Specular dot
+        ctx.fillStyle = '#FEF3C7';
+        ctx.beginPath();
+        ctx.arc(-1.8, -1.8, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'flame': {
+        // Expanding 3-layer fire plume growing from 5px to 11px
+        const rOuter = 5 + prog * 6;
+        const dx = Math.cos(ang);
+        const dy = Math.sin(ang);
+        ctx.fillStyle = '#DC2626';
+        ctx.beginPath();
+        ctx.arc(px - dx * 4, py - dy * 4, rOuter, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#F97316';
+        ctx.beginPath();
+        ctx.arc(px, py, rOuter * 0.78, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FEF08A';
+        ctx.beginPath();
+        ctx.arc(px + dx * 2, py + dy * 2, rOuter * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'cryo': {
+        // Rotating 6-pointed ice crystal shard + trailing frost diamonds
+        for (const [step, sz] of [
+          [0.08, 3.0],
+          [0.15, 2.2],
+        ] as const) {
+          const bp = Math.max(0, prog - step);
+          const bx = x1 + (x2 - x1) * bp;
+          const by = y1 + (y2 - y1) * bp;
+          ctx.fillStyle = 'rgba(207, 250, 254, 0.75)';
+          ctx.beginPath();
+          ctx.moveTo(bx, by - sz);
+          ctx.lineTo(bx + sz, by);
+          ctx.lineTo(bx, by + sz);
+          ctx.lineTo(bx - sz, by);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.translate(px, py);
+        ctx.rotate(prog * Math.PI * 3);
+        ctx.fillStyle = '#06B6D4';
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 1.3;
+        ctx.beginPath();
+        for (let i = 0; i < 12; i += 1) {
+          const a = (i * Math.PI) / 6;
+          const rad = i % 2 === 0 ? 7.2 : 3.2;
+          const vx = Math.cos(a) * rad;
+          const vy = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ECFEFF';
+        ctx.beginPath();
+        ctx.arc(0, 0, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
+      case 'sniper-beam': {
+        // Thin razor-sharp fading sniper tracer + impact spark ring
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = '#059669';
+        ctx.lineWidth = 3;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#6EE7B7';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.arc(x2, y2, 4 + prog * 8, 0, Math.PI * 2);
+        ctx.stroke();
+        break;
+      }
+      case 'railgun-beam': {
+        // Thick violet electromagnetic beam + 3 shock rings
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = '#7C3AED';
+        ctx.lineWidth = 6.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#DDD6FE';
+        ctx.lineWidth = 2.6;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        const perpX = -Math.sin(ang);
+        const perpY = Math.cos(ang);
+        ctx.strokeStyle = '#C4B5FD';
+        ctx.lineWidth = 2.0;
+        for (const frac of [0.25, 0.5, 0.75]) {
+          const rx = x1 + (x2 - x1) * frac;
+          const ry = y1 + (y2 - y1) * frac;
+          const half = 6 + prog * 8;
+          ctx.beginPath();
+          ctx.moveTo(rx - perpX * half, ry - perpY * half);
+          ctx.lineTo(rx + perpX * half, ry + perpY * half);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'plasma-arc': {
+        // Deterministic jagged lightning bolt seeded by p.id
+        let seed = 0;
+        for (let i = 0; i < p.id.length; i += 1) {
+          seed = (seed * 31 + p.id.charCodeAt(i)) | 0;
+        }
+        const perpX = -Math.sin(ang);
+        const perpY = Math.cos(ang);
+        const pts: Array<{ x: number; y: number }> = [{ x: x1, y: y1 }];
+        for (let seg = 1; seg < 6; seg += 1) {
+          const tSeg = seg / 6;
+          seed = (seed * 1664525 + 1013904223) | 0;
+          const jitter = (((seed >>> 0) % 1000) / 500 - 1) * 10;
+          pts.push({
+            x: x1 + (x2 - x1) * tSeg + perpX * jitter,
+            y: y1 + (y2 - y1) * tSeg + perpY * jitter,
+          });
+        }
+        pts.push({ x: x2, y: y2 });
+
+        ctx.globalAlpha = fade;
+        ctx.lineJoin = 'round';
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#EC4899';
+        ctx.lineWidth = 4.5;
+        ctx.beginPath();
+        pts.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FCE7F3';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        pts.forEach((pt, idx) => {
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.stroke();
+        break;
+      }
+      case 'radar-pulse': {
+        // Dual expanding sky-blue directional signal arcs
+        ctx.globalAlpha = fade;
+        ctx.translate(px, py);
+        ctx.rotate(ang);
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = '#0284C7';
+        ctx.lineWidth = 2.8;
+        ctx.beginPath();
+        ctx.arc(0, 0, 8 + prog * 14, -0.75, 0.75);
+        ctx.stroke();
+        ctx.strokeStyle = '#7DD3FC';
+        ctx.lineWidth = 2.0;
+        ctx.beginPath();
+        ctx.arc(0, 0, 3 + prog * 10, -0.65, 0.65);
+        ctx.stroke();
+        break;
+      }
+      case 'enemy-boss': {
+        ctx.globalAlpha = fade;
+        ctx.strokeStyle = p.colorHex || '#E11D48';
+        ctx.lineWidth = 6;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+
+        ctx.strokeStyle = '#FEF08A';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        break;
+      }
+      case 'enemy-acid': {
+        ctx.fillStyle = p.colorHex || '#84CC16';
+        ctx.strokeStyle = OUTLINE;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(px, py, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = '#ECFCCB';
+        ctx.beginPath();
+        ctx.arc(px - 1, py - 1, 2, 0, Math.PI * 2);
+        ctx.fill();
+        break;
+      }
     }
     ctx.restore();
   }

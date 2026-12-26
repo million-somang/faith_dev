@@ -140,9 +140,25 @@ test('Maps & Biomes: 6x8 s-curve and y-branch grids, tile kinds, and wave biome 
     for (const row of map.tiles) {
       assert.equal(row.length, 6, `${mapId} each row must have 6 columns`);
     }
-    assert.ok(map.deployTileCount >= 26, `${mapId} must have >= 26 deploy tiles`);
+    assert.equal(
+      map.deployTileCount,
+      mapId === 's-curve' ? 11 : 12,
+      `${mapId} must have exact strategic deploy tile count`
+    );
     assert.equal(map.tiles[map.wallPoint.row][map.wallPoint.col], 'wall');
     assert.equal(isDeployableTile(mapId, map.wallPoint.col, map.wallPoint.row), false);
+
+    // Blocked tiles must not be deployable
+    let blockedCount = 0;
+    for (let r = 0; r < GRID_ROWS - 1; r += 1) {
+      for (let c = 0; c < GRID_COLS; c += 1) {
+        if (map.tiles[r][c] === 'blocked') {
+          blockedCount += 1;
+          assert.equal(isDeployableTile(mapId, c, r), false);
+        }
+      }
+    }
+    assert.ok(blockedCount > 0, `${mapId} must have blocked non-deployable terrain tiles`);
 
     for (const sp of map.spawnPoints) {
       assert.equal(map.tiles[sp.row][sp.col], 'spawn');
@@ -226,7 +242,7 @@ test('Catalog & Economy: 10 units, 4 supports, 9 enemies, 3 synergies, 13-Core u
 // ---------------------------------------------------------------------------
 // 3. Combat, Upgrades, Sell Refund & Synergies
 // ---------------------------------------------------------------------------
-test('Unit placement, Lv.1->Lv.2->Lv.3 upgrades, HP scaling, 70% sell refund, and Outpost scaling', () => {
+test('Unit placement, Lv.1->Lv.5 upgrades, HP scaling, 70% sell refund, and Outpost scaling', () => {
   const outpost: OutpostUpgrades = {
     wallDurabilityLv: 3, // +30% -> 130
     startingFundsLv: 2,  // 150 + 40 -> 190
@@ -237,10 +253,11 @@ test('Unit placement, Lv.1->Lv.2->Lv.3 upgrades, HP scaling, 70% sell refund, an
   assert.equal(state.wallHp, 130);
   assert.equal(state.funds, 190);
 
-  // Reject placement on road/spawn/wall
+  // Reject placement on road/spawn/wall/blocked
   assert.equal(placeUnit(state, 'alpha-squad', 1, 0).ok, false); // spawn
   assert.equal(placeUnit(state, 'alpha-squad', 1, 1).ok, false); // road
   assert.equal(placeUnit(state, 'alpha-squad', 4, 7).ok, false); // wall
+  assert.equal(placeUnit(state, 'alpha-squad', 0, 0).ok, false); // blocked
 
   // Place on deploy tile (0, 1)
   const placeRes = placeUnit(state, 'alpha-squad', 0, 1);
@@ -257,40 +274,46 @@ test('Unit placement, Lv.1->Lv.2->Lv.3 upgrades, HP scaling, 70% sell refund, an
   // Reject duplicate placement on occupied tile
   assert.equal(placeUnit(state, 'alpha-squad', 0, 1).ok, false);
 
-  // Upgrade Lv.1 -> Lv.2 -> Lv.3 (give enough funds first)
-  state = { ...state, funds: 500 };
-  const lv1Stats = getUnitEffectiveStats('alpha-squad', 1, outpost.armyFirepowerLv);
-  const lv2Stats = getUnitEffectiveStats('alpha-squad', 2, outpost.armyFirepowerLv);
-  const lv3Stats = getUnitEffectiveStats('alpha-squad', 3, outpost.armyFirepowerLv);
-  assert.ok(lv2Stats.damage > lv1Stats.damage && lv3Stats.damage > lv2Stats.damage);
-  assert.ok(lv2Stats.attackRatePerSec > lv1Stats.attackRatePerSec);
-  assert.ok(lv3Stats.rangeCells > lv2Stats.rangeCells);
+  // Upgrade Lv.1 -> Lv.2 -> Lv.3 -> Lv.4 -> Lv.5 (give enough funds first)
+  state = { ...state, funds: 2000 };
+  const statsList = ([1, 2, 3, 4, 5] as const).map((lv) =>
+    getUnitEffectiveStats('alpha-squad', lv, outpost.armyFirepowerLv)
+  );
+  for (let i = 0; i < 4; i += 1) {
+    assert.ok(statsList[i + 1].damage > statsList[i].damage, `Lv.${i + 2} damage must exceed Lv.${i + 1}`);
+    assert.ok(statsList[i + 1].attackRatePerSec > statsList[i].attackRatePerSec, `Lv.${i + 2} AS must exceed Lv.${i + 1}`);
+    assert.ok(statsList[i + 1].rangeCells > statsList[i].rangeCells, `Lv.${i + 2} range must exceed Lv.${i + 1}`);
+    assert.ok(
+      getUnitMaxHp('alpha-squad', (i + 2) as 1 | 2 | 3 | 4 | 5) >
+        getUnitMaxHp('alpha-squad', (i + 1) as 1 | 2 | 3 | 4 | 5),
+      `Lv.${i + 2} maxHp must exceed Lv.${i + 1}`
+    );
+  }
 
-  const upg1Cost = getUnitUpgradeCost('alpha-squad', 1)!;
-  const upg1Res = upgradeUnit(state, unitId);
-  assert.equal(upg1Res.ok, true);
-  state = upg1Res.state;
-  assert.equal(state.units[0].level, 2);
-  assert.equal(state.funds, 500 - upg1Cost);
+  let spent = 0;
+  for (const currentLv of [1, 2, 3, 4] as const) {
+    const cost = getUnitUpgradeCost('alpha-squad', currentLv)!;
+    assert.ok(cost > 0);
+    const res = upgradeUnit(state, unitId);
+    assert.equal(res.ok, true);
+    state = res.state;
+    spent += cost;
+    assert.equal(state.units[0].level, currentLv + 1);
+    assert.equal(state.funds, 2000 - spent);
+    assert.equal(state.units[0].maxHp, getUnitMaxHp('alpha-squad', (currentLv + 1) as 1 | 2 | 3 | 4 | 5));
+  }
 
-  const upg2Cost = getUnitUpgradeCost('alpha-squad', 2)!;
-  const upg2Res = upgradeUnit(state, unitId);
-  assert.equal(upg2Res.ok, true);
-  state = upg2Res.state;
-  assert.equal(state.units[0].level, 3);
-  assert.equal(state.funds, 500 - upg1Cost - upg2Cost);
-
-  // Reject Lv.3 -> Lv.4
+  // Reject Lv.5 -> Lv.6
+  assert.equal(getUnitUpgradeCost('alpha-squad', 5), null);
   assert.equal(upgradeUnit(state, unitId).ok, false);
 
-  // Sell Lv.3 unit -> 70% refund
-  const expectedRefund = getUnitSellRefund('alpha-squad', 3);
+  // Sell Lv.5 unit -> 70% refund across all 4 upgradeCosts
+  const expectedRefund = getUnitSellRefund('alpha-squad', 5);
   assert.equal(
     expectedRefund,
     Math.round(
       (UNIT_MAP['alpha-squad'].deployCost +
-        UNIT_MAP['alpha-squad'].upgradeCosts[0] +
-        UNIT_MAP['alpha-squad'].upgradeCosts[1]) *
+        UNIT_MAP['alpha-squad'].upgradeCosts.reduce((a, b) => a + b, 0)) *
         0.7
     )
   );
@@ -313,7 +336,7 @@ test('Synergies: concentrated-fire (+15% AS), thermal-shock (explosion + armor b
   assert.ok(cfState.units[0].activeSynergies.includes('concentrated-fire'));
   assert.ok(cfState.units[1].activeSynergies.includes('concentrated-fire'));
 
-  // Fire on an enemy and check cooldown reflects +15% AS: 1 / (1.9 * 1.15)
+  // Fire on an enemy and check cooldown reflects +15% AS: 1 / (1.5 * 1.15)
   const target = makeEnemyOnMap('s-curve', 'carapace-brute', {
     pathProgress: 1,
     x: 1.5,
@@ -325,12 +348,18 @@ test('Synergies: concentrated-fire (+15% AS), thermal-shock (explosion + armor b
   const afterShot = stepSimulation(cfState, 0.05, DEFAULT_OUTPOST);
   const expectedCd = 1 / (UNIT_MAP['alpha-squad'].attackRatePerSec * 1.15);
   assert.ok(Math.abs(afterShot.units[0].cooldownSec - expectedCd) < 0.01);
+  assert.ok(
+    afterShot.projectiles.some((p) => p.kind === 'rifle-bullet'),
+    'alpha-squad must fire rifle-bullet projectile'
+  );
+  const afterImpact = advanceSim(afterShot, 0.35, 0.05);
+  assert.ok(afterImpact.enemies[0].hp < 500, 'rifle-bullet must deal damage upon impact');
 
   // Selling neighbor removes concentrated-fire synergy
   const soldNeighbor = sellUnit(afterShot, afterShot.units[1].instanceId).state;
   assert.deepEqual(soldNeighbor.units[0].activeSynergies, []);
 
-  // 2) Thermal Shock: pyro-breacher + cryo-warden
+  // 2) Thermal Shock: pyro-breacher + cryo-warden (triggered on projectile impact)
   let tsState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
   tsState = { ...tsState, funds: 1000, status: 'playing', waveActive: true };
   tsState = placeUnit(tsState, 'pyro-breacher', 0, 1).state;
@@ -344,10 +373,11 @@ test('Synergies: concentrated-fire (+15% AS), thermal-shock (explosion + armor b
     y: 1.5,
     hp: 600,
     maxHp: 600,
+    speedCellsPerSec: 0,
   });
   tsState = { ...tsState, enemies: [brute] };
   const tsEvents: string[] = [];
-  const afterTs = stepSimulation(tsState, 0.05, DEFAULT_OUTPOST, (ev) => tsEvents.push(ev));
+  const afterTs = advanceSim(tsState, 0.8, 0.05, DEFAULT_OUTPOST, tsEvents);
   assert.ok(tsEvents.includes('synergy'), 'Thermal shock must emit synergy audio event');
   assert.ok(
     afterTs.explosions.some((e) => e.kind === 'thermal-shock'),
@@ -379,12 +409,12 @@ test('Synergies: concentrated-fire (+15% AS), thermal-shock (explosion + armor b
   const withoutRadar = stepSimulation({ ...tapState, enemies: [farEnemy] }, 0.05, DEFAULT_OUTPOST);
   assert.equal(withoutRadar.units[0].totalDamageDealt, 0);
 
-  // Place aegis-radar at (0, 4) -> distance 2.0 (>1.85, no link) vs (0, 3) -> distance 1.0 (links!)
+  // Place aegis-radar at (0, 3) -> distance 1.0 (links!)
   tapState = placeUnit(tapState, 'aegis-radar', 0, 3).state;
   assert.ok(tapState.units[0].activeSynergies.includes('tactical-armor-pierce'));
   const withRadar = stepSimulation({ ...tapState, enemies: [farEnemy] }, 0.05, DEFAULT_OUTPOST);
-  // Sniper hits at 100 * 1.25 = 125 damage
-  assert.equal(withRadar.units[0].totalDamageDealt, 125);
+  // Sniper hits immediately (sniper-beam) at Math.round(125 * 1.25) = 156 damage
+  assert.equal(withRadar.units[0].totalDamageDealt, 156);
 });
 
 // ---------------------------------------------------------------------------
@@ -724,7 +754,7 @@ test('Security & Asset Manifest: parseSteelFrontMetadata, sanitizeIntegerScore, 
 // ---------------------------------------------------------------------------
 // 7. Coin Economy Renewal & Zero Population Cap
 // ---------------------------------------------------------------------------
-test('Coin Economy & Zero Population Cap: starting coins, unit/enemy/wave bounds, and 26-unit full deployment', () => {
+test('Coin Economy & Zero Population Cap: starting coins, unit/enemy/wave bounds, and 11-unit full deployment', () => {
   // Starting coins: 150 + fundsLv * 20
   assert.equal(createInitialGameState('s-curve', DEFAULT_OUTPOST).funds, 150);
   assert.equal(
@@ -732,16 +762,19 @@ test('Coin Economy & Zero Population Cap: starting coins, unit/enemy/wave bounds
     350
   );
 
-  // All 10 unit deploy costs in 100~350G & valid baseHp
+  // All 10 unit deploy costs in 100~350G & valid baseHp for all 5 levels
   for (const unit of UNIT_DEFINITIONS) {
     assert.ok(
       unit.deployCost >= 100 && unit.deployCost <= 350,
       `${unit.id} deployCost (${unit.deployCost}) must be in 100~350G`
     );
     assert.ok(unit.baseHp > 0, `${unit.id} must have positive baseHp`);
+    assert.equal(unit.upgradeCosts.length, 4, `${unit.id} must have 4 upgrade costs (Lv.1->5)`);
     assert.equal(getUnitMaxHp(unit.id, 1), unit.baseHp);
     assert.equal(getUnitMaxHp(unit.id, 2), Math.round(unit.baseHp * 1.35));
     assert.equal(getUnitMaxHp(unit.id, 3), Math.round(unit.baseHp * 1.75));
+    assert.equal(getUnitMaxHp(unit.id, 4), Math.round(unit.baseHp * 2.25));
+    assert.equal(getUnitMaxHp(unit.id, 5), Math.round(unit.baseHp * 2.85));
   }
 
   // All 9 enemy rewards in 18~300G & valid counter-attack stats
@@ -766,7 +799,7 @@ test('Coin Economy & Zero Population Cap: starting coins, unit/enemy/wave bounds
   assert.equal(getWaveClearFundsBonus(1), 70);
   assert.equal(getWaveClearFundsBonus(10), 220);
 
-  // Zero population cap: placing 26 units on all deploy tiles of s-curve succeeds
+  // Zero population cap: placing 11 units on all strategic deploy tiles of s-curve succeeds
   const sCurve = getMapDefinition('s-curve');
   let capState = { ...createInitialGameState('s-curve', DEFAULT_OUTPOST), funds: 10000 };
   let deployCount = 0;
@@ -780,8 +813,8 @@ test('Coin Economy & Zero Population Cap: starting coins, unit/enemy/wave bounds
       }
     }
   }
-  assert.equal(deployCount, 26);
-  assert.equal(capState.units.length, 26);
+  assert.equal(deployCount, 11);
+  assert.equal(capState.units.length, 11);
 });
 
 // ---------------------------------------------------------------------------
@@ -1173,4 +1206,120 @@ test('Auto-Wave Progression: 5.0s prep countdown, immediate spawn on auto-start,
   assert.equal(w12Auto.wave, 12);
   assert.equal(w12Auto.waveActive, true);
   assert.equal(w12Auto.waveBannerText, 'Wave 12 ∞ · BOSS');
+});
+
+// ---------------------------------------------------------------------------
+// 11. Distinct Weapon Projectiles, Slower Flight Speeds & Impact Synchronization
+// ---------------------------------------------------------------------------
+test('Distinct Weapon Projectiles: all 10 unit projectile kinds, speed hierarchy, enemy speed reduction, and impact-on-arrival', () => {
+  const expectedKindByUnit: Record<keyof typeof UNIT_MAP, string> = {
+    'alpha-squad': 'rifle-bullet',
+    'iron-fang': 'ap-rocket',
+    'mk4-sentinel': 'tank-shell',
+    'pyro-breacher': 'flame',
+    'vanguard-sniper': 'sniper-beam',
+    'aegis-radar': 'radar-pulse',
+    'cryo-warden': 'cryo',
+    'rail-valkyrie': 'railgun-beam',
+    'siege-mortar': 'mortar-shell',
+    'arc-plasma': 'plasma-arc',
+  };
+
+  const durationsByKind: Record<string, number> = {};
+  for (const [unitId, expectedKind] of Object.entries(expectedKindByUnit) as Array<
+    [keyof typeof UNIT_MAP, string]
+  >) {
+    let s = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+    s = { ...s, funds: 1000, status: 'playing', waveActive: true };
+    s = placeUnit(s, unitId, 0, 2).state;
+    const enemy = makeEnemyOnMap('s-curve', 'carapace-brute', {
+      pathProgress: 1,
+      x: 1.5,
+      y: 1.5,
+      hp: 800,
+      maxHp: 800,
+      speedCellsPerSec: 0,
+      abilityTimerSec: 99,
+      lastAttackAtSec: 99,
+    });
+    const fired = stepSimulation({ ...s, enemies: [enemy] }, 0.05, DEFAULT_OUTPOST);
+    const proj = fired.projectiles[0];
+    assert.ok(proj, `${unitId} must emit a projectile`);
+    assert.equal(proj.kind, expectedKind, `${unitId} must emit ${expectedKind}`);
+    assert.ok(proj.durationSec > 0, `${unitId} projectile must have positive durationSec`);
+    durationsByKind[expectedKind] = proj.durationSec;
+
+    // Traveling projectiles must NOT apply damage on the firing tick; instant beams DO
+    const isInstant = ['sniper-beam', 'railgun-beam', 'radar-pulse', 'plasma-arc'].includes(
+      expectedKind
+    );
+    if (isInstant) {
+      assert.ok(fired.enemies[0].hp < 800, `${unitId} (${expectedKind}) must apply instant hit`);
+    } else {
+      assert.equal(
+        fired.enemies[0].hp,
+        800,
+        `${unitId} (${expectedKind}) must defer damage until impact`
+      );
+      const impacted = advanceSim(fired, proj.durationSec + 0.1, 0.05);
+      assert.ok(
+        impacted.enemies[0].hp < 800,
+        `${unitId} (${expectedKind}) must apply damage on arrival`
+      );
+    }
+  }
+
+  // Flight duration hierarchy at equal distance (1.0 cell, clamped to mins):
+  // mortar-shell (0.45s) > tank-shell (0.33s) > rifle-bullet (0.21s)
+  assert.ok(
+    durationsByKind['mortar-shell'] > durationsByKind['tank-shell'],
+    'mortar-shell must fly slower than tank-shell'
+  );
+  assert.ok(
+    durationsByKind['tank-shell'] > durationsByKind['rifle-bullet'],
+    'tank-shell must fly slower than rifle-bullet'
+  );
+
+  // Tank-shell splash explosion spawns on impact, not on firing frame
+  let tankState = createInitialGameState('s-curve', DEFAULT_OUTPOST);
+  tankState = { ...tankState, funds: 1000, status: 'playing', waveActive: true };
+  tankState = placeUnit(tankState, 'mk4-sentinel', 0, 2).state;
+  tankState = {
+    ...tankState,
+    enemies: [
+      makeEnemyOnMap('s-curve', 'carapace-brute', {
+        pathProgress: 1,
+        x: 1.5,
+        y: 1.5,
+        hp: 600,
+        maxHp: 600,
+        speedCellsPerSec: 0,
+        abilityTimerSec: 99,
+        lastAttackAtSec: 99,
+      }),
+    ],
+  };
+  const tankFired = stepSimulation(tankState, 0.05, DEFAULT_OUTPOST);
+  assert.equal(tankFired.explosions.some((e) => e.kind === 'explosion'), false);
+  const tankArrived = advanceSim(tankFired, 0.65, 0.05);
+  assert.equal(tankArrived.explosions.some((e) => e.kind === 'explosion'), true);
+
+  // All 9 enemy movement speeds reduced (~28%) vs previous baseline
+  const oldSpeeds: Record<string, number> = {
+    skitterling: 1.42,
+    spitter: 1.08,
+    'carapace-brute': 0.78,
+    burrower: 1.15,
+    'shield-weaver': 0.96,
+    'brood-carrier': 0.82,
+    'void-stalker': 1.58,
+    'avalanche-titan': 0.56,
+    'omega-spire': 0.44,
+  };
+  for (const enemy of ENEMY_DEFINITIONS) {
+    assert.ok(
+      enemy.speedCellsPerSec < oldSpeeds[enemy.id],
+      `${enemy.id} speed (${enemy.speedCellsPerSec}) must be slower than old (${oldSpeeds[enemy.id]})`
+    );
+  }
 });

@@ -116,8 +116,16 @@ export function ThumbDeckTray({
               <span className="text-[11px] font-black text-[#2D2A26] truncate">
                 {UNIT_MAP[selectedUnit.unitId].name}
               </span>
-              <span className="px-1.5 py-0.2 rounded bg-indigo-600 text-white font-mono-num text-[10px] font-black shrink-0">
-                Lv.{selectedUnit.level}
+              <span
+                className={`px-1.5 py-0.2 rounded text-white font-mono-num text-[10px] font-black shrink-0 ${
+                  selectedUnit.level === 5
+                    ? 'bg-amber-500'
+                    : selectedUnit.level === 4
+                      ? 'bg-purple-600'
+                      : 'bg-indigo-600'
+                }`}
+              >
+                {selectedUnit.level === 5 ? 'Lv.5 MAX' : `Lv.${selectedUnit.level}`}
               </span>
               <span
                 className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded border font-mono-num text-[10px] font-black shrink-0 ${
@@ -177,7 +185,11 @@ export function ThumbDeckTray({
                     }`}
                   >
                     <ArrowUpCircle className="w-3 h-3 shrink-0" />
-                    <span>{upgradeCost !== null ? `강화 (${upgradeCost}G)` : 'MAX'}</span>
+                    <span>
+                      {upgradeCost !== null
+                        ? `강화 Lv.${selectedUnit.level + 1} (${upgradeCost}G)`
+                        : 'MAX (Lv.5)'}
+                    </span>
                   </button>
 
                   <button

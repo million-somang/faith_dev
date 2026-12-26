@@ -1,4 +1,16 @@
-import type { AllyUnitId, PlacedUnit, UnitDefinition } from '../types/steelFront';
+import {
+  MAX_UNIT_LEVEL,
+  type AllyUnitId,
+  type PlacedUnit,
+  type UnitDefinition,
+  type UnitLevel,
+} from '../types/steelFront';
+
+const LEVEL_DAMAGE_MULT: readonly [number, number, number, number, number] = [1.0, 1.48, 2.15, 2.98, 4.05];
+const LEVEL_RATE_MULT: readonly [number, number, number, number, number] = [1.0, 1.1, 1.2, 1.32, 1.45];
+const LEVEL_RANGE_BONUS: readonly [number, number, number, number, number] = [0, 0.15, 0.32, 0.5, 0.72];
+const LEVEL_HP_MULT: readonly [number, number, number, number, number] = [1.0, 1.35, 1.75, 2.25, 2.85];
+const LEVEL_PIERCE_BONUS: readonly [number, number, number, number, number] = [0, 0, 0.06, 0.12, 0.18];
 
 export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
   {
@@ -8,11 +20,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'starter',
     unlockOrder: 0,
     deployCost: 100,
-    upgradeCosts: [90, 145],
+    upgradeCosts: [90, 145, 225, 340],
     baseHp: 210,
     attackPattern: 'single',
-    baseDamage: 20,
-    attackRatePerSec: 1.9,
+    baseDamage: 25,
+    attackRatePerSec: 1.5,
     rangeCells: 2.2,
     splashRadiusCells: 0,
     armorPierceRatio: 0.15,
@@ -28,11 +40,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'starter',
     unlockOrder: 0,
     deployCost: 140,
-    upgradeCosts: [120, 190],
+    upgradeCosts: [120, 190, 295, 440],
     baseHp: 250,
     attackPattern: 'pierce',
-    baseDamage: 52,
-    attackRatePerSec: 0.95,
+    baseDamage: 65,
+    attackRatePerSec: 0.76,
     rangeCells: 2.5,
     splashRadiusCells: 0,
     armorPierceRatio: 0.72,
@@ -48,11 +60,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'starter',
     unlockOrder: 0,
     deployCost: 180,
-    upgradeCosts: [155, 240],
+    upgradeCosts: [155, 240, 370, 550],
     baseHp: 340,
     attackPattern: 'splash',
-    baseDamage: 44,
-    attackRatePerSec: 0.85,
+    baseDamage: 55,
+    attackRatePerSec: 0.68,
     rangeCells: 2.35,
     splashRadiusCells: 1.05,
     armorPierceRatio: 0.25,
@@ -68,11 +80,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'starter',
     unlockOrder: 0,
     deployCost: 160,
-    upgradeCosts: [135, 215],
+    upgradeCosts: [135, 215, 330, 495],
     baseHp: 280,
     attackPattern: 'burn',
-    baseDamage: 25,
-    attackRatePerSec: 1.35,
+    baseDamage: 31,
+    attackRatePerSec: 1.08,
     rangeCells: 1.85,
     splashRadiusCells: 0.85,
     armorPierceRatio: 0.2,
@@ -88,11 +100,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'core',
     unlockOrder: 1,
     deployCost: 220,
-    upgradeCosts: [185, 290],
+    upgradeCosts: [185, 290, 445, 660],
     baseHp: 175,
     attackPattern: 'sniper',
-    baseDamage: 100,
-    attackRatePerSec: 0.6,
+    baseDamage: 125,
+    attackRatePerSec: 0.48,
     rangeCells: 3.6,
     splashRadiusCells: 0,
     armorPierceRatio: 0.68,
@@ -108,11 +120,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'core',
     unlockOrder: 3,
     deployCost: 190,
-    upgradeCosts: [160, 250],
+    upgradeCosts: [160, 250, 385, 575],
     baseHp: 220,
     attackPattern: 'buff',
-    baseDamage: 18,
-    attackRatePerSec: 1.2,
+    baseDamage: 22,
+    attackRatePerSec: 0.96,
     rangeCells: 1.8,
     splashRadiusCells: 0.7,
     armorPierceRatio: 0.3,
@@ -128,11 +140,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'core',
     unlockOrder: 4,
     deployCost: 200,
-    upgradeCosts: [170, 265],
+    upgradeCosts: [170, 265, 410, 610],
     baseHp: 240,
     attackPattern: 'cryo',
-    baseDamage: 28,
-    attackRatePerSec: 1.15,
+    baseDamage: 35,
+    attackRatePerSec: 0.92,
     rangeCells: 2.25,
     splashRadiusCells: 0.9,
     armorPierceRatio: 0.2,
@@ -148,11 +160,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'core',
     unlockOrder: 5,
     deployCost: 300,
-    upgradeCosts: [250, 380],
+    upgradeCosts: [250, 380, 580, 860],
     baseHp: 260,
     attackPattern: 'railgun',
-    baseDamage: 138,
-    attackRatePerSec: 0.68,
+    baseDamage: 172,
+    attackRatePerSec: 0.54,
     rangeCells: 3.1,
     splashRadiusCells: 0,
     armorPierceRatio: 0.92,
@@ -168,11 +180,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'core',
     unlockOrder: 7,
     deployCost: 320,
-    upgradeCosts: [265, 410],
+    upgradeCosts: [265, 410, 625, 920],
     baseHp: 320,
     attackPattern: 'mortar',
-    baseDamage: 102,
-    attackRatePerSec: 0.52,
+    baseDamage: 128,
+    attackRatePerSec: 0.42,
     rangeCells: 3.4,
     splashRadiusCells: 1.45,
     armorPierceRatio: 0.35,
@@ -188,11 +200,11 @@ export const UNIT_DEFINITIONS: readonly UnitDefinition[] = [
     unlockType: 'core',
     unlockOrder: 8,
     deployCost: 350,
-    upgradeCosts: [290, 450],
+    upgradeCosts: [290, 450, 685, 1000],
     baseHp: 290,
     attackPattern: 'plasma',
-    baseDamage: 66,
-    attackRatePerSec: 1.3,
+    baseDamage: 82,
+    attackRatePerSec: 1.04,
     rangeCells: 2.55,
     splashRadiusCells: 1.15,
     armorPierceRatio: 0.55,
@@ -223,24 +235,25 @@ export const STARTER_UNIT_IDS: readonly AllyUnitId[] = [
   'pyro-breacher',
 ];
 
-export function getUnitUpgradeCost(unitId: AllyUnitId, currentLevel: 1 | 2 | 3): number | null {
-  if (currentLevel >= 3) return null;
+export function getUnitUpgradeCost(unitId: AllyUnitId, currentLevel: UnitLevel): number | null {
+  if (currentLevel >= MAX_UNIT_LEVEL) return null;
   const def = UNIT_MAP[unitId];
-  return currentLevel === 1 ? def.upgradeCosts[0] : def.upgradeCosts[1];
+  return def.upgradeCosts[currentLevel - 1] ?? null;
 }
 
-export function getUnitTotalInvested(unitId: AllyUnitId, level: 1 | 2 | 3): number {
+export function getUnitTotalInvested(unitId: AllyUnitId, level: UnitLevel): number {
   const def = UNIT_MAP[unitId];
-  if (level === 1) return def.deployCost;
-  if (level === 2) return def.deployCost + def.upgradeCosts[0];
-  return def.deployCost + def.upgradeCosts[0] + def.upgradeCosts[1];
+  let total = def.deployCost;
+  for (let i = 0; i < level - 1 && i < def.upgradeCosts.length; i += 1) {
+    total += def.upgradeCosts[i];
+  }
+  return total;
 }
 
-export function getUnitMaxHp(unitId: AllyUnitId, level: 1 | 2 | 3): number {
+export function getUnitMaxHp(unitId: AllyUnitId, level: UnitLevel): number {
   const baseHp = UNIT_MAP[unitId].baseHp;
-  if (level === 1) return baseHp;
-  if (level === 2) return Math.round(baseHp * 1.35);
-  return Math.round(baseHp * 1.75);
+  const mult = LEVEL_HP_MULT[level - 1] ?? 1.0;
+  return Math.round(baseHp * mult);
 }
 
 export function getUnitRepairCost(
@@ -254,7 +267,7 @@ export function getUnitRepairCost(
   return Math.max(10, Math.round(UNIT_MAP[unit.unitId].deployCost * 0.45 * missingRatio));
 }
 
-export function getUnitSellRefund(unitId: AllyUnitId, level: 1 | 2 | 3): number {
+export function getUnitSellRefund(unitId: AllyUnitId, level: UnitLevel): number {
   return Math.round(getUnitTotalInvested(unitId, level) * 0.7);
 }
 
@@ -268,20 +281,22 @@ export interface EffectiveUnitStats {
 
 export function getUnitEffectiveStats(
   unitId: AllyUnitId,
-  level: 1 | 2 | 3,
+  level: UnitLevel,
   armyFirepowerLv: number
 ): EffectiveUnitStats {
   const def = UNIT_MAP[unitId];
-  const levelDamageMult = level === 1 ? 1 : level === 2 ? 1.48 : 2.15;
-  const levelRateMult = level === 1 ? 1 : level === 2 ? 1.12 : 1.25;
-  const levelRangeBonus = level === 1 ? 0 : level === 2 ? 0.15 : 0.35;
+  const idx = Math.max(0, Math.min(MAX_UNIT_LEVEL - 1, level - 1));
+  const levelDamageMult = LEVEL_DAMAGE_MULT[idx];
+  const levelRateMult = LEVEL_RATE_MULT[idx];
+  const levelRangeBonus = LEVEL_RANGE_BONUS[idx];
+  const levelPierceBonus = LEVEL_PIERCE_BONUS[idx];
   const outpostMult = 1 + Math.max(0, Math.min(10, armyFirepowerLv)) * 0.05;
 
   return {
     damage: Math.round(def.baseDamage * levelDamageMult * outpostMult),
     attackRatePerSec: Number((def.attackRatePerSec * levelRateMult).toFixed(2)),
     rangeCells: Number((def.rangeCells + levelRangeBonus).toFixed(2)),
-    armorPierceRatio: Math.min(1, def.armorPierceRatio + (level === 3 ? 0.08 : 0)),
+    armorPierceRatio: Math.min(1, def.armorPierceRatio + levelPierceBonus),
     burnDps: Math.round(def.burnDps * levelDamageMult * outpostMult),
   };
 }
