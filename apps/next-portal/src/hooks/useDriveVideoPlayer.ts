@@ -247,6 +247,7 @@ export function useDriveVideoPlayer() {
     const isPlaylistHydratedRef = useRef<boolean>(false);
     const isServerHydratedRef = useRef<boolean>(false);
     const lastSyncedPlaylistJsonRef = useRef<string>('');
+    const driveFetchSeqRef = useRef<number>(0);
     const googleClientIdRef = useRef<string>(DEFAULT_GOOGLE_CLIENT_ID);
     const googleClientSecretRef = useRef<string>('');
     const hasServerClientSecretRef = useRef<boolean>(false);
@@ -478,7 +479,11 @@ export function useDriveVideoPlayer() {
                     streamUrl: buildStreamUrl(item.id, ''),
                 }));
             const serialized = JSON.stringify(driveOnly);
-            localStorage.setItem(STORAGE_KEYS.PLAYLIST, serialized);
+            try {
+                localStorage.setItem(STORAGE_KEYS.PLAYLIST, serialized);
+            } catch (_) {
+                // 대용량 재생목록이 브라우저 localStorage 용량을 초과해도 서버 동기화는 정상 수행
+            }
 
             if (driveOnly.length === 0 && !allowEmpty) {
                 return;
@@ -488,12 +493,18 @@ export function useDriveVideoPlayer() {
             }
             lastSyncedPlaylistJsonRef.current = serialized;
 
+            const payloadBody = JSON.stringify({ playlist: driveOnly });
+            const payloadBytes =
+                typeof TextEncoder !== 'undefined'
+                    ? new TextEncoder().encode(payloadBody).length
+                    : payloadBody.length * 3;
+
             void fetch(`${API_BASE_URL}/api/user/drive/config`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 credentials: 'include',
-                keepalive: true,
-                body: JSON.stringify({ playlist: driveOnly }),
+                keepalive: payloadBytes < 60000,
+                body: payloadBody,
             }).catch(() => {});
         },
         []
@@ -1044,6 +1055,7 @@ export function useDriveVideoPlayer() {
             searchKeyword: string
         ) => {
             if (!tokenToUse) return;
+            const fetchSeq = ++driveFetchSeqRef.current;
             setIsLoadingDrive(true);
             setDriveError(null);
 
@@ -1073,83 +1085,115 @@ export function useDriveVideoPlayer() {
 
                 const q = queryParts.join(' and ');
                 const fields =
-                    'files(id,name,mimeType,size,thumbnailLink,iconLink,modifiedTime,videoMediaMetadata)';
+                    'nextPageToken,files(id,name,mimeType,size,thumbnailLink,iconLink,modifiedTime,videoMediaMetadata)';
                 const orderBy = 'folder,name_natural';
-                const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+                const baseUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
                     q
                 )}&fields=${encodeURIComponent(
                     fields
                 )}&orderBy=${encodeURIComponent(
                     orderBy
-                )}&pageSize=100&includeItemsFromAllDrives=true&supportsAllDrives=true`;
+                )}&pageSize=1000&includeItemsFromAllDrives=true&supportsAllDrives=true`;
 
-                const response = await fetch(url, {
-                    headers: {
-                        Authorization: `Bearer ${tokenToUse}`,
-                    },
-                });
+                let activeToken = tokenToUse;
+                let hasRetriedAuth = false;
+                let pageToken = '';
+                const seenPageTokens = new Set<string>();
+                const seenIds = new Set<string>();
+                const accumulated: DriveItem[] = [];
 
-                if (!response.ok) {
-                    let googleErrorMsg = '';
-                    try {
-                        const errJson = await response.json();
-                        googleErrorMsg = errJson?.error?.message || '';
-                    } catch (_) {}
+                while (true) {
+                    const pageUrl = pageToken
+                        ? `${baseUrl}&pageToken=${encodeURIComponent(pageToken)}`
+                        : baseUrl;
 
-                    if (response.status === 401) {
-                        // 토큰이 만료된 경우 서버 refresh_token 및 브라우저 무음 GIS로 자동 갱신 후 재조회 시도
-                        const refreshedToken = await refreshDriveTokenSilently(true);
-                        if (refreshedToken && refreshedToken !== tokenToUse) {
-                            const retryRes = await fetch(url, {
-                                headers: {
-                                    Authorization: `Bearer ${refreshedToken}`,
-                                },
-                            });
-                            if (retryRes.ok) {
-                                const retryData = (await retryRes.json()) as DriveFilesListResponse;
-                                setDriveItems(retryData.files || []);
-                                return;
+                    const response = await fetch(pageUrl, {
+                        headers: {
+                            Authorization: `Bearer ${activeToken}`,
+                        },
+                    });
+
+                    if (!response.ok) {
+                        let googleErrorMsg = '';
+                        try {
+                            const errJson = await response.json();
+                            googleErrorMsg = errJson?.error?.message || '';
+                        } catch (_) {}
+
+                        if (response.status === 401) {
+                            // 토큰이 만료된 경우 서버 refresh_token 및 브라우저 무음 GIS로 자동 갱신 후 재조회 시도
+                            if (!hasRetriedAuth) {
+                                const refreshedToken = await refreshDriveTokenSilently(true);
+                                if (refreshedToken && refreshedToken !== activeToken) {
+                                    activeToken = refreshedToken;
+                                    hasRetriedAuth = true;
+                                    continue;
+                                }
                             }
-                        }
 
-                        if (typeof window !== 'undefined') {
-                            localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
-                            localStorage.removeItem(STORAGE_KEYS.TOKEN_EXPIRY);
-                            sessionStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
-                            sessionStorage.removeItem(STORAGE_KEYS.TOKEN_EXPIRY);
-                        }
-                        tokenExpiryRef.current = 0;
-                        setAccessToken('');
-                        throw new Error(
-                            '구글 드라이브 인증 토큰을 갱신할 수 없습니다. 상단 [구글 재로그인] 버튼을 한 번 눌러주세요.'
-                        );
-                    }
-
-                    if (response.status === 403) {
-                        if (googleErrorMsg.toLowerCase().includes('disabled') || googleErrorMsg.toLowerCase().includes('not been used')) {
+                            if (typeof window !== 'undefined') {
+                                localStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+                                localStorage.removeItem(STORAGE_KEYS.TOKEN_EXPIRY);
+                                sessionStorage.removeItem(STORAGE_KEYS.ACCESS_TOKEN);
+                                sessionStorage.removeItem(STORAGE_KEYS.TOKEN_EXPIRY);
+                            }
+                            tokenExpiryRef.current = 0;
+                            setAccessToken('');
                             throw new Error(
-                                'Google Cloud Console에서 "Google Drive API"가 활성화되지 않았습니다. API 라이브러리에서 Google Drive API [사용] 버튼을 클릭해 주세요.'
+                                '구글 드라이브 인증 토큰을 갱신할 수 없습니다. 상단 [구글 재로그인] 버튼을 한 번 눌러주세요.'
                             );
                         }
-                        throw new Error(
-                            googleErrorMsg ||
-                            '구글 드라이브 접근 권한이 없습니다. 로그인 시 "드라이브 파일 보기" 권한을 허용했는지 확인해 주세요.'
-                        );
+
+                        if (response.status === 403) {
+                            if (googleErrorMsg.toLowerCase().includes('disabled') || googleErrorMsg.toLowerCase().includes('not been used')) {
+                                throw new Error(
+                                    'Google Cloud Console에서 "Google Drive API"가 활성화되지 않았습니다. API 라이브러리에서 Google Drive API [사용] 버튼을 클릭해 주세요.'
+                                );
+                            }
+                            throw new Error(
+                                googleErrorMsg ||
+                                '구글 드라이브 접근 권한이 없습니다. 로그인 시 "드라이브 파일 보기" 권한을 허용했는지 확인해 주세요.'
+                            );
+                        }
+
+                        throw new Error(`구글 드라이브 목록 조회 실패 (HTTP ${response.status}: ${googleErrorMsg})`);
                     }
 
-                    throw new Error(`구글 드라이브 목록 조회 실패 (HTTP ${response.status}: ${googleErrorMsg})`);
+                    const data = (await response.json()) as DriveFilesListResponse;
+                    if (fetchSeq !== driveFetchSeqRef.current) {
+                        return;
+                    }
+
+                    for (const file of data.files || []) {
+                        if (!seenIds.has(file.id)) {
+                            seenIds.add(file.id);
+                            accumulated.push(file);
+                        }
+                    }
+
+                    const nextToken = data.nextPageToken || '';
+                    if (!nextToken || seenPageTokens.has(nextToken)) {
+                        break;
+                    }
+                    seenPageTokens.add(nextToken);
+                    pageToken = nextToken;
                 }
 
-                const data = (await response.json()) as DriveFilesListResponse;
-                setDriveItems(data.files || []);
+                if (fetchSeq === driveFetchSeqRef.current) {
+                    setDriveItems(accumulated);
+                }
             } catch (err: unknown) {
-                const msg =
-                    err instanceof Error
-                        ? err.message
-                        : '구글 드라이브 파일 목록을 불러오지 못했습니다.';
-                setDriveError(msg);
+                if (fetchSeq === driveFetchSeqRef.current) {
+                    const msg =
+                        err instanceof Error
+                            ? err.message
+                            : '구글 드라이브 파일 목록을 불러오지 못했습니다.';
+                    setDriveError(msg);
+                }
             } finally {
-                setIsLoadingDrive(false);
+                if (fetchSeq === driveFetchSeqRef.current) {
+                    setIsLoadingDrive(false);
+                }
             }
         },
         [refreshDriveTokenSilently]
@@ -1613,33 +1657,55 @@ export function useDriveVideoPlayer() {
             try {
                 const q = `'${folder.id}' in parents and trashed = false and (mimeType contains 'video/' or mimeType contains 'audio/')`;
                 const fields =
-                    'files(id,name,mimeType,size,thumbnailLink,modifiedTime,videoMediaMetadata)';
-                const url = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
+                    'nextPageToken,files(id,name,mimeType,size,thumbnailLink,modifiedTime,videoMediaMetadata)';
+                const baseUrl = `https://www.googleapis.com/drive/v3/files?q=${encodeURIComponent(
                     q
                 )}&fields=${encodeURIComponent(
                     fields
-                )}&orderBy=name_natural&pageSize=100&includeItemsFromAllDrives=true&supportsAllDrives=true`;
+                )}&orderBy=name_natural&pageSize=1000&includeItemsFromAllDrives=true&supportsAllDrives=true`;
 
-                let response = await fetch(url, {
-                    headers: {
-                        Authorization: `Bearer ${accessToken}`,
-                    },
-                });
-                if (response.status === 401) {
-                    const refreshedToken = await refreshDriveTokenSilently(true);
-                    if (refreshedToken) {
-                        response = await fetch(url, {
-                            headers: {
-                                Authorization: `Bearer ${refreshedToken}`,
-                            },
-                        });
+                let activeToken = accessToken;
+                let hasRetriedAuth = false;
+                let pageToken = '';
+                const seenPageTokens = new Set<string>();
+                const seenIds = new Set<string>();
+                const mediaFiles: DriveItem[] = [];
+
+                while (true) {
+                    const pageUrl = pageToken
+                        ? `${baseUrl}&pageToken=${encodeURIComponent(pageToken)}`
+                        : baseUrl;
+
+                    const response = await fetch(pageUrl, {
+                        headers: {
+                            Authorization: `Bearer ${activeToken}`,
+                        },
+                    });
+                    if (response.status === 401 && !hasRetriedAuth) {
+                        const refreshedToken = await refreshDriveTokenSilently(true);
+                        if (refreshedToken && refreshedToken !== activeToken) {
+                            activeToken = refreshedToken;
+                            hasRetriedAuth = true;
+                            continue;
+                        }
                     }
+                    if (!response.ok) {
+                        throw new Error(`폴더 내 미디어 조회 실패 (HTTP ${response.status})`);
+                    }
+                    const data = (await response.json()) as DriveFilesListResponse;
+                    for (const file of data.files || []) {
+                        if (!seenIds.has(file.id)) {
+                            seenIds.add(file.id);
+                            mediaFiles.push(file);
+                        }
+                    }
+                    const nextToken = data.nextPageToken || '';
+                    if (!nextToken || seenPageTokens.has(nextToken)) {
+                        break;
+                    }
+                    seenPageTokens.add(nextToken);
+                    pageToken = nextToken;
                 }
-                if (!response.ok) {
-                    throw new Error(`폴더 내 미디어 조회 실패 (HTTP ${response.status})`);
-                }
-                const data = (await response.json()) as DriveFilesListResponse;
-                const mediaFiles = data.files || [];
                 if (mediaFiles.length === 0) {
                     showNotice(`'${folder.name}' 폴더 안에 재생 가능한 동영상이나 음악 파일이 없습니다.`);
                     return;
