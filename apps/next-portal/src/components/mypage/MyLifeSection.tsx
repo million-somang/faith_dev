@@ -199,7 +199,7 @@ export const MyLifeSection: React.FC<MyLifeSectionProps> = ({
     newsKeywords,
     keywordNews,
     onDeleteKeyword,
-    veraPointsData,
+    veraPointsData: _veraPointsData,
     shoppingItems,
     onNavigateSection,
 }) => {
@@ -933,90 +933,9 @@ export const MyLifeSection: React.FC<MyLifeSectionProps> = ({
                 </div>
             </div>
 
-            {/* 8. 베라포인트 리워드 정산 & 맞춤 쇼핑 (2열 대칭 그리드) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* 위젯 1: 베라포인트 정산 & 미션 센터 */}
-                <div className="bg-[#f0f4f8] rounded-3xl p-6 border border-white/80 shadow-[6px_6px_12px_rgba(163,177,198,0.45),-6px_-6px_12px_rgba(255,255,255,0.85)] hover:shadow-[8px_8px_16px_rgba(163,177,198,0.5),-6px_-6px_14px_rgba(255,255,255,0.9)] transition-all flex flex-col space-y-4">
-                    <div className="flex justify-between items-center border-b border-slate-200/70 pb-3">
-                        <h3 className="font-black text-[#1e293b] text-sm flex items-center gap-2">
-                            <div className="w-8 h-8 rounded-xl bg-amber-500 text-white flex items-center justify-center text-xs font-black shadow-sm">
-                                <i className="fas fa-coins"></i>
-                            </div>
-                            베라포인트 정산 &amp; 미션 센터
-                        </h3>
-                        <span className="text-[10px] font-black font-mono px-2 py-0.5 rounded-full bg-amber-100 text-amber-800">
-                            POINT HUB
-                        </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                        <div className="p-3.5 bg-[#e8edf2]/80 rounded-2xl shadow-[inset_3px_3px_6px_rgba(163,177,198,0.35),inset_-3px_-3px_6px_rgba(255,255,255,0.75)]">
-                            <span className="text-[10px] text-amber-700 font-black">누적 베라포인트</span>
-                            <span className="block text-lg font-mono font-black text-[#1e293b] mt-0.5">
-                                🪙 {veraPointsData.points.toLocaleString()} P
-                            </span>
-                        </div>
-                        <div className="p-3.5 bg-[#e8edf2]/80 rounded-2xl shadow-[inset_3px_3px_6px_rgba(163,177,198,0.35),inset_-3px_-3px_6px_rgba(255,255,255,0.75)]">
-                            <span className="text-[10px] text-emerald-700 font-black">정산 대기 금액</span>
-                            <span className="block text-lg font-mono font-black text-[#1e293b] mt-0.5">
-                                {veraPointsData.pendingAmount.toLocaleString()} 원
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="space-y-2.5 bg-white/75 p-3.5 rounded-2xl shadow-[inset_2px_2px_5px_rgba(163,177,198,0.25),inset_-2px_-2px_5px_rgba(255,255,255,0.8)]">
-                        <span className="text-[10px] text-[#64748b] font-bold block">베라포인트 활동 달성률</span>
-                        <div>
-                            <div className="flex justify-between text-[10px] font-bold text-[#1e293b] mb-1">
-                                <span>출석체크 &amp; 미션 완료</span>
-                                <span className="font-mono">{veraPointsData.attendanceRatio}%</span>
-                            </div>
-                            <svg
-                                viewBox="0 0 100 4"
-                                preserveAspectRatio="none"
-                                className="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden block"
-                            >
-                                <rect
-                                    x={0}
-                                    y={0}
-                                    width={Math.min(100, Math.max(0, veraPointsData.attendanceRatio))}
-                                    height={4}
-                                    className="fill-emerald-500"
-                                />
-                            </svg>
-                        </div>
-                        <div>
-                            <div className="flex justify-between text-[10px] font-bold text-[#1e293b] mb-1">
-                                <span>소셜 라운지 &amp; 아지트 활동</span>
-                                <span className="font-mono">{veraPointsData.activityRatio}%</span>
-                            </div>
-                            <svg
-                                viewBox="0 0 100 4"
-                                preserveAspectRatio="none"
-                                className="w-full h-2 bg-slate-200/80 rounded-full overflow-hidden block"
-                            >
-                                <rect
-                                    x={0}
-                                    y={0}
-                                    width={Math.min(100, Math.max(0, veraPointsData.activityRatio))}
-                                    height={4}
-                                    className="fill-indigo-500"
-                                />
-                            </svg>
-                        </div>
-                    </div>
-
-                    {user?.email === 'sukman@naver.com' && (
-                        <Link
-                            href="/reward/exchange"
-                            className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-center text-xs rounded-xl shadow-sm block transition-all"
-                        >
-                            베라포인트 리워드 교환 신청
-                        </Link>
-                    )}
-                </div>
-
-                {/* 위젯 2: 나를 위한 맞춤 쇼핑 & 신박템 */}
+            {/* 8. 나를 위한 맞춤 쇼핑 */}
+            <div className="grid grid-cols-1 gap-6">
+                {/* 나를 위한 맞춤 쇼핑 & 신박템 */}
                 <div className="bg-[#f0f4f8] rounded-3xl p-6 border border-white/80 shadow-[6px_6px_12px_rgba(163,177,198,0.45),-6px_-6px_12px_rgba(255,255,255,0.85)] hover:shadow-[8px_8px_16px_rgba(163,177,198,0.5),-6px_-6px_14px_rgba(255,255,255,0.9)] transition-all flex flex-col space-y-4">
                     <div className="flex justify-between items-center border-b border-slate-200/70 pb-3">
                         <h3 className="font-black text-[#1e293b] text-sm flex items-center gap-2">

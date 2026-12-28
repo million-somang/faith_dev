@@ -2,12 +2,9 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
+import ContactForm from '@/components/contact/ContactForm';
 
 export default function ContactPage() {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [subject, setSubject] = useState('');
-  const [message, setMessage] = useState('');
   const [copied, setCopied] = useState(false);
 
   const handleCopyEmail = async () => {
@@ -18,19 +15,6 @@ export default function ContactPage() {
     } catch {
       alert('이메일 주소: contact@veranex.app');
     }
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!name.trim() || !email.trim() || !message.trim()) {
-      alert('이름, 회신 이메일, 문의 내용을 모두 입력해 주세요.');
-      return;
-    }
-    const mailSubject = encodeURIComponent(subject.trim() || `[VERA 문의] ${name.trim()}님의 문의`);
-    const mailBody = encodeURIComponent(
-      `보내는 분: ${name.trim()}\n회신 이메일: ${email.trim()}\n\n${message.trim()}`
-    );
-    window.location.href = `mailto:contact@veranex.app?subject=${mailSubject}&body=${mailBody}`;
   };
 
   return (
@@ -72,60 +56,7 @@ export default function ContactPage() {
           </div>
 
           <div className="md:col-span-2">
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div className="p-3.5 rounded-xl bg-blue-50/70 border border-blue-200/80 text-xs text-blue-900">
-                아래 양식을 작성한 뒤 버튼을 누르면 기기의 기본 메일 앱이 실행되어 <strong>contact@veranex.app</strong>으로 즉시 발송할 수 있습니다.
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">성함 / 닉네임 *</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="홍길동"
-                  required
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">회신받으실 이메일 *</label>
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="example@domain.com"
-                  required
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">문의 제목</label>
-                <input
-                  type="text"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  placeholder="문의하실 내용의 제목을 입력해 주세요"
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">문의 내용 *</label>
-                <textarea
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  rows={5}
-                  placeholder="상세한 문의 내용을 남겨주시면 더욱 정확한 안내가 가능합니다."
-                  required
-                  className="w-full px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
-                ></textarea>
-              </div>
-              <button
-                type="submit"
-                className="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-sm transition-colors shadow-sm cursor-pointer"
-              >
-                이메일 앱으로 문의 작성하기 (contact@veranex.app)
-              </button>
-            </form>
+            <ContactForm locale="ko" />
           </div>
         </div>
 

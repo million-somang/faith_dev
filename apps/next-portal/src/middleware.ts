@@ -40,6 +40,17 @@ export function middleware(request: NextRequest) {
     });
   }
 
+  if (pathname === '/reward' || pathname.startsWith('/reward/')) {
+    return new NextResponse('Not Found', {
+      status: 404,
+      headers: {
+        'content-type': 'text/plain; charset=utf-8',
+        'x-robots-tag': 'noindex, nofollow',
+        'cache-control': 'no-store',
+      },
+    });
+  }
+
   const nextAction = request.headers.get('next-action');
   if (nextAction) {
     return new NextResponse(

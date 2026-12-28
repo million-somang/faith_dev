@@ -2,6 +2,7 @@ import React from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
+import ContactForm from '@/components/contact/ContactForm';
 import {
   BASE_URL,
   OG_LOCALE_MAP,
@@ -90,6 +91,13 @@ export default function LocalizedContactPage({ params }: { params: { locale: str
             </p>
           </div>
         </div>
+
+        <section className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-6 sm:p-8 space-y-4">
+          <h2 className="text-lg font-black text-slate-900">
+            {isJa ? 'お問い合わせフォーム' : 'Send Us a Message'}
+          </h2>
+          <ContactForm locale={locale} />
+        </section>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
           <section className="rounded-2xl border border-slate-200/80 bg-slate-50/70 p-6 space-y-3">

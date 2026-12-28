@@ -173,6 +173,9 @@ app.route('/api/notifications', notificationRoutes);
 import { seoRoutes } from './routes/seo.routes.js';
 app.route('/api/seo', seoRoutes);
 
+import { contactRoutes } from './routes/contact.routes.js';
+app.route('/', contactRoutes);
+
 // 배너 업로드 이미지 정적 서빙
 app.use('/uploads/*', serveStatic({ root: './public' }));
 

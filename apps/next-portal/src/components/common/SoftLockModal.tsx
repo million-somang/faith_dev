@@ -71,7 +71,7 @@ export const SoftLockModal: React.FC<SoftLockModalProps> = ({
                     benefits: [
                         '전체 유저 실시간 명예의 전당 랭킹 등재',
                         '최고 점수 및 게임 플레이 통계 누적',
-                        '랭킹 챌린지 리워드 포인트 적립 혜택'
+                        '주간 랭킹 기록 보관 및 기기 간 동기화'
                     ],
                     primaryBtnText: '랭킹 등록하고 가입하기',
                     primaryBtnBg: 'bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700',

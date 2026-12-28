@@ -983,8 +983,7 @@ export default function MyPage() {
                                                     <div className="pt-3 border-t border-slate-200/70">
                                                         <div className="grid grid-cols-2 gap-2.5 text-left">
                                                             <div
-                                                                onClick={() => user?.email === 'sukman@naver.com' && router.push('/reward/exchange')}
-                                                                className="p-3 rounded-2xl bg-[#e8edf2]/80 shadow-[inset_3px_3px_6px_rgba(163,177,198,0.35),inset_-3px_-3px_6px_rgba(255,255,255,0.75)] border border-white/70 cursor-pointer hover:bg-white/80 text-left transition-colors"
+                                                                className="p-3 rounded-2xl bg-[#e8edf2]/80 shadow-[inset_3px_3px_6px_rgba(163,177,198,0.35),inset_-3px_-3px_6px_rgba(255,255,255,0.75)] border border-white/70 text-left transition-colors"
                                                             >
                                                                 <div className="text-[10px] font-bold text-amber-700 flex items-center justify-between">
                                                                     <span>💎 베라포인트(P)</span>
