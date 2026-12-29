@@ -74,6 +74,8 @@ export const DriveVideoPlayerSection: React.FC = () => {
         unmountFullStage,
         isBuffering,
         setIsBuffering,
+        isProbing,
+        transcodeStrategy,
         playerError,
         setPlayerError,
         toastNotice,
@@ -436,6 +438,26 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                     </span>
                                 )
                             )}
+                            {currentTrack &&
+                                !isEffectiveAudioMode &&
+                                currentTrack.sourceType === 'google-drive' &&
+                                !useDrivePreviewFallback &&
+                                (isProbing ? (
+                                    <span className="px-2 py-0.5 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[10px] font-black flex items-center gap-1">
+                                        <i className="fas fa-spinner fa-spin text-[9px]"></i>
+                                        <span>미디어 분석 중</span>
+                                    </span>
+                                ) : transcodeStrategy === 'remux' ? (
+                                    <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[10px] font-black flex items-center gap-1">
+                                        <i className="fas fa-bolt text-[9px]"></i>
+                                        <span>무손실 리먹싱</span>
+                                    </span>
+                                ) : transcodeStrategy === 'transcode' ? (
+                                    <span className="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/40 text-violet-200 text-[10px] font-black flex items-center gap-1">
+                                        <i className="fas fa-microchip text-[9px]"></i>
+                                        <span>720p 변환 스트리밍</span>
+                                    </span>
+                                ) : null)}
                             {currentTrack && !isEffectiveAudioMode && currentTrack.sourceType === 'google-drive' && (
                                 <button
                                     type="button"
@@ -572,11 +594,17 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                     ) : (
                                         <video
                                             ref={videoRef}
-                                            src={currentTrack.streamUrl}
+                                            src={currentTrack.streamUrl || undefined}
                                             poster={currentTrack.thumbnailUrl || undefined}
                                             className="w-full h-full max-h-full object-contain cursor-pointer"
                                             playsInline
-                                            preload={isPlaying ? 'auto' : 'metadata'}
+                                            preload={
+                                                isPlaying
+                                                    ? 'auto'
+                                                    : transcodeStrategy && transcodeStrategy !== 'passthrough'
+                                                      ? 'none'
+                                                      : 'metadata'
+                                            }
                                             onClick={togglePlayPause}
                                             onDoubleClick={toggleFullscreen}
                                             onPlay={handleMediaPlay}
@@ -601,18 +629,18 @@ export const DriveVideoPlayerSection: React.FC = () => {
                                     <div className="w-full h-full bg-black" />
                                 )}
 
-                                {/* 버퍼링 로딩 스피너 */}
-                                {isBuffering && !useDrivePreviewFallback && (
+                                {/* 버퍼링 / 미디어 분석 로딩 스피너 */}
+                                {(isBuffering || (isProbing && !isEffectiveAudioMode)) && !useDrivePreviewFallback && (
                                     <div className="absolute inset-0 bg-black/40 flex flex-col items-center justify-center gap-2 pointer-events-none">
                                         <div className="w-11 h-11 border-4 border-indigo-500 border-t-transparent rounded-full animate-spin"></div>
                                         <span className="text-xs font-bold text-white/90">
-                                            스트리밍 버퍼링 중...
+                                            {isProbing ? '미디어 코덱 분석 중...' : '스트리밍 버퍼링 중...'}
                                         </span>
                                     </div>
                                 )}
 
                                 {/* 일시정지 시 중앙 대형 재생 버튼 오버레이 (비디오 모드일 때만) */}
-                                {!isEffectiveAudioMode && !useDrivePreviewFallback && !isPlaying && !isBuffering && !playerError && (
+                                {!isEffectiveAudioMode && !useDrivePreviewFallback && !isPlaying && !isBuffering && !isProbing && !playerError && (
                                     <button
                                         type="button"
                                         onClick={togglePlayPause}

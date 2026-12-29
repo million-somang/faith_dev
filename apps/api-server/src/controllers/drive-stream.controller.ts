@@ -1,8 +1,13 @@
 import type { Context } from 'hono';
 import type { SessionUser } from '../middleware/auth.js';
 import { DriveAuthService } from '../services/drive-auth.service.js';
+import {
+    DriveTranscodeService,
+    type DriveFileMetadata,
+} from '../services/drive-transcode.service.js';
 
 const FILE_ID_REGEX = /^[a-zA-Z0-9_-]{10,120}$/;
+const VIDEO_CHUNK_BYTES = 12 * 1024 * 1024; // 12MB
 
 const FORWARDED_RESPONSE_HEADERS = [
     'content-type',
@@ -14,8 +19,31 @@ const FORWARDED_RESPONSE_HEADERS = [
     'last-modified',
 ] as const;
 
-function delay(ms: number): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, ms));
+function createAbortError(message = 'Request aborted'): Error {
+    const err = new Error(message);
+    err.name = 'AbortError';
+    return err;
+}
+
+function isAbortError(err: unknown): boolean {
+    return err instanceof Error && err.name === 'AbortError';
+}
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+    if (signal?.aborted) {
+        return Promise.reject(createAbortError('Request aborted'));
+    }
+    return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+            signal?.removeEventListener('abort', onAbort);
+            resolve();
+        }, ms);
+        const onAbort = () => {
+            clearTimeout(timer);
+            reject(createAbortError('Request aborted'));
+        };
+        signal?.addEventListener('abort', onAbort, { once: true });
+    });
 }
 
 /**
@@ -167,32 +195,330 @@ function createAudioOnlyMp4Stream(upstreamBody: ReadableStream<Uint8Array>): Rea
 async function fetchUpstreamWithRetry(
     url: string,
     headers: Headers,
-    maxRetries = 2
+    maxRetries = 2,
+    signal?: AbortSignal
 ): Promise<Response> {
     let lastError: unknown = null;
     for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+        if (signal?.aborted) {
+            throw createAbortError('Upstream fetch aborted');
+        }
         try {
             const res = await fetch(url, {
                 method: 'GET',
                 headers,
                 redirect: 'follow',
+                signal,
             });
             if (
                 (res.status === 429 || res.status === 500 || res.status === 502 || res.status === 503 || res.status === 504) &&
                 attempt < maxRetries
             ) {
-                await delay(250 * (attempt + 1));
+                await res.body?.cancel().catch(() => {});
+                await delay(250 * (attempt + 1), signal);
                 continue;
             }
             return res;
         } catch (err) {
+            if (isAbortError(err) || signal?.aborted) {
+                throw isAbortError(err) ? err : createAbortError('Upstream fetch aborted');
+            }
             lastError = err;
             if (attempt < maxRetries) {
-                await delay(250 * (attempt + 1));
+                await delay(250 * (attempt + 1), signal);
             }
         }
     }
     throw lastError instanceof Error ? lastError : new Error('Upstream fetch failed');
+}
+
+function clampVideoRangeHeader(rangeHeader: string | undefined): string {
+    if (!rangeHeader || !rangeHeader.trim()) {
+        return `bytes=0-${VIDEO_CHUNK_BYTES - 1}`;
+    }
+    const trimmed = rangeHeader.trim();
+    const match = /^bytes=(\d*)-(\d*)$/i.exec(trimmed);
+    if (!match) {
+        return trimmed;
+    }
+
+    const [, startStr, endStr] = match;
+    if (!startStr) {
+        // suffix-byte-range-spec (bytes=-500) 등은 NaN 방지 및 원본 그대로 전달
+        return trimmed;
+    }
+
+    const start = Number.parseInt(startStr, 10);
+    if (!Number.isSafeInteger(start) || start < 0) {
+        return trimmed;
+    }
+
+    if (!endStr) {
+        return `bytes=${start}-${start + VIDEO_CHUNK_BYTES - 1}`;
+    }
+
+    const end = Number.parseInt(endStr, 10);
+    if (!Number.isSafeInteger(end) || end < start) {
+        return trimmed;
+    }
+
+    if (end - start + 1 > VIDEO_CHUNK_BYTES) {
+        return `bytes=${start}-${start + VIDEO_CHUNK_BYTES - 1}`;
+    }
+
+    return trimmed;
+}
+
+function parseContentRangeTotalSize(contentRange: string | null): number | null {
+    if (!contentRange) return null;
+    const match = /\/\s*(\d+)\s*$/.exec(contentRange);
+    if (!match) return null;
+    const parsed = Number.parseInt(match[1], 10);
+    return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
+}
+
+async function fetchDriveFileMetadata(
+    fileId: string,
+    authToken: string,
+    signal?: AbortSignal
+): Promise<DriveFileMetadata | null> {
+    try {
+        const metaUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,size,videoMediaMetadata&supportsAllDrives=true`;
+        const res = await fetch(metaUrl, {
+            method: 'GET',
+            headers: {
+                Authorization: `Bearer ${authToken}`,
+            },
+            signal,
+        });
+        if (!res.ok) {
+            await res.body?.cancel().catch(() => {});
+            return null;
+        }
+        const raw: unknown = await res.json();
+        if (typeof raw !== 'object' || raw === null) {
+            return null;
+        }
+        const rec = raw as Record<string, unknown>;
+        const name = typeof rec.name === 'string' && rec.name.trim() ? rec.name.trim() : null;
+        const mimeType =
+            typeof rec.mimeType === 'string' && rec.mimeType.trim() ? rec.mimeType.trim() : null;
+
+        let sizeBytes: number | null = null;
+        if (typeof rec.size === 'string' || typeof rec.size === 'number') {
+            const parsedSize = Number(rec.size);
+            if (Number.isSafeInteger(parsedSize) && parsedSize > 0) {
+                sizeBytes = parsedSize;
+            }
+        }
+
+        let durationSec: number | null = null;
+        if (typeof rec.videoMediaMetadata === 'object' && rec.videoMediaMetadata !== null) {
+            const vmm = rec.videoMediaMetadata as Record<string, unknown>;
+            if (typeof vmm.durationMillis === 'string' || typeof vmm.durationMillis === 'number') {
+                const ms = Number(vmm.durationMillis);
+                if (Number.isFinite(ms) && ms > 0) {
+                    durationSec = ms / 1000;
+                }
+            }
+        }
+
+        return {
+            name,
+            mimeType,
+            sizeBytes,
+            durationSec,
+        };
+    } catch (err) {
+        if (isAbortError(err) || signal?.aborted) {
+            throw isAbortError(err) ? err : createAbortError('Metadata fetch aborted');
+        }
+        return null;
+    }
+}
+
+type PreflightResolution =
+    | {
+          ok: true;
+          targetUrl: string;
+          authToken?: string;
+          preflightContentType: string | null;
+          totalSizeBytes: number | null;
+      }
+    | {
+          ok: false;
+          response: Response;
+      };
+
+async function resolveVerifiedUpstreamTarget(
+    c: Context,
+    fileId: string,
+    user: SessionUser | null,
+    queryToken: string,
+    signal?: AbortSignal
+): Promise<PreflightResolution> {
+    let activeToken = queryToken;
+    if (user) {
+        const resolvedToken = await DriveAuthService.getValidAccessToken(
+            user.id,
+            queryToken,
+            false
+        );
+        if (resolvedToken) {
+            activeToken = resolvedToken;
+        }
+    }
+
+    const driveApiUrl = `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}?alt=media&supportsAllDrives=true`;
+    const publicFallbackUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=t`;
+
+    const preflightHeaders = new Headers();
+    preflightHeaders.set('Range', 'bytes=0-0');
+
+    let targetUrl = publicFallbackUrl;
+    let chosenToken: string | undefined;
+    let preflightRes: Response;
+
+    if (activeToken) {
+        targetUrl = driveApiUrl;
+        chosenToken = activeToken;
+        const authHeaders = new Headers(preflightHeaders);
+        authHeaders.set('Authorization', `Bearer ${activeToken}`);
+        preflightRes = await fetchUpstreamWithRetry(driveApiUrl, authHeaders, 2, signal);
+
+        if ((preflightRes.status === 401 || preflightRes.status === 403) && user) {
+            const refreshedToken = await DriveAuthService.getValidAccessToken(
+                user.id,
+                activeToken,
+                true
+            );
+            if (refreshedToken && refreshedToken !== activeToken) {
+                const retryAuthHeaders = new Headers(preflightHeaders);
+                retryAuthHeaders.set('Authorization', `Bearer ${refreshedToken}`);
+                const refreshedRes = await fetchUpstreamWithRetry(
+                    driveApiUrl,
+                    retryAuthHeaders,
+                    1,
+                    signal
+                );
+                if (refreshedRes.ok || refreshedRes.status === 206) {
+                    await preflightRes.body?.cancel().catch(() => {});
+                    preflightRes = refreshedRes;
+                    chosenToken = refreshedToken;
+                } else {
+                    await refreshedRes.body?.cancel().catch(() => {});
+                }
+            }
+        }
+
+        if (preflightRes.status === 401 || preflightRes.status === 403) {
+            const fallbackRes = await fetchUpstreamWithRetry(
+                publicFallbackUrl,
+                preflightHeaders,
+                1,
+                signal
+            );
+            const fallbackContentType = (
+                fallbackRes.headers.get('content-type') || ''
+            ).toLowerCase();
+            if (
+                (fallbackRes.ok || fallbackRes.status === 206) &&
+                !fallbackContentType.includes('text/html')
+            ) {
+                await preflightRes.body?.cancel().catch(() => {});
+                preflightRes = fallbackRes;
+                targetUrl = publicFallbackUrl;
+                chosenToken = undefined;
+            } else {
+                await fallbackRes.body?.cancel().catch(() => {});
+            }
+        }
+    } else {
+        preflightRes = await fetchUpstreamWithRetry(
+            publicFallbackUrl,
+            preflightHeaders,
+            2,
+            signal
+        );
+    }
+
+    const preflightContentType = preflightRes.headers.get('content-type');
+    const lowerContentType = (preflightContentType || '').toLowerCase();
+    const totalSizeBytes = parseContentRangeTotalSize(preflightRes.headers.get('content-range'));
+    await preflightRes.body?.cancel().catch(() => {});
+
+    if (lowerContentType.includes('text/html')) {
+        return {
+            ok: false,
+            response: c.json(
+                {
+                    success: false,
+                    error: {
+                        code: 401,
+                        message:
+                            '구글 드라이브 인증 토큰이 만료되었거나 비공개 파일입니다. 다시 연동해 주세요.',
+                    },
+                },
+                401
+            ),
+        };
+    }
+
+    if (!preflightRes.ok && preflightRes.status !== 206) {
+        const status = preflightRes.status;
+        if (status === 401 || status === 403) {
+            return {
+                ok: false,
+                response: c.json(
+                    {
+                        success: false,
+                        error: {
+                            code: status,
+                            message:
+                                '구글 드라이브 접근 권한이 만료되었거나 권한이 없습니다. 다시 연동해 주세요.',
+                        },
+                    },
+                    status as 401 | 403
+                ),
+            };
+        }
+        if (status === 404) {
+            return {
+                ok: false,
+                response: c.json(
+                    {
+                        success: false,
+                        error: {
+                            code: 404,
+                            message: '요청한 구글 드라이브 미디어 파일을 찾을 수 없습니다.',
+                        },
+                    },
+                    404
+                ),
+            };
+        }
+        return {
+            ok: false,
+            response: c.json(
+                {
+                    success: false,
+                    error: {
+                        code: 502,
+                        message: `구글 드라이브 스트리밍 응답 오류 (HTTP ${status})`,
+                    },
+                },
+                502
+            ),
+        };
+    }
+
+    return {
+        ok: true,
+        targetUrl,
+        authToken: chosenToken,
+        preflightContentType,
+        totalSizeBytes,
+    };
 }
 
 export class DriveStreamController {
@@ -336,9 +662,28 @@ export class DriveStreamController {
      * 토큰이 만료(401)된 경우 서버의 refresh_token으로 즉시 새 토큰을 자동 발급받아 끊김 없이 이어서 스트리밍합니다.
      */
     static async streamVideo(c: Context): Promise<Response> {
+        const upstreamAbortController = new AbortController();
+        const rawSignal = c.req.raw?.signal;
+        const onClientAbort = () => {
+            upstreamAbortController.abort();
+        };
+        if (rawSignal) {
+            if (rawSignal.aborted) {
+                upstreamAbortController.abort();
+            } else {
+                rawSignal.addEventListener('abort', onClientAbort, { once: true });
+            }
+        }
+        const detachAbortListener = () => {
+            if (rawSignal) {
+                rawSignal.removeEventListener('abort', onClientAbort);
+            }
+        };
+
         try {
             const fileId = (c.req.param('fileId') || '').trim();
             if (!FILE_ID_REGEX.test(fileId)) {
+                detachAbortListener();
                 return c.json(
                     {
                         success: false,
@@ -353,11 +698,195 @@ export class DriveStreamController {
 
             const user = c.get('user') as SessionUser | null;
             const queryToken = (c.req.query('token') || '').trim();
+            const earlyModeParam = (c.req.query('mode') || '').trim().toLowerCase();
+
+            // mode=probe: Pre-flight 인증/HTML 가드 + Drive 메타데이터 + ffprobe 실측 진단
+            if (earlyModeParam === 'probe') {
+                const preflight = await resolveVerifiedUpstreamTarget(
+                    c,
+                    fileId,
+                    user,
+                    queryToken,
+                    upstreamAbortController.signal
+                );
+                if (!preflight.ok) {
+                    detachAbortListener();
+                    return preflight.response;
+                }
+
+                try {
+                    const cached = DriveTranscodeService.getCachedProbe(fileId);
+                    if (cached) {
+                        detachAbortListener();
+                        return c.json({
+                            success: true,
+                            data: cached,
+                        });
+                    }
+
+                    const metadata = preflight.authToken
+                        ? await fetchDriveFileMetadata(
+                              fileId,
+                              preflight.authToken,
+                              upstreamAbortController.signal
+                          )
+                        : null;
+
+                    const probeResult = await DriveTranscodeService.probeMedia({
+                        fileId,
+                        targetUrl: preflight.targetUrl,
+                        authToken: preflight.authToken,
+                        metadata,
+                        preflightContentType: preflight.preflightContentType,
+                        preflightTotalSizeBytes: preflight.totalSizeBytes,
+                        signal: upstreamAbortController.signal,
+                    });
+
+                    detachAbortListener();
+                    return c.json({
+                        success: true,
+                        data: probeResult,
+                    });
+                } catch (probeErr) {
+                    detachAbortListener();
+                    if (isAbortError(probeErr) || upstreamAbortController.signal.aborted) {
+                        return new Response(null, { status: 499 });
+                    }
+                    const msg =
+                        probeErr instanceof Error
+                            ? probeErr.message
+                            : '미디어 정보 진단(ffprobe)에 실패했습니다.';
+                    return c.json(
+                        {
+                            success: false,
+                            error: {
+                                code: 502,
+                                message: msg,
+                            },
+                        },
+                        502
+                    );
+                }
+            }
+
+            // mode=transcode: Pre-flight 인증/HTML 가드 + 하이브리드 remux/transcode fMP4 스트리밍
+            if (earlyModeParam === 'transcode') {
+                const rawStart = Number.parseFloat(c.req.query('start') || '0');
+                const startSec = Number.isFinite(rawStart) && rawStart > 0 ? rawStart : 0;
+
+                const preflight = await resolveVerifiedUpstreamTarget(
+                    c,
+                    fileId,
+                    user,
+                    queryToken,
+                    upstreamAbortController.signal
+                );
+                if (!preflight.ok) {
+                    detachAbortListener();
+                    return preflight.response;
+                }
+
+                try {
+                    let probeResult = DriveTranscodeService.getCachedProbe(fileId);
+                    if (!probeResult) {
+                        const metadata = preflight.authToken
+                            ? await fetchDriveFileMetadata(
+                                  fileId,
+                                  preflight.authToken,
+                                  upstreamAbortController.signal
+                              )
+                            : null;
+                        probeResult = await DriveTranscodeService.probeMedia({
+                            fileId,
+                            targetUrl: preflight.targetUrl,
+                            authToken: preflight.authToken,
+                            metadata,
+                            preflightContentType: preflight.preflightContentType,
+                            preflightTotalSizeBytes: preflight.totalSizeBytes,
+                            signal: upstreamAbortController.signal,
+                        });
+                    }
+
+                    const effectiveStrategy: 'remux' | 'transcode' =
+                        probeResult.strategy === 'transcode' ? 'transcode' : 'remux';
+
+                    const transcodeResult = await DriveTranscodeService.spawnTranscodeStream({
+                        fileId,
+                        targetUrl: preflight.targetUrl,
+                        authToken: preflight.authToken,
+                        strategy: effectiveStrategy,
+                        startSec,
+                        durationSec: probeResult.durationSec,
+                        signal: upstreamAbortController.signal,
+                    });
+
+                    // 첫 바이트가 정상 수신되어 스트림을 여는 시점부터는 스트림 종료/취소 시 리스너를 해제하도록 위임
+                    const transcodeReader = transcodeResult.stream.getReader();
+                    const guardedStream = new ReadableStream<Uint8Array>({
+                        async pull(controller) {
+                            try {
+                                const { done, value } = await transcodeReader.read();
+                                if (done) {
+                                    detachAbortListener();
+                                    controller.close();
+                                    return;
+                                }
+                                if (value && value.byteLength > 0) {
+                                    controller.enqueue(value);
+                                }
+                            } catch (streamErr) {
+                                detachAbortListener();
+                                upstreamAbortController.abort();
+                                controller.error(streamErr);
+                            }
+                        },
+                        async cancel(reason) {
+                            detachAbortListener();
+                            upstreamAbortController.abort();
+                            await transcodeReader.cancel(reason).catch(() => {});
+                        },
+                    });
+
+                    return new Response(guardedStream, {
+                        status: 200,
+                        headers: {
+                            'Content-Type': 'video/mp4',
+                            'Cache-Control': 'no-store',
+                            'X-Transcode-Strategy': transcodeResult.strategy,
+                            'X-Transcode-Start': String(transcodeResult.clampedStartSec),
+                        },
+                    });
+                } catch (transcodeErr) {
+                    detachAbortListener();
+                    if (isAbortError(transcodeErr) || upstreamAbortController.signal.aborted) {
+                        return new Response(null, { status: 499 });
+                    }
+                    const msg =
+                        transcodeErr instanceof Error
+                            ? transcodeErr.message
+                            : '미디어 트랜스코딩 스트림 시작에 실패했습니다.';
+                    return c.json(
+                        {
+                            success: false,
+                            error: {
+                                code: 502,
+                                message: msg,
+                            },
+                        },
+                        502
+                    );
+                }
+            }
+
             const rangeHeader = c.req.header('range') || c.req.header('Range');
 
             const upstreamHeaders = new Headers();
-            if (rangeHeader) {
-                upstreamHeaders.set('Range', rangeHeader);
+            if (earlyModeParam === 'audio') {
+                if (rangeHeader) {
+                    upstreamHeaders.set('Range', rangeHeader);
+                }
+            } else {
+                upstreamHeaders.set('Range', clampVideoRangeHeader(rangeHeader));
             }
 
             // 1. 회원 DB에 저장된 최신 유효 토큰(필요 시 자동 리프레시 포함) 우선 조회
@@ -380,7 +909,12 @@ export class DriveStreamController {
             if (activeToken) {
                 const authHeaders = new Headers(upstreamHeaders);
                 authHeaders.set('Authorization', `Bearer ${activeToken}`);
-                upstreamResponse = await fetchUpstreamWithRetry(driveApiUrl, authHeaders, 2);
+                upstreamResponse = await fetchUpstreamWithRetry(
+                    driveApiUrl,
+                    authHeaders,
+                    2,
+                    upstreamAbortController.signal
+                );
 
                 // 2. 만약 토큰 만료로 401/403이 발생하면, 서버가 즉시 refresh_token으로 강제 재발급하여 그 자리에서 재시도!
                 if ((upstreamResponse.status === 401 || upstreamResponse.status === 403) && user) {
@@ -395,30 +929,49 @@ export class DriveStreamController {
                         const refreshedRes = await fetchUpstreamWithRetry(
                             driveApiUrl,
                             retryAuthHeaders,
-                            1
+                            1,
+                            upstreamAbortController.signal
                         );
                         if (refreshedRes.ok || refreshedRes.status === 206) {
+                            await upstreamResponse.body?.cancel().catch(() => {});
                             upstreamResponse = refreshedRes;
+                        } else {
+                            await refreshedRes.body?.cancel().catch(() => {});
                         }
                     }
                 }
 
                 // 3. 그래도 401/403이면 공개 공유 파일일 수 있으므로 공개 다운로드 URL로 1회 폴백 시도
                 if (upstreamResponse.status === 401 || upstreamResponse.status === 403) {
-                    const fallbackRes = await fetchUpstreamWithRetry(publicFallbackUrl, upstreamHeaders, 1);
+                    const fallbackRes = await fetchUpstreamWithRetry(
+                        publicFallbackUrl,
+                        upstreamHeaders,
+                        1,
+                        upstreamAbortController.signal
+                    );
                     const fallbackContentType = (fallbackRes.headers.get('content-type') || '').toLowerCase();
                     if ((fallbackRes.ok || fallbackRes.status === 206) && !fallbackContentType.includes('text/html')) {
+                        await upstreamResponse.body?.cancel().catch(() => {});
                         upstreamResponse = fallbackRes;
+                    } else {
+                        await fallbackRes.body?.cancel().catch(() => {});
                     }
                 }
             } else {
-                upstreamResponse = await fetchUpstreamWithRetry(publicFallbackUrl, upstreamHeaders, 2);
+                upstreamResponse = await fetchUpstreamWithRetry(
+                    publicFallbackUrl,
+                    upstreamHeaders,
+                    2,
+                    upstreamAbortController.signal
+                );
             }
 
             const upstreamContentType = (upstreamResponse.headers.get('content-type') || '').toLowerCase();
 
             // 구글 드라이브가 인증 필요/권한 부족으로 로그인 HTML 페이지(text/html)를 200 OK로 반환한 경우 차단
             if (upstreamContentType.includes('text/html')) {
+                await upstreamResponse.body?.cancel().catch(() => {});
+                detachAbortListener();
                 return c.json(
                     {
                         success: false,
@@ -433,6 +986,8 @@ export class DriveStreamController {
 
             if (!upstreamResponse.ok && upstreamResponse.status !== 206) {
                 const status = upstreamResponse.status;
+                await upstreamResponse.body?.cancel().catch(() => {});
+                detachAbortListener();
                 if (status === 401 || status === 403) {
                     return c.json(
                         {
@@ -507,11 +1062,49 @@ export class DriveStreamController {
                 });
             }
 
-            return new Response(upstreamResponse.body, {
+            if (!upstreamResponse.body) {
+                detachAbortListener();
+                return new Response(null, {
+                    status: upstreamResponse.status,
+                    headers: responseHeaders,
+                });
+            }
+
+            const upstreamReader = upstreamResponse.body.getReader();
+            const abortSafeStream = new ReadableStream<Uint8Array>({
+                async pull(controller) {
+                    try {
+                        const { done, value } = await upstreamReader.read();
+                        if (done) {
+                            detachAbortListener();
+                            controller.close();
+                            return;
+                        }
+                        if (value && value.byteLength > 0) {
+                            controller.enqueue(value);
+                        }
+                    } catch (streamErr) {
+                        detachAbortListener();
+                        upstreamAbortController.abort();
+                        controller.error(streamErr);
+                    }
+                },
+                async cancel(reason) {
+                    detachAbortListener();
+                    upstreamAbortController.abort();
+                    await upstreamReader.cancel(reason).catch(() => {});
+                },
+            });
+
+            return new Response(abortSafeStream, {
                 status: upstreamResponse.status,
                 headers: responseHeaders,
             });
         } catch (err: unknown) {
+            detachAbortListener();
+            if (isAbortError(err) || upstreamAbortController.signal.aborted) {
+                return new Response(null, { status: 499 });
+            }
             const errorMessage = err instanceof Error ? err.message : '알 수 없는 서버 오류';
             console.error('[DriveStreamController.streamVideo] Error:', errorMessage);
             return c.json(

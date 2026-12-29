@@ -58,14 +58,55 @@ function loadGsiScript(): Promise<void> {
     });
 }
 
-function buildStreamUrl(fileId: string, accessToken: string, audioOnly = false): string {
+export type DrivePlaybackStrategy = 'passthrough' | 'remux' | 'transcode';
+
+export interface DriveMediaProbeResult {
+    fileId: string;
+    name: string | null;
+    mimeType: string | null;
+    sizeBytes: number | null;
+    durationSec: number | null;
+    container: string | null;
+    videoCodec: string | null;
+    videoProfile: string | null;
+    pixFmt: string | null;
+    width: number | null;
+    height: number | null;
+    audioCodec: string | null;
+    strategy: DrivePlaybackStrategy;
+    reason: string;
+}
+
+type DriveStreamMode = 'audio' | 'probe' | 'transcode';
+
+function buildStreamUrl(
+    fileId: string,
+    accessToken: string,
+    modeOrAudioOnly: boolean | DriveStreamMode = false,
+    startSec = 0,
+    retry = 0
+): string {
     const base = `${API_BASE_URL}/api/user/drive/stream/${encodeURIComponent(fileId)}`;
     const params = new URLSearchParams();
     if (accessToken) {
         params.set('token', accessToken);
     }
-    if (audioOnly) {
-        params.set('mode', 'audio');
+    const mode: DriveStreamMode | undefined =
+        typeof modeOrAudioOnly === 'boolean'
+            ? modeOrAudioOnly
+                ? 'audio'
+                : undefined
+            : modeOrAudioOnly;
+
+    if (mode) {
+        params.set('mode', mode);
+    }
+    if (mode === 'transcode') {
+        const clampedStart = Number.isFinite(startSec) && startSec > 0 ? startSec : 0;
+        params.set('start', clampedStart.toFixed(2));
+    }
+    if (retry > 0) {
+        params.set('retry', String(retry));
     }
     const qs = params.toString();
     return qs ? `${base}?${qs}` : base;
@@ -125,21 +166,6 @@ export function isAudioMedia(mimeType?: string, fileName?: string): boolean {
     if (lowerMime.startsWith('audio/')) return true;
     const lowerName = (fileName || '').toLowerCase();
     return /\.(mp3|m4a|flac|wav|ogg|aac|wma|opus|aiff|alac)$/.test(lowerName);
-}
-
-export function isNativeUnsupportedVideoFormat(mimeType?: string, fileName?: string): boolean {
-    const lowerMime = (mimeType || '').toLowerCase();
-    if (
-        lowerMime === 'video/avi' ||
-        lowerMime === 'video/x-msvideo' ||
-        lowerMime === 'video/msvideo' ||
-        lowerMime === 'video/x-ms-wmv' ||
-        lowerMime === 'video/x-flv'
-    ) {
-        return true;
-    }
-    const lowerName = (fileName || '').toLowerCase();
-    return /\.(avi|wmv|flv|vob|mpg|mpeg|rmvb|asf)$/.test(lowerName);
 }
 
 async function probeDriveStreamStatus(
@@ -214,6 +240,11 @@ export function useDriveVideoPlayer() {
     const [playerError, setPlayerError] = useState<string | null>(null);
     const [toastNotice, setToastNotice] = useState<string | null>(null);
     const [retryNonce, setRetryNonce] = useState<number>(0);
+    const [transcodeStrategy, setTranscodeStrategy] = useState<DrivePlaybackStrategy | null>(null);
+    const [transcodeStartSec, setTranscodeStartSec] = useState<number>(0);
+    const [probeDurationSec, setProbeDurationSec] = useState<number | null>(null);
+    const [isProbing, setIsProbing] = useState<boolean>(false);
+    const [probeTriggerNonce, setProbeTriggerNonce] = useState<number>(0);
     const userWantsPlayRef = useRef<boolean>(false);
     const lastUserPauseAtRef = useRef<number>(0);
     const isSeekingRef = useRef<boolean>(false);
@@ -224,8 +255,22 @@ export function useDriveVideoPlayer() {
     const isAudioOnlyModeRef = useRef<boolean>(isAudioOnlyMode);
     const isCurrentRawAudioRef = useRef<boolean>(false);
     const useDrivePreviewFallbackRef = useRef<boolean>(false);
-    const videoFrameCheckTimerRef = useRef<number | null>(null);
-    const manualNativeOverrideTrackIdRef = useRef<string | null>(null);
+    const transcodeStrategyRef = useRef<DrivePlaybackStrategy | null>(null);
+    const transcodeStartOffsetRef = useRef<number>(0);
+    const probeDurationSecRef = useRef<number | null>(null);
+    const isProbingRef = useRef<boolean>(false);
+    const probeAbortControllerRef = useRef<AbortController | null>(null);
+    const probeSeqRef = useRef<number>(0);
+    const retryNonceRef = useRef<number>(0);
+    const hasAdvancedInCurrentStreamRef = useRef<boolean>(false);
+    const streamLoadStartedAtRef = useRef<number>(Date.now());
+    const lastObservedMediaTimeRef = useRef<number>(0);
+    const lastTimeAdvancedAtRef = useRef<number>(Date.now());
+    const lastWatchdogTickAtRef = useRef<number>(Date.now());
+    const watchdogRetryCountRef = useRef<number>(0);
+    const lastRecoveryTimeRef = useRef<number>(0);
+    const wasHiddenRef = useRef<boolean>(false);
+    const justReturnedFromHiddenRef = useRef<boolean>(false);
     const pendingResumeTimeRef = useRef<number | null>(null);
     const lastKnownTimeRef = useRef<number>(0);
     const errorRetryCountRef = useRef<number>(0);
@@ -298,6 +343,34 @@ export function useDriveVideoPlayer() {
         hasServerClientSecretRef.current = hasServerClientSecret;
     }, [hasServerClientSecret]);
 
+    useEffect(() => {
+        retryNonceRef.current = retryNonce;
+    }, [retryNonce]);
+
+    const isTranscodeModeActive = useCallback((): boolean => {
+        return (
+            !isAudioOnlyModeRef.current &&
+            !isCurrentRawAudioRef.current &&
+            isFullStageMountedRef.current &&
+            !useDrivePreviewFallbackRef.current &&
+            (transcodeStrategyRef.current === 'remux' ||
+                transcodeStrategyRef.current === 'transcode')
+        );
+    }, []);
+
+    const resetWatchdogForNewStream = useCallback((resetRetryCount = false) => {
+        const now = Date.now();
+        hasAdvancedInCurrentStreamRef.current = false;
+        streamLoadStartedAtRef.current = now;
+        lastObservedMediaTimeRef.current = 0;
+        lastTimeAdvancedAtRef.current = now;
+        lastWatchdogTickAtRef.current = now;
+        if (resetRetryCount) {
+            watchdogRetryCountRef.current = 0;
+            lastRecoveryTimeRef.current = 0;
+        }
+    }, []);
+
     const markTrackSwitching = useCallback(() => {
         isSwitchingTrackRef.current = true;
         if (typeof window !== 'undefined') {
@@ -332,36 +405,34 @@ export function useDriveVideoPlayer() {
         }
     }, []);
 
-    const clearVideoFrameCheckTimer = useCallback(() => {
-        if (typeof window === 'undefined') return;
-        if (videoFrameCheckTimerRef.current !== null) {
-            window.clearTimeout(videoFrameCheckTimerRef.current);
-            videoFrameCheckTimerRef.current = null;
-        }
-    }, []);
-
-    const updateBufferedFromMedia = useCallback((media: HTMLMediaElement) => {
-        try {
-            const ranges = media.buffered;
-            if (!ranges || ranges.length === 0) {
-                setBufferedEnd(0);
-                return;
-            }
-            const cur = media.currentTime || 0;
-            let matchedEnd = ranges.end(ranges.length - 1);
-            for (let i = 0; i < ranges.length; i += 1) {
-                if (cur >= ranges.start(i) - 0.5 && cur <= ranges.end(i) + 0.5) {
-                    matchedEnd = ranges.end(i);
-                    break;
+    const updateBufferedFromMedia = useCallback(
+        (media: HTMLMediaElement) => {
+            try {
+                const ranges = media.buffered;
+                if (!ranges || ranges.length === 0) {
+                    setBufferedEnd(
+                        isTranscodeModeActive() ? transcodeStartOffsetRef.current : 0
+                    );
+                    return;
                 }
+                const cur = media.currentTime || 0;
+                let matchedEnd = ranges.end(ranges.length - 1);
+                for (let i = 0; i < ranges.length; i += 1) {
+                    if (cur >= ranges.start(i) - 0.5 && cur <= ranges.end(i) + 0.5) {
+                        matchedEnd = ranges.end(i);
+                        break;
+                    }
+                }
+                if (Number.isFinite(matchedEnd)) {
+                    const offset = isTranscodeModeActive() ? transcodeStartOffsetRef.current : 0;
+                    setBufferedEnd(offset + matchedEnd);
+                }
+            } catch {
+                // ignore TimeRanges access exceptions
             }
-            if (Number.isFinite(matchedEnd)) {
-                setBufferedEnd(matchedEnd);
-            }
-        } catch {
-            // ignore TimeRanges access exceptions
-        }
-    }, []);
+        },
+        [isTranscodeModeActive]
+    );
 
     const showNotice = useCallback((msg: string) => {
         setToastNotice(msg);
@@ -536,11 +607,30 @@ export function useDriveVideoPlayer() {
 
     // ─── 트랙의 실시간 스트림 URL 계산 헬퍼 ───
     const getStreamUrlForTrack = useCallback(
-        (raw: VideoPlaylistItem, retry = 0, audioMode = true): string => {
+        (
+            raw: VideoPlaylistItem,
+            retry = 0,
+            audioMode = true,
+            strategy: DrivePlaybackStrategy | null = null,
+            startSec = 0,
+            probing = false
+        ): string => {
             if (raw.sourceType !== 'google-drive') {
                 return raw.streamUrl;
             }
-            const lockKey = `${raw.id}:${audioMode ? 'audio' : 'video'}`;
+            if (!audioMode && probing) {
+                return '';
+            }
+            const modeTag = audioMode
+                ? 'audio'
+                : strategy === 'remux' || strategy === 'transcode'
+                  ? strategy
+                  : 'passthrough';
+            const normalizedStart =
+                modeTag === 'remux' || modeTag === 'transcode'
+                    ? Math.max(0, Number(startSec.toFixed(2)))
+                    : 0;
+            const lockKey = `${raw.id}:${modeTag}:${normalizedStart.toFixed(2)}`;
             // 보수적 만료 시각(tokenExpiryRef)이 막 지났더라도 15분 유예 동안은 백엔드 프록시에 토큰을 전달하여 끊김 없는 검증·갱신 보장
             const isTokenStillValid = tokenExpiryRef.current > Date.now() - 15 * 60 * 1000;
             const freshToken = isTokenStillValid
@@ -552,7 +642,7 @@ export function useDriveVideoPlayer() {
                         ''
                       : '')
                 : '';
-            // 현재 재생 중인 트랙/모드/재시도 시퀀스가 잠금 상태라면 토큰 변동과 무관하게 기존 스트림 URL을 유지하여 곡 중간 리로드 원천 차단
+            // 현재 재생 중인 트랙/모드/시크오프셋/재시도 시퀀스가 잠금 상태라면 토큰 변동과 무관하게 기존 스트림 URL을 유지하여 곡 중간 리로드 및 start=0 회귀 원천 차단
             // 단, 초기 마운트 시 토큰 없이 잠긴 URL(!url.includes('token='))에 새 유효 토큰(freshToken)이 도착한 경우에는 최신 토큰 URL로 갱신 허용
             if (
                 activeStreamLockRef.current.trackId === lockKey &&
@@ -562,11 +652,18 @@ export function useDriveVideoPlayer() {
             ) {
                 return activeStreamLockRef.current.url;
             }
-            const baseStreamUrl = buildStreamUrl(raw.id, freshToken, audioMode);
-            const finalStreamUrl =
-                retry > 0
-                    ? `${baseStreamUrl}${baseStreamUrl.includes('?') ? '&' : '?'}retry=${retry}`
-                    : baseStreamUrl;
+            const streamMode: DriveStreamMode | false = audioMode
+                ? 'audio'
+                : modeTag === 'remux' || modeTag === 'transcode'
+                  ? 'transcode'
+                  : false;
+            const finalStreamUrl = buildStreamUrl(
+                raw.id,
+                freshToken,
+                streamMode,
+                normalizedStart,
+                retry
+            );
             activeStreamLockRef.current = {
                 trackId: lockKey,
                 retry,
@@ -614,44 +711,54 @@ export function useDriveVideoPlayer() {
 
     const useAudioStreamForCurrent = isAudioOnlyMode || !isFullStageMounted || isCurrentRawAudio;
 
-    // ─── 현재 재생 중인 트랙 (최신 Google Drive 토큰 및 재시도 시퀀스를 실시간 주입) ───
-    const currentTrack: VideoPlaylistItem | null = useMemo(() => {
+    const currentRawTrack = useMemo(() => {
         if (playlist.length === 0) return null;
         const safeIdx = Math.min(Math.max(0, currentIndex), playlist.length - 1);
-        const raw = playlist[safeIdx];
-        if (!raw) return null;
+        return playlist[safeIdx] || null;
+    }, [playlist, currentIndex]);
 
-        if (raw.sourceType === 'google-drive') {
+    const isVideoProbeEligible =
+        !isAuthLoading &&
+        !useAudioStreamForCurrent &&
+        !useDrivePreviewFallback &&
+        currentRawTrack?.sourceType === 'google-drive';
+
+    const shouldDeferVideoSrc =
+        !useAudioStreamForCurrent &&
+        !useDrivePreviewFallback &&
+        currentRawTrack?.sourceType === 'google-drive' &&
+        (isAuthLoading || isProbing || transcodeStrategy === null);
+
+    // ─── 현재 재생 중인 트랙 (최신 Google Drive 토큰 및 재시도/트랜스코딩 시퀀스를 실시간 주입) ───
+    const currentTrack: VideoPlaylistItem | null = useMemo(() => {
+        if (!currentRawTrack) return null;
+
+        if (currentRawTrack.sourceType === 'google-drive') {
             return {
-                ...raw,
-                streamUrl: getStreamUrlForTrack(raw, retryNonce, useAudioStreamForCurrent),
+                ...currentRawTrack,
+                streamUrl: getStreamUrlForTrack(
+                    currentRawTrack,
+                    retryNonce,
+                    useAudioStreamForCurrent,
+                    transcodeStrategy,
+                    transcodeStartSec,
+                    shouldDeferVideoSrc
+                ),
             };
         }
 
-        return raw;
-    }, [playlist, currentIndex, retryNonce, useAudioStreamForCurrent, getStreamUrlForTrack]);
+        return currentRawTrack;
+    }, [
+        currentRawTrack,
+        retryNonce,
+        useAudioStreamForCurrent,
+        transcodeStrategy,
+        transcodeStartSec,
+        shouldDeferVideoSrc,
+        getStreamUrlForTrack,
+    ]);
 
     const isCurrentTrackAudio = isCurrentRawAudio;
-
-    const activateDrivePreviewFallback = useCallback(
-        (reason: string, noticeMsg?: string) => {
-            clearVideoFrameCheckTimer();
-            clearResumeRetryTimers();
-            clearSeekTimers();
-            pauseAllMedia();
-            userWantsPlayRef.current = false;
-            setIsPlaying(false);
-            setIsBuffering(false);
-            setPlayerError(null);
-            useDrivePreviewFallbackRef.current = true;
-            setUseDrivePreviewFallback(true);
-            setPreviewFallbackReason(reason);
-            if (noticeMsg) {
-                showNotice(noticeMsg);
-            }
-        },
-        [clearVideoFrameCheckTimer, clearResumeRetryTimers, clearSeekTimers, pauseAllMedia, showNotice]
-    );
 
     const toggleDrivePreviewFallback = useCallback(() => {
         if (
@@ -664,8 +771,6 @@ export function useDriveVideoPlayer() {
             return;
         }
         if (useDrivePreviewFallbackRef.current) {
-            manualNativeOverrideTrackIdRef.current = currentTrack.id;
-            clearVideoFrameCheckTimer();
             useDrivePreviewFallbackRef.current = false;
             setUseDrivePreviewFallback(false);
             setPreviewFallbackReason(null);
@@ -673,114 +778,58 @@ export function useDriveVideoPlayer() {
             errorRetryCountRef.current = 0;
             userWantsPlayRef.current = true;
             setIsPlaying(true);
+            setProbeTriggerNonce((n) => n + 1);
         } else {
-            manualNativeOverrideTrackIdRef.current = null;
-            activateDrivePreviewFallback(
-                '구글 드라이브 호환 플레이어로 재생 중입니다.',
-                '🎬 구글 드라이브 호환 플레이어로 전환했습니다.'
-            );
+            probeAbortControllerRef.current?.abort();
+            isProbingRef.current = false;
+            setIsProbing(false);
+            clearResumeRetryTimers();
+            clearSeekTimers();
+            pauseAllMedia();
+            userWantsPlayRef.current = false;
+            setIsPlaying(false);
+            setIsBuffering(false);
+            setPlayerError(null);
+            useDrivePreviewFallbackRef.current = true;
+            setUseDrivePreviewFallback(true);
+            setPreviewFallbackReason('구글 드라이브 호환 플레이어로 재생 중입니다.');
+            showNotice('🎬 구글 드라이브 호환 플레이어로 전환했습니다.');
         }
     }, [
         currentTrack,
         isAudioOnlyMode,
         isCurrentRawAudio,
         isFullStageMounted,
-        clearVideoFrameCheckTimer,
-        activateDrivePreviewFallback,
+        clearResumeRetryTimers,
+        clearSeekTimers,
+        pauseAllMedia,
+        showNotice,
     ]);
 
-    const scheduleVideoFrameCheck = useCallback(
-        (media: HTMLMediaElement, track: VideoPlaylistItem | null | undefined) => {
-            if (
-                typeof window === 'undefined' ||
-                !(media instanceof HTMLVideoElement) ||
-                isAudioOnlyModeRef.current ||
-                isCurrentRawAudioRef.current ||
-                !isFullStageMountedRef.current ||
-                useDrivePreviewFallbackRef.current ||
-                !track ||
-                track.sourceType !== 'google-drive' ||
-                manualNativeOverrideTrackIdRef.current === track.id
-            ) {
-                return;
-            }
-            if (media.videoWidth > 0 && media.videoHeight > 0) {
-                clearVideoFrameCheckTimer();
-                return;
-            }
-            if (media.readyState >= 1 && media.videoWidth === 0 && media.videoHeight === 0) {
-                clearVideoFrameCheckTimer();
-                const targetTrackId = track.id;
-                videoFrameCheckTimerRef.current = window.setTimeout(() => {
-                    videoFrameCheckTimerRef.current = null;
-                    const activeTrack = playlistRef.current[currentIndexRef.current];
-                    const videoEl = videoRef.current;
-                    if (
-                        !activeTrack ||
-                        activeTrack.id !== targetTrackId ||
-                        isAudioOnlyModeRef.current ||
-                        isCurrentRawAudioRef.current ||
-                        !isFullStageMountedRef.current ||
-                        useDrivePreviewFallbackRef.current ||
-                        manualNativeOverrideTrackIdRef.current === targetTrackId ||
-                        !videoEl
-                    ) {
-                        return;
-                    }
-                    if (videoEl.readyState >= 1 && videoEl.videoWidth === 0 && videoEl.videoHeight === 0) {
-                        activateDrivePreviewFallback(
-                            '영상 비디오 코덱(MKV/HEVC 등) 화면이 표시되지 않아 구글 드라이브 호환 플레이어로 자동 전환했습니다.',
-                            '🎬 화면 미표시 코덱 감지 → 호환 플레이어로 전환했습니다.'
-                        );
-                    }
-                }, 1200);
-            }
-        },
-        [clearVideoFrameCheckTimer, activateDrivePreviewFallback]
-    );
-
     useEffect(() => {
-        if (manualNativeOverrideTrackIdRef.current !== currentTrack?.id) {
-            manualNativeOverrideTrackIdRef.current = null;
-        }
-        const isVideoScreenMode =
-            !isAudioOnlyMode && !isCurrentRawAudio && isFullStageMounted;
         if (
-            isVideoScreenMode &&
-            currentTrack?.sourceType === 'google-drive' &&
-            manualNativeOverrideTrackIdRef.current !== currentTrack.id &&
-            isNativeUnsupportedVideoFormat(currentTrack.mimeType, currentTrack.name)
+            (isAudioOnlyMode || isCurrentRawAudio || !isFullStageMounted || currentTrack?.sourceType !== 'google-drive') &&
+            useDrivePreviewFallbackRef.current
         ) {
-            activateDrivePreviewFallback(
-                '브라우저 미지원 영상 포맷(.avi 등)을 구글 드라이브 호환 플레이어로 자동 전환했습니다.'
-            );
-        } else if (useDrivePreviewFallbackRef.current) {
-            clearVideoFrameCheckTimer();
             useDrivePreviewFallbackRef.current = false;
             setUseDrivePreviewFallback(false);
             setPreviewFallbackReason(null);
         }
-        return () => {
-            clearVideoFrameCheckTimer();
-        };
     }, [
-        currentTrack?.id,
-        currentTrack?.mimeType,
-        currentTrack?.name,
         currentTrack?.sourceType,
         isAudioOnlyMode,
         isCurrentRawAudio,
         isFullStageMounted,
-        activateDrivePreviewFallback,
-        clearVideoFrameCheckTimer,
     ]);
 
     const effectiveDuration =
-        duration > 0 && Number.isFinite(duration)
-            ? duration
-            : currentTrack?.durationMs && currentTrack.durationMs > 0
-              ? currentTrack.durationMs / 1000
-              : 0;
+        probeDurationSec !== null && Number.isFinite(probeDurationSec) && probeDurationSec > 0
+            ? probeDurationSec
+            : duration > 0 && Number.isFinite(duration)
+              ? duration
+              : currentTrack?.durationMs && currentTrack.durationMs > 0
+                ? currentTrack.durationMs / 1000
+                : 0;
 
     const applyNewAccessToken = useCallback(
         (newToken: string, expiresInSec = 3500, exactExpiryMs?: number) => {
@@ -805,6 +854,9 @@ export function useDriveVideoPlayer() {
             setAccessToken((prev) => (prev === newToken ? prev : newToken));
             setIsDriveConnected(true);
             setPlayerError(null);
+            if (transcodeStrategyRef.current === null && !isProbingRef.current) {
+                setProbeTriggerNonce((n) => n + 1);
+            }
         },
         []
     );
@@ -1045,6 +1097,186 @@ export function useDriveVideoPlayer() {
         },
         [applyNewAccessToken]
     );
+
+    // ─── 비디오 화면 모드 진입/트랙 전환 시 ?mode=probe 미디어 분석 및 재생 전략 결정 ───
+    useEffect(() => {
+        if (!isVideoProbeEligible || !currentRawTrack) {
+            probeAbortControllerRef.current?.abort();
+            probeAbortControllerRef.current = null;
+            isProbingRef.current = false;
+            setIsProbing(false);
+            if (!isVideoProbeEligible) {
+                transcodeStrategyRef.current = null;
+                setTranscodeStrategy(null);
+                transcodeStartOffsetRef.current = 0;
+                setTranscodeStartSec(0);
+                probeDurationSecRef.current = null;
+                setProbeDurationSec(null);
+            }
+            return;
+        }
+
+        const targetTrack = currentRawTrack;
+        const seq = ++probeSeqRef.current;
+        probeAbortControllerRef.current?.abort();
+        const controller = new AbortController();
+        probeAbortControllerRef.current = controller;
+
+        isProbingRef.current = true;
+        setIsProbing(true);
+        transcodeStrategyRef.current = null;
+        setTranscodeStrategy(null);
+        transcodeStartOffsetRef.current = 0;
+        setTranscodeStartSec(0);
+        probeDurationSecRef.current = null;
+        setProbeDurationSec(null);
+        activeStreamLockRef.current = { trackId: '', retry: -1, url: '' };
+        resetWatchdogForNewStream(true);
+
+        void (async () => {
+            try {
+                const currentTok =
+                    tokenExpiryRef.current > Date.now() - 15 * 60 * 1000
+                        ? accessTokenRef.current
+                        : '';
+                let res = await fetch(buildStreamUrl(targetTrack.id, currentTok, 'probe'), {
+                    method: 'GET',
+                    credentials: 'include',
+                    signal: controller.signal,
+                });
+
+                if (res.status === 401 || res.status === 403) {
+                    const refreshedToken = await refreshDriveTokenSilently(true);
+                    if (controller.signal.aborted || probeSeqRef.current !== seq) return;
+                    if (refreshedToken) {
+                        res = await fetch(
+                            buildStreamUrl(targetTrack.id, refreshedToken, 'probe'),
+                            {
+                                method: 'GET',
+                                credentials: 'include',
+                                signal: controller.signal,
+                            }
+                        );
+                    }
+                }
+
+                if (controller.signal.aborted || probeSeqRef.current !== seq) return;
+
+                if (res.status === 401 || res.status === 403) {
+                    isProbingRef.current = false;
+                    setIsProbing(false);
+                    clearResumeRetryTimers();
+                    userWantsPlayRef.current = false;
+                    setIsPlaying(false);
+                    setIsBuffering(false);
+                    setPlayerError(
+                        '구글 드라이브 로그인 세션이 만료되었습니다. [구글 드라이브 다시 연결] 버튼을 눌러 로그인해 주세요.'
+                    );
+                    showNotice('🔒 구글 드라이브 로그인이 만료되어 재생이 중지되었습니다.');
+                    return;
+                }
+
+                if (res.status === 404) {
+                    isProbingRef.current = false;
+                    setIsProbing(false);
+                    clearResumeRetryTimers();
+                    userWantsPlayRef.current = false;
+                    setIsPlaying(false);
+                    setIsBuffering(false);
+                    setPlayerError('구글 드라이브에서 해당 영상 파일을 찾을 수 없습니다.');
+                    return;
+                }
+
+                if (!res.ok) {
+                    // ffprobe 일시 실패(502 등) 시 자동 iframe 전환 없이 passthrough로 안전 폴백
+                    isProbingRef.current = false;
+                    setIsProbing(false);
+                    transcodeStrategyRef.current = 'passthrough';
+                    setTranscodeStrategy('passthrough');
+                    return;
+                }
+
+                const json = (await res.json()) as {
+                    success?: boolean;
+                    data?: DriveMediaProbeResult;
+                };
+                if (controller.signal.aborted || probeSeqRef.current !== seq) return;
+
+                const data = json.data;
+                const resolvedStrategy: DrivePlaybackStrategy =
+                    data?.strategy === 'remux' || data?.strategy === 'transcode'
+                        ? data.strategy
+                        : 'passthrough';
+
+                const measuredDuration =
+                    data &&
+                    typeof data.durationSec === 'number' &&
+                    Number.isFinite(data.durationSec) &&
+                    data.durationSec > 0
+                        ? data.durationSec
+                        : null;
+
+                probeDurationSecRef.current = measuredDuration;
+                setProbeDurationSec(measuredDuration);
+                if (measuredDuration !== null) {
+                    setDuration(measuredDuration);
+                }
+
+                if (resolvedStrategy === 'remux' || resolvedStrategy === 'transcode') {
+                    let initialStart = 0;
+                    if (
+                        pendingResumeTimeRef.current !== null &&
+                        pendingResumeTimeRef.current > 0
+                    ) {
+                        const resumePos = pendingResumeTimeRef.current;
+                        pendingResumeTimeRef.current = null;
+                        initialStart =
+                            measuredDuration !== null && measuredDuration > 1
+                                ? Math.min(resumePos, measuredDuration - 1)
+                                : resumePos;
+                        lastKnownTimeRef.current = initialStart;
+                        setCurrentTime(initialStart);
+                        setBufferedEnd(initialStart);
+                    }
+                    transcodeStartOffsetRef.current = initialStart;
+                    setTranscodeStartSec(initialStart);
+                } else {
+                    transcodeStartOffsetRef.current = 0;
+                    setTranscodeStartSec(0);
+                }
+
+                transcodeStrategyRef.current = resolvedStrategy;
+                setTranscodeStrategy(resolvedStrategy);
+                isProbingRef.current = false;
+                setIsProbing(false);
+                resetWatchdogForNewStream(true);
+            } catch (err: unknown) {
+                if (
+                    controller.signal.aborted ||
+                    probeSeqRef.current !== seq ||
+                    (err instanceof Error && err.name === 'AbortError')
+                ) {
+                    return;
+                }
+                isProbingRef.current = false;
+                setIsProbing(false);
+                transcodeStrategyRef.current = 'passthrough';
+                setTranscodeStrategy('passthrough');
+            }
+        })();
+
+        return () => {
+            controller.abort();
+        };
+    }, [
+        isVideoProbeEligible,
+        currentRawTrack?.id,
+        probeTriggerNonce,
+        refreshDriveTokenSilently,
+        clearResumeRetryTimers,
+        resetWatchdogForNewStream,
+        showNotice,
+    ]);
 
     // ─── Google Drive API 파일 목록 조회 (폴더 + 동영상 + 음악 통합 지원) ───
     const fetchDriveFiles = useCallback(
@@ -1876,8 +2108,10 @@ export function useDriveVideoPlayer() {
         } else {
             lastUserPauseAtRef.current = 0;
             playedTrackIdsRef.current.add(currentTrack.id);
+            errorRetryCountRef.current = 0;
             userWantsPlayRef.current = true;
             setIsPlaying(true);
+            setPlayerError(null);
             setIsMiniBarDismissed(false);
             if (typeof window !== 'undefined') {
                 localStorage.setItem(STORAGE_KEYS.MINI_BAR_DISMISSED, 'false');
@@ -1888,6 +2122,16 @@ export function useDriveVideoPlayer() {
             ) {
                 void refreshDriveTokenSilently(true);
             }
+            if (isVideoProbeEligible && transcodeStrategyRef.current === null) {
+                if (!isProbingRef.current) {
+                    setProbeTriggerNonce((n) => n + 1);
+                }
+                return;
+            }
+            if (!currentTrack.streamUrl) {
+                return;
+            }
+            resetWatchdogForNewStream(false);
             media.play().catch((err) => {
                 if (err instanceof Error && err.name === 'AbortError') return;
                 userWantsPlayRef.current = false;
@@ -1897,11 +2141,13 @@ export function useDriveVideoPlayer() {
     }, [
         currentTrack,
         isPlaying,
+        isVideoProbeEligible,
         getActiveMedia,
         pauseAllMedia,
         clearResumeRetryTimers,
         clearSeekTimers,
         refreshDriveTokenSilently,
+        resetWatchdogForNewStream,
     ]);
 
     const stopPlayback = useCallback(() => {
@@ -1913,6 +2159,9 @@ export function useDriveVideoPlayer() {
         userWantsPlayRef.current = false;
         pendingResumeTimeRef.current = null;
         lastKnownTimeRef.current = 0;
+        transcodeStartOffsetRef.current = 0;
+        setTranscodeStartSec(0);
+        resetWatchdogForNewStream(true);
         setIsPlaying(false);
         setIsBuffering(false);
         setCurrentTime(0);
@@ -1928,7 +2177,7 @@ export function useDriveVideoPlayer() {
                 } catch (_) {}
             }
         }
-    }, [clearResumeRetryTimers, clearSeekTimers, pauseAllMedia]);
+    }, [clearResumeRetryTimers, clearSeekTimers, pauseAllMedia, resetWatchdogForNewStream]);
 
     const switchAndPlayAtIndex = useCallback(
         (targetIndex: number) => {
@@ -1936,8 +2185,8 @@ export function useDriveVideoPlayer() {
             if (targetIndex < 0 || targetIndex >= list.length) return;
             clearResumeRetryTimers();
             clearSeekTimers();
-            clearVideoFrameCheckTimer();
-            manualNativeOverrideTrackIdRef.current = null;
+            probeAbortControllerRef.current?.abort();
+            probeAbortControllerRef.current = null;
             lastUserPauseAtRef.current = 0;
             isSeekingRef.current = false;
             seekTargetRef.current = null;
@@ -1948,10 +2197,19 @@ export function useDriveVideoPlayer() {
             setRetryNonce(0);
             pendingResumeTimeRef.current = null;
             lastKnownTimeRef.current = 0;
+            transcodeStartOffsetRef.current = 0;
+            setTranscodeStartSec(0);
+            probeDurationSecRef.current = null;
+            setProbeDurationSec(null);
+            transcodeStrategyRef.current = null;
+            setTranscodeStrategy(null);
+            activeStreamLockRef.current = { trackId: '', retry: -1, url: '' };
+            resetWatchdogForNewStream(true);
             setIsMiniBarDismissed(false);
             if (typeof window !== 'undefined') {
                 localStorage.setItem(STORAGE_KEYS.MINI_BAR_DISMISSED, 'false');
             }
+            const prevIndex = currentIndexRef.current;
             currentIndexRef.current = targetIndex;
             setCurrentIndex(targetIndex);
             setCurrentTime(0);
@@ -1971,28 +2229,37 @@ export function useDriveVideoPlayer() {
             const useAudioStream =
                 isAudioOnlyModeRef.current || !isFullStageMountedRef.current || nextIsAudio;
 
-            if (
-                !useAudioStream &&
-                nextTrack?.sourceType === 'google-drive' &&
-                isNativeUnsupportedVideoFormat(nextTrack.mimeType, nextTrack.name)
-            ) {
-                pauseAllMedia();
-                userWantsPlayRef.current = false;
-                setIsPlaying(false);
-                setIsBuffering(false);
-                useDrivePreviewFallbackRef.current = true;
-                setUseDrivePreviewFallback(true);
-                setPreviewFallbackReason(
-                    '브라우저 미지원 영상 포맷(.avi 등)을 구글 드라이브 호환 플레이어로 자동 전환했습니다.'
-                );
-                return;
-            }
-
             useDrivePreviewFallbackRef.current = false;
             setUseDrivePreviewFallback(false);
             setPreviewFallbackReason(null);
             userWantsPlayRef.current = true;
             setIsPlaying(true);
+
+            const shouldAwaitProbe =
+                !useAudioStream && nextTrack?.sourceType === 'google-drive';
+
+            if (shouldAwaitProbe) {
+                isProbingRef.current = true;
+                setIsProbing(true);
+                pauseAllMedia();
+                if (videoRef.current) {
+                    videoRef.current.pause();
+                    if (videoRef.current.hasAttribute('src')) {
+                        videoRef.current.removeAttribute('src');
+                    }
+                    try {
+                        videoRef.current.load();
+                    } catch {
+                        // ignore load abort exceptions
+                    }
+                }
+                if (prevIndex === targetIndex) {
+                    setProbeTriggerNonce((n) => n + 1);
+                }
+            } else {
+                isProbingRef.current = false;
+                setIsProbing(false);
+            }
 
             const media = useAudioStream
                 ? audioRef.current || videoRef.current
@@ -2003,12 +2270,13 @@ export function useDriveVideoPlayer() {
                 Date.now() >= tokenExpiryRef.current - 12 * 60 * 1000
             ) {
                 void refreshDriveTokenSilently(true).then((refreshedToken) => {
-                    if (useDrivePreviewFallbackRef.current) return;
+                    if (useDrivePreviewFallbackRef.current || isProbingRef.current) return;
                     // 만약 트랙 전환 직후 토큰이 비어있던 상태에서 새 토큰이 도착했고 아직 재생 시작 전(paused)이라면 즉시 새 토큰 URL로 재점화
                     const useAudio =
                         isAudioOnlyModeRef.current ||
                         !isFullStageMountedRef.current ||
                         (nextTrack ? isAudioMedia(nextTrack.mimeType, nextTrack.name) : false);
+                    if (!useAudio && transcodeStrategyRef.current === null) return;
                     const active = useAudio
                         ? audioRef.current || videoRef.current
                         : videoRef.current;
@@ -2021,11 +2289,20 @@ export function useDriveVideoPlayer() {
                         nextTrack
                     ) {
                         activeStreamLockRef.current = { trackId: '', retry: -1, url: '' };
-                        const updatedUrl = getStreamUrlForTrack(nextTrack, 0, useAudio);
-                        if (active.getAttribute('src') !== updatedUrl) {
+                        const updatedUrl = getStreamUrlForTrack(
+                            nextTrack,
+                            0,
+                            useAudio,
+                            transcodeStrategyRef.current,
+                            transcodeStartOffsetRef.current,
+                            false
+                        );
+                        if (updatedUrl && active.getAttribute('src') !== updatedUrl) {
                             active.src = updatedUrl;
                         }
-                        active.play().catch(() => {});
+                        if (updatedUrl) {
+                            active.play().catch(() => {});
+                        }
                     }
                 });
             }
@@ -2035,9 +2312,9 @@ export function useDriveVideoPlayer() {
                 return;
             }
 
-            if (media && nextTrack) {
+            if (media && nextTrack && !shouldAwaitProbe) {
                 const nextUrl = getStreamUrlForTrack(nextTrack, 0, useAudioStream);
-                if (media.getAttribute('src') !== nextUrl) {
+                if (nextUrl && media.getAttribute('src') !== nextUrl) {
                     // media.load()를 호출하지 않고 src만 교체하여 모바일 백그라운드 오디오 세션을 끊김 없이 유지
                     media.src = nextUrl;
                 }
@@ -2072,11 +2349,11 @@ export function useDriveVideoPlayer() {
             playlist,
             clearResumeRetryTimers,
             clearSeekTimers,
-            clearVideoFrameCheckTimer,
             pauseAllMedia,
             markTrackSwitching,
             getStreamUrlForTrack,
             refreshDriveTokenSilently,
+            resetWatchdogForNewStream,
         ]
     );
 
@@ -2180,27 +2457,6 @@ export function useDriveVideoPlayer() {
         }
     }, [playlist, pickRandomNextIndex, switchAndPlayAtIndex]);
 
-    const playPrev = useCallback(() => {
-        const list = playlistRef.current.length > 0 ? playlistRef.current : playlist;
-        if (list.length === 0) return;
-        const activeIdx = currentIndexRef.current;
-        const shuffleActive = isShuffleRef.current;
-
-        const media = getActiveMedia();
-        if (media && media.currentTime > 4) {
-            media.currentTime = 0;
-            setCurrentTime(0);
-            return;
-        }
-        if (shuffleActive && list.length > 1) {
-            const randomIdx = pickRandomNextIndex(list, activeIdx, true);
-            switchAndPlayAtIndex(randomIdx);
-            return;
-        }
-        const prevIdx = activeIdx - 1 >= 0 ? activeIdx - 1 : list.length - 1;
-        switchAndPlayAtIndex(prevIdx);
-    }, [playlist, getActiveMedia, pickRandomNextIndex, switchAndPlayAtIndex]);
-
     const toggleShuffle = useCallback(() => {
         setIsShuffle((prev) => {
             const next = !prev;
@@ -2240,10 +2496,14 @@ export function useDriveVideoPlayer() {
         (newTimeSeconds: number, options?: { autoPlay?: boolean }) => {
             if (!Number.isFinite(newTimeSeconds)) return;
             const media = getActiveMedia();
-            const knownDuration =
-                media && Number.isFinite(media.duration) && media.duration > 0
-                    ? media.duration
-                    : effectiveDuration;
+            const isTranscode = isTranscodeModeActive();
+            const knownDuration = isTranscode
+                ? probeDurationSecRef.current && probeDurationSecRef.current > 0
+                    ? probeDurationSecRef.current
+                    : effectiveDuration
+                : media && Number.isFinite(media.duration) && media.duration > 0
+                  ? media.duration
+                  : effectiveDuration;
             const clamped =
                 knownDuration > 0
                     ? Math.max(0, Math.min(newTimeSeconds, knownDuration))
@@ -2271,6 +2531,56 @@ export function useDriveVideoPlayer() {
                 ) {
                     void refreshDriveTokenSilently(true);
                 }
+            }
+
+            if (isTranscode) {
+                clearSeekTimers();
+                const targetStart =
+                    knownDuration > 1 ? Math.min(clamped, knownDuration - 1) : clamped;
+                lastKnownTimeRef.current = targetStart;
+                setCurrentTime(targetStart);
+                setBufferedEnd(targetStart);
+                transcodeStartOffsetRef.current = targetStart;
+                setTranscodeStartSec(targetStart);
+                pendingResumeTimeRef.current = null;
+                activeStreamLockRef.current = { trackId: '', retry: -1, url: '' };
+                resetWatchdogForNewStream(false);
+
+                if (shouldAutoPlay || userWantsPlayRef.current) {
+                    isSeekingRef.current = true;
+                    seekTargetRef.current = targetStart;
+                    setIsBuffering(true);
+                    if (typeof window !== 'undefined') {
+                        seekSafetyTimerRef.current = window.setTimeout(() => {
+                            if (getActiveMedia()?.seeking) return;
+                            isSeekingRef.current = false;
+                            seekTargetRef.current = null;
+                            setIsBuffering(false);
+                            seekSafetyTimerRef.current = null;
+                        }, 15000);
+                    }
+                    if (media && currentRawTrack && !isProbingRef.current) {
+                        const nextUrl = getStreamUrlForTrack(
+                            currentRawTrack,
+                            retryNonceRef.current,
+                            false,
+                            transcodeStrategyRef.current,
+                            targetStart,
+                            false
+                        );
+                        if (nextUrl && media.getAttribute('src') !== nextUrl) {
+                            media.src = nextUrl;
+                        }
+                        media.play().catch((err) => {
+                            if (err instanceof Error && err.name === 'AbortError') return;
+                        });
+                    }
+                } else {
+                    isSeekingRef.current = false;
+                    seekTargetRef.current = null;
+                    setIsBuffering(false);
+                }
+                return;
             }
 
             if (!media) {
@@ -2361,7 +2671,17 @@ export function useDriveVideoPlayer() {
                 });
             }
         },
-        [currentTrack, effectiveDuration, getActiveMedia, clearSeekTimers, refreshDriveTokenSilently]
+        [
+            currentTrack,
+            currentRawTrack,
+            effectiveDuration,
+            isTranscodeModeActive,
+            getActiveMedia,
+            getStreamUrlForTrack,
+            clearSeekTimers,
+            refreshDriveTokenSilently,
+            resetWatchdogForNewStream,
+        ]
     );
 
     const seekRelative = useCallback(
@@ -2371,12 +2691,51 @@ export function useDriveVideoPlayer() {
                 isSeekingRef.current && seekTargetRef.current !== null
                     ? seekTargetRef.current
                     : media
-                      ? media.currentTime
+                      ? isTranscodeModeActive()
+                          ? transcodeStartOffsetRef.current + media.currentTime
+                          : media.currentTime
                       : currentTime;
             handleSeekChange(base + deltaSeconds);
         },
-        [currentTime, getActiveMedia, handleSeekChange]
+        [currentTime, getActiveMedia, handleSeekChange, isTranscodeModeActive]
     );
+
+    const playPrev = useCallback(() => {
+        const list = playlistRef.current.length > 0 ? playlistRef.current : playlist;
+        if (list.length === 0) return;
+        const activeIdx = currentIndexRef.current;
+        const shuffleActive = isShuffleRef.current;
+
+        const media = getActiveMedia();
+        const absCur = media
+            ? isTranscodeModeActive()
+                ? transcodeStartOffsetRef.current + media.currentTime
+                : media.currentTime
+            : 0;
+        if (media && absCur > 4) {
+            if (isTranscodeModeActive()) {
+                handleSeekChange(0, { autoPlay: userWantsPlayRef.current });
+            } else {
+                media.currentTime = 0;
+                setCurrentTime(0);
+            }
+            return;
+        }
+        if (shuffleActive && list.length > 1) {
+            const randomIdx = pickRandomNextIndex(list, activeIdx, true);
+            switchAndPlayAtIndex(randomIdx);
+            return;
+        }
+        const prevIdx = activeIdx - 1 >= 0 ? activeIdx - 1 : list.length - 1;
+        switchAndPlayAtIndex(prevIdx);
+    }, [
+        playlist,
+        getActiveMedia,
+        handleSeekChange,
+        isTranscodeModeActive,
+        pickRandomNextIndex,
+        switchAndPlayAtIndex,
+    ]);
 
     const handleVolumeChange = useCallback((newVolume: number) => {
         const clamped = Math.max(0, Math.min(1, newVolume));
@@ -2433,9 +2792,14 @@ export function useDriveVideoPlayer() {
     // ─── 백그라운드 오디오 전용 모드 전환 (화면 끄고 듣기) ───
     const toggleAudioOnlyMode = useCallback(() => {
         markTrackSwitching();
+        probeAbortControllerRef.current?.abort();
+        probeAbortControllerRef.current = null;
+        isProbingRef.current = false;
+        setIsProbing(false);
         const activeBeforeToggle = getActiveMedia();
-        if (activeBeforeToggle && activeBeforeToggle.currentTime > 0) {
-            pendingResumeTimeRef.current = activeBeforeToggle.currentTime;
+        const offsetBefore = isTranscodeModeActive() ? transcodeStartOffsetRef.current : 0;
+        if (activeBeforeToggle && (activeBeforeToggle.currentTime > 0 || offsetBefore > 0)) {
+            pendingResumeTimeRef.current = offsetBefore + activeBeforeToggle.currentTime;
         } else if (lastKnownTimeRef.current > 0) {
             pendingResumeTimeRef.current = lastKnownTimeRef.current;
         } else if (currentTime > 0) {
@@ -2473,7 +2837,14 @@ export function useDriveVideoPlayer() {
             }
             return next;
         });
-    }, [currentTime, getActiveMedia, markTrackSwitching, clearResumeRetryTimers, showNotice]);
+    }, [
+        currentTime,
+        getActiveMedia,
+        isTranscodeModeActive,
+        markTrackSwitching,
+        clearResumeRetryTimers,
+        showNotice,
+    ]);
 
     // ─── 미니 팝업 플레이어 (Picture-in-Picture) 전환 ───
     const togglePip = useCallback(async () => {
@@ -2597,14 +2968,22 @@ export function useDriveVideoPlayer() {
     const handleLoadedMetadata = useCallback(
         (e: React.SyntheticEvent<HTMLMediaElement>) => {
             const media = e.currentTarget;
+            const isTranscode = isTranscodeModeActive();
             const mediaDuration = Number.isFinite(media.duration) ? media.duration : 0;
-            setDuration(mediaDuration);
+            if (!isTranscode || !probeDurationSecRef.current || probeDurationSecRef.current <= 0) {
+                setDuration(mediaDuration);
+            }
             updateBufferedFromMedia(media);
             media.volume = volume;
             media.muted = isMuted;
             media.playbackRate = playbackRate;
 
-            if (pendingResumeTimeRef.current !== null && pendingResumeTimeRef.current > 0) {
+            if (isTranscode) {
+                clearSeekTimers();
+                isSeekingRef.current = false;
+                seekTargetRef.current = null;
+                setIsBuffering(false);
+            } else if (pendingResumeTimeRef.current !== null && pendingResumeTimeRef.current > 0) {
                 const resumeTarget = pendingResumeTimeRef.current;
                 pendingResumeTimeRef.current = null;
                 try {
@@ -2648,16 +3027,15 @@ export function useDriveVideoPlayer() {
                     setIsPlaying(false);
                 });
             }
-            scheduleVideoFrameCheck(media, playlistRef.current[currentIndexRef.current]);
         },
         [
             volume,
             isMuted,
             playbackRate,
+            isTranscodeModeActive,
             getActiveMedia,
             clearSeekTimers,
             updateBufferedFromMedia,
-            scheduleVideoFrameCheck,
         ]
     );
 
@@ -2685,7 +3063,10 @@ export function useDriveVideoPlayer() {
             setIsBuffering(false);
 
             const media = e.currentTarget;
-            const settled = Number.isFinite(media.currentTime) ? media.currentTime : 0;
+            const rawSettled = Number.isFinite(media.currentTime) ? media.currentTime : 0;
+            const settled = isTranscodeModeActive()
+                ? transcodeStartOffsetRef.current + rawSettled
+                : rawSettled;
             lastKnownTimeRef.current = settled;
             setCurrentTime(settled);
             updateBufferedFromMedia(media);
@@ -2696,7 +3077,7 @@ export function useDriveVideoPlayer() {
                 });
             }
         },
-        [clearSeekTimers, updateBufferedFromMedia]
+        [clearSeekTimers, isTranscodeModeActive, updateBufferedFromMedia]
     );
 
     const handleMediaProgress = useCallback(
@@ -2706,12 +3087,22 @@ export function useDriveVideoPlayer() {
         [updateBufferedFromMedia]
     );
 
-    const handleDurationChange = useCallback((e: React.SyntheticEvent<HTMLMediaElement>) => {
-        const d = e.currentTarget.duration;
-        if (Number.isFinite(d) && d > 0) {
-            setDuration(d);
-        }
-    }, []);
+    const handleDurationChange = useCallback(
+        (e: React.SyntheticEvent<HTMLMediaElement>) => {
+            if (
+                isTranscodeModeActive() &&
+                probeDurationSecRef.current !== null &&
+                probeDurationSecRef.current > 0
+            ) {
+                return;
+            }
+            const d = e.currentTarget.duration;
+            if (Number.isFinite(d) && d > 0) {
+                setDuration(d);
+            }
+        },
+        [isTranscodeModeActive]
+    );
 
     const handleMediaPlay = useCallback(
         (e: React.SyntheticEvent<HTMLMediaElement>) => {
@@ -2759,18 +3150,24 @@ export function useDriveVideoPlayer() {
             }
             errorRetryCountRef.current = 0;
             consecutiveTrackSkipRef.current = 0;
+            lastTimeAdvancedAtRef.current = Date.now();
             setIsBuffering(false);
             setPlayerError(null);
-            scheduleVideoFrameCheck(e.currentTarget, activeItem);
         },
-        [clearSeekTimers, scheduleVideoFrameCheck]
+        [clearSeekTimers]
     );
 
     // 백그라운드(화면 잠금)에서 다음 곡 MP4 헤더 로드 완료(canplay / loadeddata / canplaythrough) 시 즉시 재생 시작 보장
     const handleMediaCanPlay = useCallback(
         (e: React.SyntheticEvent<HTMLMediaElement>) => {
             const media = e.currentTarget;
-            if (
+            if (isTranscodeModeActive()) {
+                if (isSeekingRef.current && !media.seeking) {
+                    clearSeekTimers();
+                    isSeekingRef.current = false;
+                    seekTargetRef.current = null;
+                }
+            } else if (
                 pendingResumeTimeRef.current !== null &&
                 media.readyState >= 2 &&
                 (!media.seekable || media.seekable.length > 0)
@@ -2803,7 +3200,7 @@ export function useDriveVideoPlayer() {
                 });
             }
         },
-        [clearSeekTimers]
+        [clearSeekTimers, isTranscodeModeActive]
     );
 
     const handleVideoEnded = useCallback(() => {
@@ -2832,6 +3229,10 @@ export function useDriveVideoPlayer() {
         const media = getActiveMedia();
         if (repeatModeRef.current === 'one' && media) {
             endedTrackLockRef.current = '';
+            if (isTranscodeModeActive()) {
+                handleSeekChange(0, { autoPlay: true });
+                return;
+            }
             media.currentTime = 0;
             userWantsPlayRef.current = true;
             media.play().catch((err) => {
@@ -2841,49 +3242,86 @@ export function useDriveVideoPlayer() {
             return;
         }
         playNext();
-    }, [playlist, getActiveMedia, playNext]);
+    }, [playlist, getActiveMedia, handleSeekChange, isTranscodeModeActive, playNext]);
 
     const handleTimeUpdate = useCallback(
         (e: React.SyntheticEvent<HTMLMediaElement>) => {
             const media = e.currentTarget;
-            const t = media.currentTime || 0;
-            const d = media.duration || 0;
-            if (d > 0 && Number.isFinite(d)) {
-                setDuration((prev) => (prev === d ? prev : d));
+            const isTranscode = isTranscodeModeActive();
+            const rawMediaTime = media.currentTime || 0;
+            const absTime = isTranscode
+                ? transcodeStartOffsetRef.current + rawMediaTime
+                : rawMediaTime;
+            const probedDur = probeDurationSecRef.current;
+            const mediaDur = Number.isFinite(media.duration) ? media.duration : 0;
+            const d = isTranscode ? probedDur || 0 : mediaDur;
+
+            if (!isTranscode && mediaDur > 0) {
+                setDuration((prev) => (prev === mediaDur ? prev : mediaDur));
             }
             updateBufferedFromMedia(media);
 
             if (!isSeekingRef.current && !media.seeking) {
-                lastKnownTimeRef.current = t;
-                setCurrentTime(t);
+                lastKnownTimeRef.current = absTime;
+                setCurrentTime(absTime);
+                if (Math.abs(rawMediaTime - lastObservedMediaTimeRef.current) > 0.05) {
+                    hasAdvancedInCurrentStreamRef.current = true;
+                    lastObservedMediaTimeRef.current = rawMediaTime;
+                    lastTimeAdvancedAtRef.current = Date.now();
+                    if (
+                        watchdogRetryCountRef.current > 0 &&
+                        absTime - lastRecoveryTimeRef.current >= 3
+                    ) {
+                        watchdogRetryCountRef.current = 0;
+                    }
+                }
             }
 
-            if (userWantsPlayRef.current && (t >= 8 || (d > 10 && d - t <= 30))) {
+            if (userWantsPlayRef.current && (absTime >= 8 || (d > 10 && d - absTime <= 30))) {
                 prewarmNextTrack();
             }
 
-            // 곡 최후반부(종료 0.25초 이내)에서 ended 이벤트 없이 멈춰있는 경우 즉시 다음 곡으로 인계
-            if (
+            // 곡 최후반부에서 ended 이벤트 없이 멈춰있는 경우 다음 곡으로 인계
+            // remux/transcode 모드에서는 fMP4 버퍼 진행분(media.duration)으로 인한 조기 종료를 차단하고 probeDurationSec만 비교
+            if (isTranscode) {
+                if (
+                    userWantsPlayRef.current &&
+                    !isSwitchingTrackRef.current &&
+                    !isSeekingRef.current &&
+                    probedDur !== null &&
+                    probedDur > 5 &&
+                    absTime >= probedDur - 0.5 &&
+                    media.paused
+                ) {
+                    handleVideoEnded();
+                }
+            } else if (
                 userWantsPlayRef.current &&
                 !isSwitchingTrackRef.current &&
                 !isSeekingRef.current &&
-                d > 5 &&
-                Number.isFinite(d) &&
-                t >= d - 0.25 &&
+                mediaDur > 5 &&
+                rawMediaTime >= mediaDur - 0.25 &&
                 media.paused
             ) {
                 handleVideoEnded();
             }
         },
-        [prewarmNextTrack, handleVideoEnded, updateBufferedFromMedia]
+        [isTranscodeModeActive, prewarmNextTrack, handleVideoEnded, updateBufferedFromMedia]
     );
 
-    // 백그라운드 스트리밍 중 버퍼 지연(stalled) 또는 오디오 트랙 끝부분 도달 시 자동 복구 및 다음 곡 전환
+    // 백그라운드 스트리밍 중 버퍼 지연(stalled) 또는 트랙 끝부분 도달 시 자동 복구 및 다음 곡 전환
     const handleMediaStalled = useCallback(
         (e: React.SyntheticEvent<HTMLMediaElement>) => {
             if (!userWantsPlayRef.current || isSwitchingTrackRef.current) return;
             const media = e.currentTarget;
-            if (
+            if (isTranscodeModeActive()) {
+                const probedDur = probeDurationSecRef.current;
+                const absTime = transcodeStartOffsetRef.current + (media.currentTime || 0);
+                if (probedDur !== null && probedDur > 5 && absTime >= probedDur - 0.5) {
+                    handleVideoEnded();
+                    return;
+                }
+            } else if (
                 media.duration > 5 &&
                 Number.isFinite(media.duration) &&
                 media.currentTime >= media.duration - 1.5
@@ -2895,18 +3333,18 @@ export function useDriveVideoPlayer() {
                 media.play().catch(() => {});
             }
         },
-        [handleVideoEnded]
+        [handleVideoEnded, isTranscodeModeActive]
     );
 
     const handleMediaError = useCallback(() => {
         setIsBuffering(false);
-        if (useDrivePreviewFallbackRef.current) return;
+        if (useDrivePreviewFallbackRef.current || isProbingRef.current) return;
         const list = playlistRef.current.length > 0 ? playlistRef.current : playlist;
         const activeIdx = currentIndexRef.current;
         const activeTrack = list[activeIdx] || currentTrack;
-        if (!activeTrack) return;
+        if (!activeTrack || !activeTrack.streamUrl) return;
 
-        // [증상 5 원천 차단] 사용자가 재생 버튼을 누르지 않은 상태(초기 화면 진입·로그아웃 대기 상태)에서는
+        // 사용자가 재생 버튼을 누르지 않은 상태(초기 화면 진입·로그아웃 대기 상태)에서는
         // 절대 재시도하거나 다음 곡으로 자동 스킵하지 않음
         if (!userWantsPlayRef.current) {
             setIsPlaying(false);
@@ -2917,71 +3355,137 @@ export function useDriveVideoPlayer() {
             !isAudioOnlyModeRef.current &&
             !isCurrentRawAudioRef.current &&
             isFullStageMountedRef.current;
-        const mediaErrCode = getActiveMedia()?.error?.code ?? 0;
 
-        // 비디오 화면 모드에서 디코드/포맷 미지원 에러(code 3/4) 발생 시: 재시도/무단 스킵 없이 즉시 상태 탐색 후 호환 플레이어 전환
-        if (
-            isVideoScreenMode &&
-            activeTrack.sourceType === 'google-drive' &&
-            (mediaErrCode === 3 || mediaErrCode === 4)
-        ) {
+        if (isVideoScreenMode && activeTrack.sourceType === 'google-drive') {
+            const currentStrategy = transcodeStrategyRef.current;
+            const isTranscode = currentStrategy === 'remux' || currentStrategy === 'transcode';
+            const mediaEl = getActiveMedia();
+            const absPos = isTranscode
+                ? transcodeStartOffsetRef.current + (mediaEl?.currentTime || 0) ||
+                  lastKnownTimeRef.current
+                : mediaEl?.currentTime || lastKnownTimeRef.current;
+
+            if (errorRetryCountRef.current < 2) {
+                errorRetryCountRef.current += 1;
+                const attempt = errorRetryCountRef.current;
+                if (!isTranscode && absPos > 0) {
+                    pendingResumeTimeRef.current = absPos;
+                }
+
+                void (async () => {
+                    if (useDrivePreviewFallbackRef.current || isProbingRef.current) return;
+                    activeStreamLockRef.current = { trackId: '', retry: -1, url: '' };
+                    const refreshed = await refreshDriveTokenSilently(true);
+                    if (
+                        playlistRef.current[currentIndexRef.current]?.id !== activeTrack.id ||
+                        useDrivePreviewFallbackRef.current ||
+                        isProbingRef.current
+                    ) {
+                        return;
+                    }
+
+                    const status = await probeDriveStreamStatus(
+                        activeTrack.id,
+                        refreshed || accessTokenRef.current,
+                        false
+                    );
+                    if (
+                        playlistRef.current[currentIndexRef.current]?.id !== activeTrack.id ||
+                        useDrivePreviewFallbackRef.current ||
+                        isProbingRef.current
+                    ) {
+                        return;
+                    }
+
+                    if (status === 401 || status === 403) {
+                        clearResumeRetryTimers();
+                        userWantsPlayRef.current = false;
+                        setIsPlaying(false);
+                        setPlayerError(
+                            '구글 드라이브 로그인 세션이 만료되었습니다. [구글 드라이브 다시 연결] 버튼을 눌러 로그인해 주세요.'
+                        );
+                        showNotice('🔒 구글 드라이브 로그인이 만료되어 재생이 중지되었습니다.');
+                        return;
+                    }
+
+                    window.setTimeout(() => {
+                        if (
+                            !userWantsPlayRef.current ||
+                            useDrivePreviewFallbackRef.current ||
+                            isProbingRef.current ||
+                            playlistRef.current[currentIndexRef.current]?.id !== activeTrack.id
+                        ) {
+                            return;
+                        }
+                        activeStreamLockRef.current = { trackId: '', retry: -1, url: '' };
+                        resetWatchdogForNewStream(false);
+                        if (isTranscode) {
+                            const clampedResume =
+                                probeDurationSecRef.current !== null &&
+                                probeDurationSecRef.current > 1
+                                    ? Math.min(absPos, probeDurationSecRef.current - 1)
+                                    : absPos;
+                            transcodeStartOffsetRef.current = clampedResume;
+                            setTranscodeStartSec(clampedResume);
+                        }
+                        setRetryNonce((prev) => prev + 1);
+                        setIsPlaying(true);
+
+                        const video = videoRef.current;
+                        if (video) {
+                            const nextUrl = getStreamUrlForTrack(
+                                activeTrack,
+                                attempt,
+                                false,
+                                currentStrategy,
+                                isTranscode ? transcodeStartOffsetRef.current : 0,
+                                false
+                            );
+                            if (nextUrl && video.getAttribute('src') !== nextUrl) {
+                                video.src = nextUrl;
+                            }
+                            if (nextUrl) {
+                                video.play().catch(() => {});
+                            }
+                        }
+                    }, 400 * attempt);
+                })();
+                return;
+            }
+
+            // 2회 재시도 후에도 실패 시: 자동 iframe 전환 및 자동 다음 곡 스킵 절대 금지, 인증 확인 후 정지
             void (async () => {
-                if (useDrivePreviewFallbackRef.current) return;
-                let status = await probeDriveStreamStatus(
+                const status = await probeDriveStreamStatus(
                     activeTrack.id,
                     accessTokenRef.current,
                     false
                 );
-                if (status === 401 || status === 403) {
-                    const refreshed = await refreshDriveTokenSilently(true);
-                    const hasValidAuth =
-                        Boolean(refreshed || accessTokenRef.current) &&
-                        tokenExpiryRef.current > Date.now() + 15_000;
-                    if (hasValidAuth) {
-                        status = await probeDriveStreamStatus(
-                            activeTrack.id,
-                            refreshed || accessTokenRef.current,
-                            false
-                        );
-                    }
-                }
                 if (
                     playlistRef.current[currentIndexRef.current]?.id !== activeTrack.id ||
                     useDrivePreviewFallbackRef.current
                 ) {
                     return;
                 }
+                clearResumeRetryTimers();
+                userWantsPlayRef.current = false;
+                setIsPlaying(false);
                 if (status === 401 || status === 403) {
-                    clearResumeRetryTimers();
-                    userWantsPlayRef.current = false;
-                    setIsPlaying(false);
                     setPlayerError(
                         '구글 드라이브 로그인 세션이 만료되었습니다. [구글 드라이브 다시 연결] 버튼을 눌러 로그인해 주세요.'
                     );
                     showNotice('🔒 구글 드라이브 로그인이 만료되어 재생이 중지되었습니다.');
                     return;
                 }
-                if (
-                    (status === 200 || status === 206) &&
-                    manualNativeOverrideTrackIdRef.current !== activeTrack.id
-                ) {
-                    activateDrivePreviewFallback(
-                        '이 영상의 코덱/포맷을 브라우저 기본 플레이어가 지원하지 않아 구글 드라이브 호환 플레이어로 자동 전환했습니다.',
-                        '🎬 호환 플레이어로 자동 전환했습니다.'
-                    );
-                    return;
-                }
-                clearResumeRetryTimers();
-                userWantsPlayRef.current = false;
-                setIsPlaying(false);
                 setPlayerError(
-                    '구글 드라이브 영상을 재생하지 못했습니다. [호환 플레이어로 보기] 또는 [구글 드라이브 다시 연결]을 시도해 주세요.'
+                    isTranscode
+                        ? '변환 스트리밍 연결이 원활하지 않습니다. 다시 재생하거나 상단 [화면 안보임? 호환 재생]을 시도해 주세요.'
+                        : '구글 드라이브 스트리밍 연결이 원활하지 않습니다. 다시 시도하거나 상단 [화면 안보임? 호환 재생]을 눌러 주세요.'
                 );
             })();
             return;
         }
 
-        // 1) 현재 곡 최대 2회 자동 재시도 (구글 드라이브 일시적 연결 끊김 및 서버 토큰 갱신 대응)
+        // 1) 오디오 모드: 현재 곡 최대 2회 자동 재시도 (구글 드라이브 일시적 연결 끊김 및 서버 토큰 갱신 대응)
         if (errorRetryCountRef.current < 2) {
             errorRetryCountRef.current += 1;
             const attempt = errorRetryCountRef.current;
@@ -2991,15 +3495,12 @@ export function useDriveVideoPlayer() {
 
             void (async () => {
                 if (useDrivePreviewFallbackRef.current) return;
-                // 에러 재시도 시 이전 스트림 잠금(만료된 토큰 URL)을 초기화하여 최신 토큰 URL로 재연결 보장
                 activeStreamLockRef.current = { trackId: '', retry: -1, url: '' };
                 const refreshed = await refreshDriveTokenSilently(true);
                 const hasValidAuth =
                     Boolean(refreshed || accessTokenRef.current) &&
                     tokenExpiryRef.current > Date.now() + 15_000;
 
-                // [증상 5 원천 차단] 로그인이 풀려있거나 토큰이 완전히 만료되어 갱신할 수 없는 경우:
-                // 다음 곡으로 넘어가지 않고 즉시 정지 후 재로그인 안내 표시
                 if (!hasValidAuth && activeTrack.sourceType === 'google-drive') {
                     clearResumeRetryTimers();
                     userWantsPlayRef.current = false;
@@ -3017,8 +3518,6 @@ export function useDriveVideoPlayer() {
                     setRetryNonce((prev) => prev + 1);
                     setIsPlaying(true);
 
-                    // [증상 1·2·3 해결] 화면이 꺼진 백그라운드에서는 React 리렌더링(useEffect)이 지연되므로
-                    // 미디어 엘리먼트에 직접 새 스트림 URL을 주입하고 명령형으로 play()를 즉시 호출
                     const currentItem =
                         (playlistRef.current.length > 0
                             ? playlistRef.current[currentIndexRef.current]
@@ -3061,14 +3560,14 @@ export function useDriveVideoPlayer() {
             return;
         }
 
-        // 2) 2회 재시도 실패 후: 실제 서버 HTTP 상태를 확인해 401/403 및 비디오 화면 모드에서는 절대 자동 스킵하지 않음
+        // 2) 오디오 모드 2회 재시도 실패 후: 실제 서버 HTTP 상태를 확인해 401/403이면 정지, 파일 오류면 다음 곡 스킵
         void (async () => {
             let probedStatus = 0;
             if (activeTrack.sourceType === 'google-drive') {
                 probedStatus = await probeDriveStreamStatus(
                     activeTrack.id,
                     accessTokenRef.current,
-                    !isVideoScreenMode
+                    true
                 );
             }
             if (
@@ -3094,27 +3593,6 @@ export function useDriveVideoPlayer() {
                 return;
             }
 
-            if (isVideoScreenMode && activeTrack.sourceType === 'google-drive') {
-                if (
-                    (probedStatus === 200 || probedStatus === 206) &&
-                    manualNativeOverrideTrackIdRef.current !== activeTrack.id
-                ) {
-                    activateDrivePreviewFallback(
-                        '이 영상의 코덱/포맷을 브라우저 기본 플레이어가 지원하지 않아 구글 드라이브 호환 플레이어로 자동 전환했습니다.',
-                        '🎬 호환 플레이어로 자동 전환했습니다.'
-                    );
-                    return;
-                }
-                clearResumeRetryTimers();
-                userWantsPlayRef.current = false;
-                setIsPlaying(false);
-                setPlayerError(
-                    '구글 드라이브 스트리밍 연결이 원활하지 않습니다. [호환 플레이어로 보기] 또는 [구글 드라이브 다시 연결]을 시도해 주세요.'
-                );
-                return;
-            }
-
-            // 인증은 유효하나 오디오 전용 모드에서 특정 파일만 손상·권한 오류인 경우에 한해 다음 곡으로 자동 스킵
             const maxSkips = Math.min(list.length, 3);
             if (list.length > 1 && consecutiveTrackSkipRef.current < maxSkips) {
                 consecutiveTrackSkipRef.current += 1;
@@ -3142,7 +3620,7 @@ export function useDriveVideoPlayer() {
         clearResumeRetryTimers,
         getStreamUrlForTrack,
         refreshDriveTokenSilently,
-        activateDrivePreviewFallback,
+        resetWatchdogForNewStream,
         showNotice,
     ]);
 
@@ -3157,13 +3635,20 @@ export function useDriveVideoPlayer() {
             }
             if (media.ended || isSwitchingTrackRef.current) return;
 
-            // 오디오 전용 MP4에서 오디오 트랙(soun)이 컨테이너 전체 길이(mvhd)보다 최대 1.5초 먼저 끝날 때 ended 대신 pause가 발생하는 경우 즉시 다음 곡으로 전환!
-            if (
+            if (isTranscodeModeActive()) {
+                const probedDur = probeDurationSecRef.current;
+                const absTime = transcodeStartOffsetRef.current + (media.currentTime || 0);
+                if (probedDur !== null && probedDur > 5 && absTime >= probedDur - 0.5) {
+                    handleVideoEnded();
+                    return;
+                }
+            } else if (
                 userWantsPlayRef.current &&
                 media.duration > 5 &&
                 Number.isFinite(media.duration) &&
                 media.currentTime >= media.duration - 1.5
             ) {
+                // 오디오 전용 MP4에서 오디오 트랙(soun)이 컨테이너 전체 길이(mvhd)보다 최대 1.5초 먼저 끝날 때 ended 대신 pause가 발생하는 경우 즉시 다음 곡으로 전환!
                 handleVideoEnded();
                 return;
             }
@@ -3171,7 +3656,11 @@ export function useDriveVideoPlayer() {
             // 다른 페이지로 이동하면서 <video> 태그가 언마운트될 때 발생하는 자동 pause 이벤트는 무시하고 재생 위치만 보존
             if (!media.isConnected) {
                 if (userWantsPlayRef.current) {
-                    pendingResumeTimeRef.current = media.currentTime || lastKnownTimeRef.current || currentTime;
+                    const absTime = isTranscodeModeActive()
+                        ? transcodeStartOffsetRef.current + media.currentTime
+                        : media.currentTime;
+                    pendingResumeTimeRef.current =
+                        absTime || lastKnownTimeRef.current || currentTime;
                 }
                 return;
             }
@@ -3216,7 +3705,7 @@ export function useDriveVideoPlayer() {
 
             setIsPlaying(false);
         },
-        [currentTime, getActiveMedia, clearResumeRetryTimers, handleVideoEnded]
+        [currentTime, getActiveMedia, isTranscodeModeActive, clearResumeRetryTimers, handleVideoEnded]
     );
 
     // ─── 마이페이지 전체 플레이어 화면 마운트/언마운트 시 무손실 인계 ───
@@ -3225,11 +3714,16 @@ export function useDriveVideoPlayer() {
         // pendingResumeTimeRef를 덮어쓰지 않아 다음 곡 전환 시 시크 점프 오염을 원천 차단합니다.
         if (!isAudioOnlyModeRef.current && !isCurrentRawAudioRef.current) {
             markTrackSwitching();
+            probeAbortControllerRef.current?.abort();
+            probeAbortControllerRef.current = null;
+            isProbingRef.current = false;
+            setIsProbing(false);
+            const offset = isTranscodeModeActive() ? transcodeStartOffsetRef.current : 0;
             const prevTime =
                 audioRef.current && audioRef.current.currentTime > 0
                     ? audioRef.current.currentTime
-                    : videoRef.current && videoRef.current.currentTime > 0
-                      ? videoRef.current.currentTime
+                    : videoRef.current && (videoRef.current.currentTime > 0 || offset > 0)
+                      ? offset + videoRef.current.currentTime
                       : lastKnownTimeRef.current;
             if (prevTime > 0) {
                 pendingResumeTimeRef.current = prevTime;
@@ -3239,11 +3733,13 @@ export function useDriveVideoPlayer() {
                 const delays = [80, 220, 500, 1100, 2000];
                 for (const delay of delays) {
                     const timerId = window.setTimeout(() => {
+                        if (isProbingRef.current) return;
                         const active = getActiveMedia();
                         if (
                             userWantsPlayRef.current &&
                             active &&
-                            active.paused
+                            active.paused &&
+                            active.getAttribute('src')
                         ) {
                             active.play().catch(() => {});
                         }
@@ -3254,14 +3750,19 @@ export function useDriveVideoPlayer() {
         }
         isFullStageMountedRef.current = true;
         setIsFullStageMounted(true);
-    }, [getActiveMedia, markTrackSwitching, clearResumeRetryTimers]);
+    }, [getActiveMedia, isTranscodeModeActive, markTrackSwitching, clearResumeRetryTimers]);
 
     const unmountFullStage = useCallback(() => {
         if (!isAudioOnlyModeRef.current && !isCurrentRawAudioRef.current) {
             markTrackSwitching();
+            probeAbortControllerRef.current?.abort();
+            probeAbortControllerRef.current = null;
+            isProbingRef.current = false;
+            setIsProbing(false);
+            const offset = isTranscodeModeActive() ? transcodeStartOffsetRef.current : 0;
             const prevTime =
-                videoRef.current && videoRef.current.currentTime > 0
-                    ? videoRef.current.currentTime
+                videoRef.current && (videoRef.current.currentTime > 0 || offset > 0)
+                    ? offset + videoRef.current.currentTime
                     : audioRef.current && audioRef.current.currentTime > 0
                       ? audioRef.current.currentTime
                       : lastKnownTimeRef.current;
@@ -3298,7 +3799,7 @@ export function useDriveVideoPlayer() {
             }
         }
         setIsFullStageMounted(false);
-    }, [getActiveMedia, markTrackSwitching, clearResumeRetryTimers]);
+    }, [getActiveMedia, isTranscodeModeActive, markTrackSwitching, clearResumeRetryTimers]);
 
     const dismissMiniBar = useCallback(() => {
         lastUserPauseAtRef.current = Date.now();
@@ -3309,6 +3810,9 @@ export function useDriveVideoPlayer() {
         userWantsPlayRef.current = false;
         pendingResumeTimeRef.current = null;
         lastKnownTimeRef.current = 0;
+        transcodeStartOffsetRef.current = 0;
+        setTranscodeStartSec(0);
+        resetWatchdogForNewStream(true);
         setIsPlaying(false);
         setIsBuffering(false);
         setCurrentTime(0);
@@ -3324,7 +3828,7 @@ export function useDriveVideoPlayer() {
         if (typeof window !== 'undefined') {
             localStorage.setItem(STORAGE_KEYS.MINI_BAR_DISMISSED, 'true');
         }
-    }, [clearResumeRetryTimers, clearSeekTimers, pauseAllMedia]);
+    }, [clearResumeRetryTimers, clearSeekTimers, pauseAllMedia, resetWatchdogForNewStream]);
 
     // 화면 잠금(visibilitychange) 시 백그라운드 재생 보호
     useEffect(() => {
@@ -3334,35 +3838,45 @@ export function useDriveVideoPlayer() {
             const media = getActiveMedia();
             if (!currentTrack) return;
 
-            if (document.visibilityState === 'hidden' && userWantsPlayRef.current) {
-                if (media && media.paused) {
-                    media.play().catch(() => {});
-                }
-                if (typeof window !== 'undefined') {
-                    clearResumeRetryTimers();
-                    const delays = [80, 250, 600];
-                    for (const delay of delays) {
-                        const timerId = window.setTimeout(() => {
-                            const active = getActiveMedia();
-                            if (
-                                userWantsPlayRef.current &&
-                                active &&
-                                active.paused
-                            ) {
-                                active.play().catch(() => {});
-                            }
-                        }, delay);
-                        resumeRetryTimersRef.current.push(timerId);
+            if (document.visibilityState === 'hidden') {
+                wasHiddenRef.current = true;
+                if (userWantsPlayRef.current) {
+                    if (media && media.paused && currentTrack.streamUrl) {
+                        media.play().catch(() => {});
+                    }
+                    if (typeof window !== 'undefined') {
+                        clearResumeRetryTimers();
+                        const delays = [80, 250, 600];
+                        for (const delay of delays) {
+                            const timerId = window.setTimeout(() => {
+                                const active = getActiveMedia();
+                                if (
+                                    userWantsPlayRef.current &&
+                                    active &&
+                                    active.paused &&
+                                    active.getAttribute('src')
+                                ) {
+                                    active.play().catch(() => {});
+                                }
+                            }, delay);
+                            resumeRetryTimersRef.current.push(timerId);
+                        }
                     }
                 }
             } else if (document.visibilityState === 'visible') {
+                if (wasHiddenRef.current) {
+                    wasHiddenRef.current = false;
+                    justReturnedFromHiddenRef.current = true;
+                    lastTimeAdvancedAtRef.current = Date.now();
+                    lastWatchdogTickAtRef.current = Date.now();
+                }
                 if (
                     tokenExpiryRef.current > 0 &&
                     Date.now() >= tokenExpiryRef.current - 15 * 60 * 1000
                 ) {
                     void refreshDriveTokenSilently(true);
                 }
-                if (userWantsPlayRef.current && media && media.paused) {
+                if (userWantsPlayRef.current && media && media.paused && currentTrack.streamUrl) {
                     media.play().catch(() => {});
                 }
             }
@@ -3379,6 +3893,186 @@ export function useDriveVideoPlayer() {
         refreshDriveTokenSilently,
     ]);
 
+    // ─── 스트리밍 7초(초기/시크 15초) 진행 정체(stalled) 자동 복구 워치독 ───
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        if (
+            !isPlaying ||
+            !currentTrack ||
+            currentTrack.sourceType !== 'google-drive' ||
+            useDrivePreviewFallback
+        ) {
+            return;
+        }
+
+        lastWatchdogTickAtRef.current = Date.now();
+
+        const intervalId = window.setInterval(() => {
+            if (
+                !userWantsPlayRef.current ||
+                isSeekingRef.current ||
+                useDrivePreviewFallbackRef.current ||
+                isProbingRef.current ||
+                isSwitchingTrackRef.current
+            ) {
+                lastTimeAdvancedAtRef.current = Date.now();
+                lastWatchdogTickAtRef.current = Date.now();
+                return;
+            }
+
+            const now = Date.now();
+            const tickDelta = now - lastWatchdogTickAtRef.current;
+            lastWatchdogTickAtRef.current = now;
+
+            if (tickDelta > 3000 || justReturnedFromHiddenRef.current) {
+                justReturnedFromHiddenRef.current = false;
+                lastTimeAdvancedAtRef.current = now;
+                return;
+            }
+
+            const media = getActiveMedia();
+            if (!media || media.paused || media.ended) {
+                lastTimeAdvancedAtRef.current = now;
+                return;
+            }
+
+            const curMediaTime = media.currentTime || 0;
+            if (Math.abs(curMediaTime - lastObservedMediaTimeRef.current) > 0.05) {
+                hasAdvancedInCurrentStreamRef.current = true;
+                lastObservedMediaTimeRef.current = curMediaTime;
+                lastTimeAdvancedAtRef.current = now;
+                const absTime = isTranscodeModeActive()
+                    ? transcodeStartOffsetRef.current + curMediaTime
+                    : curMediaTime;
+                if (
+                    watchdogRetryCountRef.current > 0 &&
+                    absTime - lastRecoveryTimeRef.current >= 3
+                ) {
+                    watchdogRetryCountRef.current = 0;
+                }
+                return;
+            }
+
+            const thresholdMs = hasAdvancedInCurrentStreamRef.current ? 7000 : 15000;
+            if (now - lastTimeAdvancedAtRef.current < thresholdMs) {
+                return;
+            }
+
+            const activeItem =
+                playlistRef.current[currentIndexRef.current] || currentTrack;
+            if (!activeItem || activeItem.sourceType !== 'google-drive') return;
+
+            if (watchdogRetryCountRef.current >= 4) {
+                clearResumeRetryTimers();
+                userWantsPlayRef.current = false;
+                setIsPlaying(false);
+                setIsBuffering(false);
+                setPlayerError(
+                    '스트리밍 연결이 반복적으로 정체되어 재생을 멈췄습니다. 잠시 후 다시 재생해 주세요.'
+                );
+                return;
+            }
+
+            const isTranscode = isTranscodeModeActive();
+            const absPos = isTranscode
+                ? transcodeStartOffsetRef.current + curMediaTime
+                : curMediaTime;
+
+            watchdogRetryCountRef.current += 1;
+            lastRecoveryTimeRef.current = absPos;
+            lastTimeAdvancedAtRef.current = now;
+            hasAdvancedInCurrentStreamRef.current = false;
+            lastObservedMediaTimeRef.current = 0;
+
+            const capturedTrackId = activeItem.id;
+            const capturedStrategy = transcodeStrategyRef.current;
+            const useAudio =
+                isAudioOnlyModeRef.current ||
+                !isFullStageMountedRef.current ||
+                isAudioMedia(activeItem.mimeType, activeItem.name);
+
+            void (async () => {
+                await refreshDriveTokenSilently(true);
+                if (
+                    !userWantsPlayRef.current ||
+                    useDrivePreviewFallbackRef.current ||
+                    isProbingRef.current ||
+                    playlistRef.current[currentIndexRef.current]?.id !== capturedTrackId
+                ) {
+                    return;
+                }
+
+                activeStreamLockRef.current = { trackId: '', retry: -1, url: '' };
+                const nextAttempt = retryNonceRef.current + 1;
+                setRetryNonce(nextAttempt);
+                setIsBuffering(true);
+
+                if (isTranscode) {
+                    const clampedStart =
+                        probeDurationSecRef.current !== null &&
+                        probeDurationSecRef.current > 1
+                            ? Math.min(absPos, probeDurationSecRef.current - 1)
+                            : absPos;
+                    transcodeStartOffsetRef.current = clampedStart;
+                    setTranscodeStartSec(clampedStart);
+                    const targetMedia = videoRef.current;
+                    if (targetMedia) {
+                        const reconnectUrl = getStreamUrlForTrack(
+                            activeItem,
+                            nextAttempt,
+                            false,
+                            capturedStrategy,
+                            clampedStart,
+                            false
+                        );
+                        if (reconnectUrl && targetMedia.getAttribute('src') !== reconnectUrl) {
+                            targetMedia.src = reconnectUrl;
+                        }
+                        if (reconnectUrl) {
+                            targetMedia.play().catch(() => {});
+                        }
+                    }
+                } else {
+                    if (absPos > 0) {
+                        pendingResumeTimeRef.current = absPos;
+                    }
+                    const targetMedia = useAudio
+                        ? audioRef.current || videoRef.current
+                        : videoRef.current;
+                    if (targetMedia) {
+                        const reconnectUrl = getStreamUrlForTrack(
+                            activeItem,
+                            nextAttempt,
+                            useAudio,
+                            capturedStrategy,
+                            0,
+                            false
+                        );
+                        if (reconnectUrl && targetMedia.getAttribute('src') !== reconnectUrl) {
+                            targetMedia.src = reconnectUrl;
+                        }
+                        if (reconnectUrl) {
+                            targetMedia.play().catch(() => {});
+                        }
+                    }
+                }
+            })();
+        }, 1000);
+
+        return () => {
+            window.clearInterval(intervalId);
+        };
+    }, [
+        isPlaying,
+        currentTrack,
+        useDrivePreviewFallback,
+        getActiveMedia,
+        isTranscodeModeActive,
+        getStreamUrlForTrack,
+        refreshDriveTokenSilently,
+        clearResumeRetryTimers,
+    ]);
+
     // 트랙 변경 또는 모드/페이지 전환 시 자동 재생 및 볼륨/배속 동기화
     useEffect(() => {
         const media = getActiveMedia();
@@ -3387,6 +4081,10 @@ export function useDriveVideoPlayer() {
         media.volume = volume;
         media.muted = isMuted;
         media.playbackRate = playbackRate;
+
+        if (!currentTrack.streamUrl || isProbingRef.current) {
+            return;
+        }
 
         if (userWantsPlayRef.current && media.paused) {
             media.play().catch((err) => {
@@ -3514,18 +4212,20 @@ export function useDriveVideoPlayer() {
     useEffect(() => {
         if (typeof navigator === 'undefined' || !('mediaSession' in navigator)) return;
         if (!('setPositionState' in navigator.mediaSession)) return;
-        if (!duration || !Number.isFinite(duration) || duration <= 0) return;
+        if (!effectiveDuration || !Number.isFinite(effectiveDuration) || effectiveDuration <= 0) {
+            return;
+        }
 
         try {
             navigator.mediaSession.setPositionState({
-                duration: Math.max(0, duration),
+                duration: Math.max(0, effectiveDuration),
                 playbackRate: playbackRate || 1,
-                position: Math.min(Math.max(0, currentTime), duration),
+                position: Math.min(Math.max(0, currentTime), effectiveDuration),
             });
         } catch (_) {
             // position 범위 오류 무시
         }
-    }, [currentTime, duration, playbackRate]);
+    }, [currentTime, effectiveDuration, playbackRate]);
 
     return {
         videoRef,
@@ -3598,6 +4298,8 @@ export function useDriveVideoPlayer() {
         dismissMiniBar,
         isBuffering,
         setIsBuffering,
+        isProbing,
+        transcodeStrategy,
         playerError,
         setPlayerError,
         toastNotice,
